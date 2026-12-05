@@ -36,7 +36,7 @@ fn project(nodes: Vec<Node>) -> Project {
     project.tracks.truncate(1);
     let notes = vec![Note { pitch: 60, start: 0.0, length: 1.0, velocity: VELOCITY, articulation: Articulation::PLAIN }];
     project.tracks[0].clips.push(Clip { start: 0, length: TICKS_PER_BAR, label: String::new(), notes, file: None });
-    project.tracks[0].automation.curves.push(Curve { aim: Aim::knob(CORE_ROW, BAND, PARAM), lfo: None, nodes });
+    project.tracks[0].automation.curves.push(Curve { aim: Aim::knob(CORE_ROW, BAND, PARAM), lfo: None, steps: 0, nodes });
     project
 }
 

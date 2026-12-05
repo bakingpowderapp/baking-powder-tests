@@ -158,7 +158,7 @@ fn effect_rows() -> Vec<Row> {
 }
 
 fn lane(aim: Aim, lfo: Option<LfoField>) -> Curve {
-    Curve { aim, lfo, nodes: vec![Node { tick: 0, travel: 0.2, bend: 0.0 }, Node { tick: TICKS_PER_BAR, travel: 0.9, bend: -0.5 }, Node { tick: 2 * TICKS_PER_BAR, travel: 0.5, bend: 0.0 }] }
+    Curve { aim, lfo, steps: 0, nodes: vec![Node { tick: 0, travel: 0.2, bend: 0.0 }, Node { tick: TICKS_PER_BAR, travel: 0.9, bend: -0.5 }, Node { tick: 2 * TICKS_PER_BAR, travel: 0.5, bend: 0.0 }] }
 }
 
 fn project() -> Project {

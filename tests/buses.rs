@@ -320,8 +320,8 @@ fn a_copied_midi_row_pasted_with_the_first_midi_row_picked_takes_its_place_setti
     project.tracks.truncate(1);
     project.tracks[0].rack = vec![midi(Arp::DEFAULT), midi(arped()), core(LEVEL)];
     let node = |travel: f32| Node { tick: TICKS_PER_BEAT, travel, bend: 0.0 };
-    project.tracks[0].automation.set_node(&Aim::knob(MASTER, ARP_GATE.0, ARP_GATE.1), None, node(OWN));
-    project.tracks[0].automation.set_node(&Aim::knob(1, ARP_GATE.0, ARP_GATE.1), None, node(COPIED));
+    project.tracks[0].automation.set_node(&Aim::knob(MASTER, ARP_GATE.0, ARP_GATE.1), None, 0, node(OWN));
+    project.tracks[0].automation.set_node(&Aim::knob(1, ARP_GATE.0, ARP_GATE.1), None, 0, node(COPIED));
     let mut app = open(&project);
     let lower = name_of(&mut app, LIST);
     click(&mut app, lower);

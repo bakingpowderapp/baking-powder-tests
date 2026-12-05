@@ -9,7 +9,7 @@ use support::{AUDIBLE, BLOCK, HALF, SAMPLE_RATE, core_layer, midi, peak_of};
 const BEATS: usize = 3;
 const FRAMES_PER_BEAT: usize = 24_000;
 fn curve(nodes: Vec<Node>) -> Curve {
-    Curve { aim: Aim::Gain, lfo: None, nodes }
+    Curve { aim: Aim::Gain, lfo: None, steps: 0, nodes }
 }
 
 fn project(gain: f32, nodes: Vec<Node>) -> Project {

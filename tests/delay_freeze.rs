@@ -25,6 +25,9 @@ const FADE_TOLERANCE: f32 = 0.02;
 const ECHO_TOLERANCE: f32 = 0.1;
 const DRIVERS: [(bool, &str); 2] = [(false, "the FRZ cell pressed"), (true, "a FREEZE lane")];
 const DELAY_ROW: usize = CORE_ROW + 1;
+const STEPS: usize = 2;
+const OFF: f64 = 0.25;
+const ON: f64 = 0.75;
 
 fn delay(freeze: bool) -> Row {
     let params = Params::Delay(Delay { mode: DelayMode::Clean, time_l_ms: TIME_MS, time_r_ms: TIME_MS, feedback: FEEDBACK, freeze, ..Delay::DEFAULT });
@@ -55,9 +58,9 @@ fn period() -> usize {
 }
 
 fn lane() -> Curve {
-    let steps = [(0, 0.0), (tick(FREEZE_AT), 0.0), (tick(FREEZE_AT) + 1, 1.0), (tick(RELEASE_AT), 1.0), (tick(RELEASE_AT) + 1, 0.0)];
-    let nodes = steps.iter().map(|&(tick, travel)| Node { tick, travel, bend: 0.0 }).collect();
-    Curve { aim: Aim::knob(DELAY_ROW, "LOOP", "FREEZE"), lfo: None, nodes }
+    let held = [(0, OFF), (tick(FREEZE_AT), ON), (tick(RELEASE_AT), OFF)];
+    let nodes = held.iter().map(|&(tick, travel)| Node { tick, travel: travel as f32, bend: 0.0 }).collect();
+    Curve { aim: Aim::knob(DELAY_ROW, "LOOP", "FREEZE"), lfo: None, steps: STEPS, nodes }
 }
 
 fn play(by_lane: bool) -> Vec<f32> {
@@ -137,10 +140,11 @@ fn the_freeze_cell_arms_a_lane_and_the_lane_saves_by_key() {
     let slot = Slot::new(Kind::Delay);
     let cell = slot.automatable_of("LOOP", "FREEZE").map(|(index, _, _)| index).expect("FREEZE should be automatable");
     assert_eq!(slot.armable(cell), Some(("LOOP", "FREEZE")));
-    assert_eq!(slot.params.travel_of("LOOP", "FREEZE"), Some(0.0));
+    assert_eq!(slot.params.steps("LOOP", "FREEZE"), ["OFF", "ON"]);
+    assert_eq!(slot.params.travel_of("LOOP", "FREEZE"), Some(OFF));
     let mut frozen = slot;
     assert!(frozen.params.set_travel("LOOP", "FREEZE", 1.0));
-    assert_eq!(frozen.params.travel_of("LOOP", "FREEZE"), Some(1.0));
+    assert_eq!(frozen.params.travel_of("LOOP", "FREEZE"), Some(ON));
     assert!(matches!(frozen.params, Params::Delay(Delay { freeze: true, .. })));
     assert_eq!(slot.spelling("LOOP", "FREEZE", 1.0).map(|(word, _)| word), Some(String::from("ON")));
     assert_eq!(slot.spelling("LOOP", "FREEZE", 0.0).map(|(word, _)| word), Some(String::from("OFF")));

@@ -73,7 +73,15 @@ fn filtered() -> Row {
 
 fn lane(aim: Aim, travels: &[f32]) -> Curve {
     let nodes = travels.iter().enumerate().map(|(at, travel)| Node { tick: at as i32 * 2 * TICKS_PER_BEAT, travel: *travel, bend: 0.0 }).collect();
-    Curve { aim, lfo: None, nodes }
+    Curve { aim, lfo: None, steps: 0, nodes }
+}
+
+fn drawn(aim: Aim, steps: usize) -> Curve {
+    if steps == 0 {
+        return lane(aim, &POSITIONS);
+    }
+    let centres: Vec<f32> = (0..POSITIONS.len()).map(|at| (((at % steps) as f64 + 0.5) / steps as f64) as f32).collect();
+    Curve { steps, ..lane(aim, &centres) }
 }
 
 fn parsed(text: &str) -> Json {
@@ -288,7 +296,7 @@ fn every_knob_has_a_key_and_keeps_its_lanes_through_a_save() {
         for knob in knobs {
             for centre in CENTRES {
                 let mut project = song(rack.clone());
-                project.tracks[0].automation.curves.push(lane(Aim::knob(at, knob.band, knob.name), &POSITIONS));
+                project.tracks[0].automation.curves.push(drawn(Aim::knob(at, knob.band, knob.name), knob.scale.steps()));
                 project.tracks[0].automation.lfos.push(LaneLfo { amount: 0.02, centre, ..LaneLfo::blank(Aim::knob(at, knob.band, knob.name)) });
                 let back = reopened(&project);
                 assert_eq!(back.tracks[0].automation.curves, project.tracks[0].automation.curves, "{} {} {}: the lane under {} changed in the save", row.label(), knob.band, knob.name, knob.path);

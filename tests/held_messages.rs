@@ -71,7 +71,7 @@ fn a_message_the_full_queue_refused_lands_at_the_next_tick() {
 #[test]
 fn removing_volume_automation_restores_the_gain_even_split_across_blocks() {
     let mut project = full();
-    project.tracks[HEARD].automation.set_node(&Aim::Gain, None, SILENT_NODE);
+    project.tracks[HEARD].automation.set_node(&Aim::Gain, None, 0, SILENT_NODE);
     let (mut audio, mut renderer) = open(&project);
     audio.note_on(HEARD, 60, VELOCITY);
     audio.play(0.0);

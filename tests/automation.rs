@@ -12,7 +12,7 @@ const TOLERANCE: f32 = 1e-4;
 
 fn curve(row: usize, band: &str, param: &str, nodes: &[(i32, f32)]) -> Curve {
     let nodes = nodes.iter().map(|&(beat, travel)| Node { tick: beat * TICKS_PER_BEAT, travel, bend: 0.0 }).collect();
-    Curve { aim: Aim::knob(row, band, param), lfo: None, nodes }
+    Curve { aim: Aim::knob(row, band, param), lfo: None, steps: 0, nodes }
 }
 
 fn project(rack: Vec<Row>, curves: Vec<Curve>) -> Project {
@@ -61,7 +61,7 @@ fn a_flat_curve_matches_the_knob_once_settled() {
 #[test]
 fn a_level_or_wet_lane_left_on_a_row_of_the_other_kind_moves_nothing() {
     let rack = || vec![midi(Arp::DEFAULT), Row::Core(core_layer(1.0, Params::DEFAULT)), Row::Effect(Slot::new(Kind::Delay))];
-    let silent = |aim: Aim| Curve { aim, lfo: None, nodes: vec![Node { tick: 0, travel: 0.0, bend: 0.0 }] };
+    let silent = |aim: Aim| Curve { aim, lfo: None, steps: 0, nodes: vec![Node { tick: 0, travel: 0.0, bend: 0.0 }] };
     let plain = play(&project(rack(), Vec::new()));
     assert!(peak_of(&plain) > 0.05, "the chord is silent");
     for (stale, what) in [(Aim::Wet(CORE_ROW), "a wet lane on a row that is a Core"), (Aim::Level(CORE_ROW + 1), "a level lane on a row that is an effect")] {

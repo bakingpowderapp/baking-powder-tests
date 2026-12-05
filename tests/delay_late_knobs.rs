@@ -112,7 +112,7 @@ fn song(delay: Delay, curves: Vec<Curve>, beats: usize) -> Project {
 
 fn lane(band: &str, name: &str, nodes: &[(usize, f32)]) -> Curve {
     let nodes = nodes.iter().map(|&(beat, travel)| Node { tick: beat as i32 * TICKS_PER_BEAT, travel, bend: 0.0 }).collect();
-    Curve { aim: Aim::knob(ROW, band, name), lfo: None, nodes }
+    Curve { aim: Aim::knob(ROW, band, name), lfo: None, steps: 0, nodes }
 }
 
 fn travel(delay: Delay, band: &str, name: &str) -> f32 {

@@ -123,7 +123,7 @@ fn a_fader_curve_behind_latency_reads_the_old_position_for_the_audio_played_out_
     let (old_step, new_step) = (ticks(OLD_STEP_BEAT), ticks(NEW_STEP_BEAT));
     let nodes = vec![Node { tick: 0, travel: unity, bend: 0.0 }, Node { tick: old_step, travel: unity, bend: 0.0 }, Node { tick: old_step, travel: half, bend: 0.0 }, Node { tick: new_step, travel: half, bend: 0.0 }, Node { tick: new_step, travel: quarter, bend: 0.0 }];
     let mut fading = playing(vec![linear_crossover()]);
-    fading.automation.curves = vec![Curve { aim: Aim::Gain, lfo: None, nodes }];
+    fading.automation.curves = vec![Curve { aim: Aim::Gain, lfo: None, steps: 0, nodes }];
     let mut session = Session::playing(&project(vec![fading]), &[held()], None);
     session.render(SEEK_AT);
     session.audio.play(LANDING_BEAT);

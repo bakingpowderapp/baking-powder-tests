@@ -63,7 +63,7 @@ fn step_at_the_beat() -> Curve {
     let at = STEP_BEAT as i32 * TICKS_PER_BEAT;
     let (from, to) = (gain_to_position(1.0), gain_to_position(STEPPED_TO));
     let nodes = vec![Node { tick: 0, travel: from, bend: 0.0 }, Node { tick: at, travel: from, bend: 0.0 }, Node { tick: at, travel: to, bend: 0.0 }];
-    Curve { aim: Aim::Gain, lfo: None, nodes }
+    Curve { aim: Aim::Gain, lfo: None, steps: 0, nodes }
 }
 
 fn project(tracks: Vec<Track>) -> Project {

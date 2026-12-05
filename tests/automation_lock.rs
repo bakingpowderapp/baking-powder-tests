@@ -14,7 +14,7 @@ const LISTEN_BEATS: f64 = 0.5;
 
 fn swelling_project(lock: bool) -> Project {
     let notes = CHORD.iter().map(|&pitch| Note { pitch, start: 0.0, length: 4.0, velocity: VELOCITY, articulation: Articulation::PLAIN }).collect();
-    let swell = Curve { aim: Aim::knob(CORE_ROW, "OSC 1", "LEVEL"), lfo: None, nodes: vec![Node { tick: 0, travel: 0.0, bend: 0.0 }, Node { tick: 3 * TICKS_PER_BEAT, travel: 1.0, bend: 0.0 }] };
+    let swell = Curve { aim: Aim::knob(CORE_ROW, "OSC 1", "LEVEL"), lfo: None, steps: 0, nodes: vec![Node { tick: 0, travel: 0.0, bend: 0.0 }, Node { tick: 3 * TICKS_PER_BEAT, travel: 1.0, bend: 0.0 }] };
     let mut project = Project::new();
     project.lock = lock;
     project.tracks.truncate(1);

@@ -87,7 +87,7 @@ fn clicked() -> Project {
 }
 
 fn lookahead_curve() -> Curve {
-    Curve { aim: Aim::knob(0, BAND, PARAM), lfo: None, nodes: vec![Node { tick: 0, travel: LONGEST, bend: 0.0 }] }
+    Curve { aim: Aim::knob(0, BAND, PARAM), lfo: None, steps: 0, nodes: vec![Node { tick: 0, travel: LONGEST, bend: 0.0 }] }
 }
 
 fn lookahead_lfo() -> LaneLfo {

@@ -23,7 +23,7 @@ fn project() -> Project {
     let track = &mut project.tracks[0];
     track.rack = vec![midi(Arp { on: true, rate: Division::Sixteenth, ..Arp::DEFAULT }), core(LEVEL), midi(Arp { on: true, rate: Division::Eighth, ..Arp::DEFAULT }), core(LEVEL), effect(Kind::Reverb)];
     track.clips.push(Clip::chord(0, String::from("chord"), &[60, 64, 67]));
-    track.automation.set_node(&Aim::knob(REVERB, DECAY.0, DECAY.1), None, Node { tick: TICKS_PER_BEAT, travel: TRAVEL, bend: 0.0 });
+    track.automation.set_node(&Aim::knob(REVERB, DECAY.0, DECAY.1), None, 0, Node { tick: TICKS_PER_BEAT, travel: TRAVEL, bend: 0.0 });
     for (row, amount) in [(CORE_ROW, UPPER_AMOUNT), (SECOND_CORE, LOWER_AMOUNT)] {
         let mut lfo = LaneLfo::blank(Aim::knob(row, OSC_LEVEL.0, OSC_LEVEL.1));
         lfo.amount = amount;

@@ -18,7 +18,7 @@ fn racked() -> Project {
     let mut project = Project::new();
     project.tracks.truncate(1);
     project.tracks[TRACK].rack = vec![midi(Arp::DEFAULT), core(LEVEL), effect(Kind::Reverb), effect(Kind::Delay)];
-    project.tracks[TRACK].automation.set_node(&Aim::knob(DELAY, DELAY_KNOB.0, DELAY_KNOB.1), None, NODE);
+    project.tracks[TRACK].automation.set_node(&Aim::knob(DELAY, DELAY_KNOB.0, DELAY_KNOB.1), None, 0, NODE);
     let mut lfo = LaneLfo::blank(Aim::knob(REVERB, REVERB_KNOB.0, REVERB_KNOB.1));
     lfo.amount = AMOUNT;
     project.tracks[TRACK].automation.lfos.push(lfo);

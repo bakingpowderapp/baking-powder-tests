@@ -26,7 +26,7 @@ fn project(delay: Option<f32>, lane: Option<f32>) -> Project {
     }
     let notes = vec![Note { pitch: 69, start: 0.0, length: 8.0, velocity: VELOCITY, articulation: Articulation::PLAIN }];
     let curves = lane.map_or(Vec::new(), |travel| {
-        vec![Curve { aim: Aim::Wet(CORE_ROW + 1), lfo: None, nodes: vec![Node { tick: 0, travel, bend: 0.0 }] }]
+        vec![Curve { aim: Aim::Wet(CORE_ROW + 1), lfo: None, steps: 0, nodes: vec![Node { tick: 0, travel, bend: 0.0 }] }]
     });
     track.automation.curves = curves;
     track.clips.push(Clip { start: 0, length: 8 * TICKS_PER_BEAT, label: String::new(), notes, file: None });

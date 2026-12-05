@@ -22,7 +22,7 @@ fn project(bend: f32) -> Project {
     track.rack = vec![midi(Arp::DEFAULT), Row::Core(core_layer(1.0, patch))];
     let notes = vec![Note { pitch: 69, start: 0.0, length: BEATS as f32, velocity: VELOCITY, articulation: Articulation::PLAIN }];
     let nodes = vec![Node { tick: 0, travel: 0.0, bend }, Node { tick: BEATS as i32 * TICKS_PER_BEAT, travel: 1.0, bend: 0.0 }];
-    let curves = vec![Curve { aim: Aim::knob(CORE_ROW, "OSC 1", "LEVEL"), lfo: None, nodes }];
+    let curves = vec![Curve { aim: Aim::knob(CORE_ROW, "OSC 1", "LEVEL"), lfo: None, steps: 0, nodes }];
     track.automation.curves = curves;
     track.clips.push(Clip { start: 0, length: BEATS as i32 * TICKS_PER_BEAT, label: String::new(), notes, file: None });
     project

@@ -22,8 +22,8 @@ const SOUNDS: usize = 40;
 const BAR_Y: i32 = CELL / 2;
 const SEARCH_X: i32 = 3 * PITCH;
 const HEARTS_SQUARE: i32 = 0;
-const BULLS_EYE_SQUARE: i32 = 2;
-const REFRESH_SQUARE: i32 = 4;
+const BULLS_EYE_SQUARE: i32 = 4;
+const REFRESH_SQUARE: i32 = 3;
 const KITS_ROW: i32 = 2;
 const DEEP_ROW: i32 = 3;
 const FIRST_SOUND: i32 = 4;
@@ -62,7 +62,7 @@ fn changed() -> impl Iterator<Item = String> {
 
 fn shelf() -> Browser {
     let mut browser = Browser::new();
-    browser.layout(W, H);
+    browser.layout(W, H, None);
     browser.resume(vec![String::from(ROOT)], vec![String::from(ROOT)], Vec::new());
     browser.listed(ROOT, in_root(numbered()));
     browser
@@ -109,8 +109,8 @@ fn bar_cell(browser: &mut Browser, wanted: fn(&Under) -> bool) -> Rect {
     Rect::new(*xs.first().expect("wanted the box in the browser's top row"), 0, CELL, CELL)
 }
 
-fn top_row(browser: &mut Browser, w: i32) -> (Vec<&'static str>, i32) {
-    browser.layout(w, H);
+fn top_row(browser: &mut Browser, w: i32, playing: Option<&str>) -> (Vec<&'static str>, i32) {
+    browser.layout(w, H, playing);
     let (mut boxes, mut search) = (Vec::new(), 0);
     for x in 0..w {
         browser.hover(Some((x, BAR_Y)));
@@ -149,6 +149,15 @@ fn interior(cell: Rect) -> Rect {
 fn marked(fills: &[Fill], cell: Rect) -> usize {
     let inner = interior(cell);
     fills.iter().filter(|fill| fill.rect != inner && inner.intersect(fill.rect) == fill.rect && fill.rect.w > 0 && fill.rect.h > 0).count()
+}
+
+fn boxed(fills: &[Fill], cell: Rect) -> bool {
+    inked(fills, Rect::new(cell.x, cell.y, cell.w, FRAME))
+}
+
+fn bulls_eye(fills: &[Fill], panel: Rect) -> bool {
+    let seat = top_box(panel, BULLS_EYE_SQUARE);
+    boxed(fills, seat) && marked(fills, seat) > 0
 }
 
 fn holding() -> Browser {
@@ -202,7 +211,7 @@ fn heard_on(app: &mut App, panel: Rect, row: i32) -> Vec<String> {
 
 fn previewing(app: &mut App, panel: Rect, row: i32) -> (bool, bool) {
     let fills = painted(app);
-    (inked(&fills, interior(Rect::new(panel.x + PITCH, panel.y + row * PITCH, CELL, CELL))), marked(&fills, top_box(panel, BULLS_EYE_SQUARE)) > 0)
+    (inked(&fills, interior(Rect::new(panel.x + PITCH, panel.y + row * PITCH, CELL, CELL))), bulls_eye(&fills, panel))
 }
 
 fn type_word(app: &mut App, word: &str) {
@@ -237,11 +246,11 @@ fn refresh_stands_left_of_big_in_the_top_row_and_a_press_asks_for_it() {
     let mut browser = shelf();
     let refresh = bar_cell(&mut browser, |under| matches!(under, Under::Refresh));
     let big = bar_cell(&mut browser, |under| matches!(under, Under::Big));
-    assert_eq!((refresh.x, big.x), (W - CELL - REFRESH_SQUARE * PITCH, W - CELL - (REFRESH_SQUARE - 1) * PITCH), "wanted refresh the fifth box from the right of the top row, next left of BIG");
+    assert_eq!((refresh.x, big.x), (W - CELL - REFRESH_SQUARE * PITCH, W - CELL - (REFRESH_SQUARE - 1) * PITCH), "wanted refresh the fourth box from the right of the top row, next left of BIG");
     assert!(matches!(pressed(&mut browser, refresh.x + refresh.w / 2, BAR_Y), Some(Action::Refresh)), "wanted a press on the refresh square to ask for the folders to be read again");
     browser.hover(None);
     let mut list = DrawList::new();
-    browser.draw(&mut list, None, false);
+    browser.draw(&mut list, false);
     assert!(marked(list.fills(), refresh) > 0, "wanted the refresh square to draw its mark");
     assert!(!list.fills().iter().any(|fill| fill.rect == interior(refresh) && fill.tone == Tone::Ink100), "wanted the refresh square unlit, a box to press and not a switch");
 }
@@ -249,13 +258,25 @@ fn refresh_stands_left_of_big_in_the_top_row_and_a_press_asks_for_it() {
 #[test]
 fn a_narrow_panel_leaves_out_refresh_then_the_bulls_eye_then_big_and_gives_the_search_box_their_room() {
     let mut browser = shelf();
-    let seen: Vec<(Vec<&str>, i32)> = (NARROWEST..=W).rev().map(|w| top_row(&mut browser, w)).collect();
-    let mut stages: Vec<Vec<&str>> = seen.iter().map(|(boxes, _)| boxes.clone()).collect();
-    stages.dedup();
-    assert_eq!(stages, [vec!["refresh", "BIG", "bull's-eye"], vec!["BIG", "bull's-eye"], vec!["BIG"], vec![]], "wanted the top row to give up refresh first, then the bull's-eye, then BIG, as the panel narrows from {W} to {NARROWEST}");
-    for pair in seen.windows(2) {
-        let ((wider, room), (narrower, search)) = (&pair[0], &pair[1]);
-        assert!(wider == narrower || search > room, "wanted the search box wider once {wider:?} became {narrower:?}, got {search} after {room}");
+    let playing = sound("s00");
+    let heard: Vec<(Vec<&str>, i32)> = (NARROWEST..=W).rev().map(|w| top_row(&mut browser, w, Some(&playing))).collect();
+    let quiet: Vec<(Vec<&str>, i32)> = (NARROWEST..=W).rev().map(|w| top_row(&mut browser, w, None)).collect();
+    let staged = |seen: &[(Vec<&'static str>, i32)]| {
+        let mut stages: Vec<Vec<&str>> = seen.iter().map(|(boxes, _)| boxes.clone()).collect();
+        stages.dedup();
+        stages
+    };
+    assert_eq!(staged(&heard), [vec!["bull's-eye", "refresh", "BIG"], vec!["bull's-eye", "BIG"], vec!["BIG"], vec![]], "wanted the top row to give up refresh first, then the bull's-eye, then BIG, as the panel narrows from {W} to {NARROWEST} with a sound previewing, the bull's-eye next to the search box");
+    assert_eq!(staged(&quiet), [vec!["refresh", "BIG"], vec!["BIG"], vec![]], "wanted no bull's-eye in the top row with nothing previewing, refresh given up first and then BIG as the panel narrows from {W} to {NARROWEST}");
+    for seen in [&heard, &quiet] {
+        for pair in seen.windows(2) {
+            let ((wider, room), (narrower, search)) = (&pair[0], &pair[1]);
+            assert!(wider == narrower || search > room, "wanted the search box wider once {wider:?} became {narrower:?}, got {search} after {room}");
+        }
+    }
+    for (w, ((boxes, beside), (_, alone))) in (NARROWEST..=W).rev().zip(heard.iter().zip(&quiet)) {
+        let seat = if boxes.contains(&"bull's-eye") { PITCH } else { 0 };
+        assert_eq!(*alone, beside + seat, "wanted the search box to take the bull's-eye's room with nothing previewing in a panel {w} wide");
     }
 }
 
@@ -349,7 +370,7 @@ fn a_preview_whose_file_is_gone_stops_at_a_refresh_and_one_whose_file_remains_pl
     assert_eq!(previewing(&mut app, panel, FIRST_SOUND), (true, true), "wanted a preview whose file is still there to play on through the refresh");
     refresh(&mut app, panel);
     app.listed(ROOT, in_root(numbered().skip(1)));
-    assert_eq!(previewing(&mut app, panel, FIRST_SOUND), (false, false), "wanted the preview stopped once its file is gone from its folder, no mark lit and the bull's-eye blank");
+    assert_eq!(previewing(&mut app, panel, FIRST_SOUND), (false, false), "wanted the preview stopped once its file is gone from its folder, no mark lit and the bull's-eye gone");
 }
 
 #[test]
@@ -361,11 +382,11 @@ fn a_preview_from_a_closed_folder_has_its_folder_read_at_a_refresh_and_stops_if_
     type_word(&mut app, "kick");
     painted(&mut app);
     assert_eq!(click(&mut app, name_at(panel, 0)), vec![Request::Read { path: String::from(KICK) }], "wanted the sound found in the closed folder previewed on a press");
-    assert!(marked(&painted(&mut app), top_box(panel, BULLS_EYE_SQUARE)) > 0, "wanted the bull's-eye drawn while the sound previews");
+    assert!(bulls_eye(&painted(&mut app), panel), "wanted the bull's-eye drawn while the sound previews");
     assert_eq!(refresh(&mut app, panel), vec![list(OTHER), list(ROOT), list(KITS), list(LOOPS), scan(ROOT), scan(OTHER), hearts(OTHER), hearts(ROOT)], "wanted the closed folder of the previewing sound read with the rest");
     app.listed(KITS, vec![wave(SNARE)]);
     let fills = painted(&mut app);
-    assert_eq!(marked(&fills, top_box(panel, BULLS_EYE_SQUARE)), 0, "wanted the preview stopped once its folder is read without its file, the bull's-eye blank");
+    assert!(!boxed(&fills, top_box(panel, BULLS_EYE_SQUARE)), "wanted the preview stopped once its folder is read without its file, the bull's-eye gone from the top row");
 }
 
 #[test]

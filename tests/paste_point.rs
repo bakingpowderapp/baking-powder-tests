@@ -43,7 +43,7 @@ fn project() -> Project {
     project.tracks[UPPER].clips.push(clip(ROOT));
     project.tracks[LOWER].clips.push(clip(FIFTH));
     let nodes = vec![Node { tick: 0, travel: 0.5, bend: 0.0 }, Node { tick: 2 * TICKS_PER_BEAT, travel: 0.75, bend: 0.0 }];
-    project.tracks[UPPER].automation.curves.push(Curve { aim: Aim::knob(CORE_ROW, "OSC 1", "LEVEL"), lfo: None, nodes });
+    project.tracks[UPPER].automation.curves.push(Curve { aim: Aim::knob(CORE_ROW, "OSC 1", "LEVEL"), lfo: None, steps: 0, nodes });
     project
 }
 

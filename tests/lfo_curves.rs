@@ -11,7 +11,7 @@ const SETTLE: usize = 24_000;
 const TOLERANCE: f32 = 1e-4;
 
 fn flat(field: LfoField, travel: f32) -> Curve {
-    Curve { aim: Aim::knob(CORE_ROW, "OSC 1", "LEVEL"), lfo: Some(field), nodes: vec![Node { tick: 0, travel, bend: 0.0 }] }
+    Curve { aim: Aim::knob(CORE_ROW, "OSC 1", "LEVEL"), lfo: Some(field), steps: 0, nodes: vec![Node { tick: 0, travel, bend: 0.0 }] }
 }
 
 fn project(level: f64, lfos: Vec<LaneLfo>, curves: Vec<Curve>) -> Project {

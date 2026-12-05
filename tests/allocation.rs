@@ -112,7 +112,7 @@ fn edits() -> Vec<(&'static str, Edit)> {
         }),
         ("changing the tempo", |project, _| project.bpm = 97.0),
         ("placing a note", |project, _| project.tracks[0].clips[0].notes.push(Note { pitch: 72, start: 1.0, length: 0.5, velocity: VELOCITY, articulation: Articulation::PLAIN })),
-        ("drawing automation", |project, _| project.tracks[0].automation.set_node(&Aim::knob(CORE_ROW, "FILTER", "CUTOFF"), None, Node { tick: 2 * TICKS_PER_BEAT, travel: 0.25, bend: 0.0 })),
+        ("drawing automation", |project, _| project.tracks[0].automation.set_node(&Aim::knob(CORE_ROW, "FILTER", "CUTOFF"), None, 0, Node { tick: 2 * TICKS_PER_BEAT, travel: 0.25, bend: 0.0 })),
         ("adding an LFO", |project, _| project.tracks[0].automation.lfos.push(LaneLfo { amount: 0.5, ..LaneLfo::blank(Aim::knob(CORE_ROW, "OSC 1", "LEVEL")) })),
         ("adding a return LFO", |project, _| project.sends[0].automation.lfos.push(LaneLfo { amount: 0.5, ..LaneLfo::blank(Aim::knob(0, "SPACE", "DECAY")) })),
         ("adding a track", |project, _| {

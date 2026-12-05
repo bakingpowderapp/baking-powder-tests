@@ -21,7 +21,7 @@ fn racked() -> Project {
     let mut project = Project::new();
     project.tracks.truncate(1);
     project.tracks[0].rack = vec![midi(TRACK_ARP), core(1.0), effect(Kind::Eq), effect(Kind::Delay)];
-    project.tracks[0].automation.set_node(&Aim::knob(DELAY, BAND, PARAM), None, NODE);
+    project.tracks[0].automation.set_node(&Aim::knob(DELAY, BAND, PARAM), None, 0, NODE);
     project
 }
 

@@ -34,7 +34,7 @@ fn a_core_face_under_an_lfo_keeps_the_app_redrawing_while_stopped() {
 
 #[test]
 fn an_lfo_given_its_amount_by_a_curve_keeps_the_app_redrawing_too() {
-    let amount = Curve { aim: Aim::knob(CORE_ROW, "OSC 1", "LEVEL"), lfo: Some(LfoField::Amount), nodes: vec![Node { tick: 0, travel: 1.0, bend: 0.0 }] };
+    let amount = Curve { aim: Aim::knob(CORE_ROW, "OSC 1", "LEVEL"), lfo: Some(LfoField::Amount), steps: 0, nodes: vec![Node { tick: 0, travel: 1.0, bend: 0.0 }] };
     let (mut waved, _renderer) = open(None, Some(amount));
     assert!(waved.tick(TICK), "wanted a redraw asked for with the Core face open under an LFO whose amount a curve supplies, and the transport stopped");
 }

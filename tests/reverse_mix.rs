@@ -54,6 +54,7 @@ fn curve(kind: Kind, param: &str, levels: &[(i32, f32)]) -> Curve {
     Curve {
         aim: Aim::knob(EFFECT_ROW, band(kind), param),
         lfo: None,
+        steps: 0,
         nodes: levels.iter().map(|&(beat, travel)| Node { tick: beat * TICKS_PER_BEAT, travel, bend: 0.0 }).collect(),
     }
 }

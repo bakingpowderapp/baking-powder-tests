@@ -32,7 +32,7 @@ fn wave(path: String) -> Found {
 
 fn shelf() -> Browser {
     let mut browser = Browser::new();
-    browser.layout(W, H);
+    browser.layout(W, H, None);
     browser.resume(vec![String::from(ROOT)], vec![String::from(ROOT)], Vec::new());
     let kits = Found { path: String::from(KITS), name: String::from("Kits"), item: Item::Folder };
     browser.listed(ROOT, std::iter::once(kits).chain((0..SOUNDS).map(|at| wave(sound(at)))).collect());
@@ -63,13 +63,17 @@ fn pressed(browser: &mut Browser, x: i32, y: i32) -> Option<Action> {
     down.or(up)
 }
 
-fn bar_cell(browser: &mut Browser, wanted: fn(&Under) -> bool) -> Rect {
+fn bar_box(browser: &mut Browser, wanted: fn(&Under) -> bool) -> Option<Rect> {
     let xs: Vec<i32> = (0..W).filter(|&x| {
         browser.hover(Some((x, BAR_Y)));
         browser.under().is_some_and(|under| wanted(&under))
     }).collect();
     browser.hover(None);
-    Rect::new(*xs.first().expect("wanted the box in the browser's top row"), 0, CELL, CELL)
+    xs.first().map(|&x| Rect::new(x, 0, CELL, CELL))
+}
+
+fn bar_cell(browser: &mut Browser, wanted: fn(&Under) -> bool) -> Rect {
+    bar_box(browser, wanted).expect("wanted the box in the browser's top row")
 }
 
 fn search_text(browser: &mut Browser) -> String {
@@ -94,15 +98,20 @@ fn searching(browser: &mut Browser, word: &str) {
     browser.type_key(Key::Return, false, false);
 }
 
-fn painted(browser: &Browser, playing: Option<&str>, big: bool) -> DrawList {
+fn painted(browser: &mut Browser, playing: Option<&str>, big: bool) -> DrawList {
+    browser.layout(W, H, playing);
     let mut list = DrawList::new();
-    browser.draw(&mut list, playing, big);
+    browser.draw(&mut list, big);
     list
 }
 
 fn lit(list: &DrawList, cell: Rect) -> bool {
     let inner = Rect::new(cell.x + FRAME, cell.y + FRAME, cell.w - 2 * FRAME, cell.h - 2 * FRAME);
     list.fills().iter().any(|fill| fill.rect == inner && fill.tone == Tone::Ink100)
+}
+
+fn boxed(list: &DrawList, cell: Rect) -> bool {
+    list.fills().iter().any(|fill| fill.rect == Rect::new(cell.x, cell.y, cell.w, FRAME) && fill.tone == Tone::Ink100)
 }
 
 fn marked(list: &DrawList, cell: Rect) -> usize {
@@ -154,30 +163,36 @@ fn the_bulls_eye_clears_a_search_only_when_it_hides_the_sound() {
 }
 
 #[test]
-fn the_bulls_eye_is_blank_with_nothing_previewing_and_the_previewing_row_shows_its_mark_lit() {
+fn the_bulls_eye_stands_in_the_top_row_only_while_a_sound_previews_and_the_previewing_row_shows_its_mark_lit() {
     let mut browser = shelf();
-    let target = bar_cell(&mut browser, |under| matches!(under, Under::Locate));
+    assert_eq!(bar_box(&mut browser, |under| matches!(under, Under::Locate)), None, "wanted no bull's-eye box in the top row with nothing previewing");
     let playing = sound(0);
-    let (quiet, heard) = (painted(&browser, None, false), painted(&browser, Some(&playing), false));
-    assert_eq!(marked(&quiet, target), 0, "wanted the bull's-eye box blank with nothing previewing");
-    assert!(marked(&heard, target) > 0, "wanted the bull's-eye drawn while a sound previews");
+    let (quiet, heard) = (painted(&mut browser, None, false), painted(&mut browser, Some(&playing), false));
+    let target = bar_cell(&mut browser, |under| matches!(under, Under::Locate));
+    assert_eq!(target.x, W - CELL - 4 * PITCH, "wanted the bull's-eye the fifth box from the right of the top row while a sound previews, beside the search box");
+    assert!(!boxed(&quiet, target) && marked(&quiet, target) == 0, "wanted no bull's-eye box drawn with nothing previewing");
+    assert!(boxed(&heard, target) && marked(&heard, target) > 0, "wanted the bull's-eye drawn in its box while a sound previews");
     let mark = Rect::new(PITCH, FIRST_SOUND_ROW * PITCH, CELL, CELL);
     let next = Rect::new(PITCH, (FIRST_SOUND_ROW + 1) * PITCH, CELL, CELL);
     assert!(lit(&heard, mark) && !lit(&heard, next), "wanted the previewing sound's mark lit and its neighbour's not");
     assert!(!lit(&quiet, mark), "wanted no mark lit with nothing previewing");
     assert!(matches!(pressed(&mut browser, target.x + target.w / 2, BAR_Y), Some(Action::Locate)), "wanted a press on the bull's-eye to ask for the previewing sound");
+    browser.layout(W, H, None);
+    browser.hover(Some((target.x + target.w / 2, BAR_Y)));
+    assert!(matches!(browser.under(), Some(Under::Search { .. })), "wanted the search box to take the bull's-eye's room once nothing previews");
+    assert!(!matches!(pressed(&mut browser, target.x + target.w / 2, BAR_Y), Some(Action::Locate)), "wanted no press to ask for a previewing sound with nothing previewing");
 }
 
 #[test]
 fn big_is_a_plain_word_box_lit_when_on_and_a_press_asks_for_it() {
     let mut browser = shelf();
     let big = bar_cell(&mut browser, |under| matches!(under, Under::Big));
-    assert_eq!(big.x, W - CELL - 3 * PITCH, "wanted BIG the fourth box from the right of the top row");
+    assert_eq!(big.x, W - CELL - 2 * PITCH, "wanted BIG the third box from the right of the top row");
     assert!(matches!(pressed(&mut browser, big.x + big.w / 2, BAR_Y), Some(Action::Big)), "wanted a press on BIG to ask for the big browser");
-    let (small, grown) = (painted(&browser, None, false), painted(&browser, None, true));
+    let (small, grown) = (painted(&mut browser, None, false), painted(&mut browser, None, true));
     assert!(!lit(&small, big) && lit(&grown, big), "wanted BIG lit only while the browser is big");
     let collapse = bar_cell(&mut browser, |under| matches!(under, Under::Collapse));
-    assert_eq!(collapse.x - big.x, 2 * PITCH, "wanted BIG two boxes left of collapse-all, the bull's-eye between them");
+    assert_eq!(collapse.x - big.x, PITCH, "wanted BIG next left of collapse-all");
     let bracket = Rect::new(big.x + FRAME + BRACKET_INSET, FRAME + BRACKET_INSET, BRACKET, 1);
     let bracketed = |list: &DrawList| list.fills().iter().any(|fill| fill.rect == bracket);
     assert!(!bracketed(&small) && !bracketed(&grown), "wanted BIG drawn without corner brackets, a plain word box like its neighbours");
@@ -187,12 +202,12 @@ fn big_is_a_plain_word_box_lit_when_on_and_a_press_asks_for_it() {
 fn a_taller_browser_shows_as_many_rows_as_fit() {
     let mut browser = shelf();
     assert_eq!(named(&mut browser, LIST_ROWS + 1), None, "wanted no row under the last the panel fits");
-    browser.layout(W, 2 * H);
+    browser.layout(W, 2 * H, None);
     let last = 2 * H / PITCH - 1;
     assert!(named(&mut browser, LIST_ROWS + 1).is_some() && named(&mut browser, last).is_some(), "wanted the rows the taller browser fits listed down to row {last}");
     browser.locate(&sound(SOUNDS - 1));
     assert_eq!(shown_at_any(&mut browser, &shown_as(SOUNDS - 1), last), Some(last - 1), "wanted the last sound brought as near the middle as the list's end allows, the ADD FOLDER row under it");
-    browser.layout(W, 4 * H);
+    browser.layout(W, 4 * H, None);
     browser.locate(&sound(FAR));
     assert_eq!(shown_at_any(&mut browser, &shown_as(FAR), 4 * H / PITCH - 1), Some(FAR as i32 + FIRST_SOUND_ROW), "wanted a list that fits whole to stay where it is");
 }

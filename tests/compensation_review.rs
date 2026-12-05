@@ -125,7 +125,7 @@ fn reversed_delay() -> Row {
 
 fn step(aim: Aim, at_ticks: i32, from: f32, to: f32) -> Curve {
     let nodes = vec![Node { tick: 0, travel: from, bend: 0.0 }, Node { tick: at_ticks, travel: from, bend: 0.0 }, Node { tick: at_ticks, travel: to, bend: 0.0 }];
-    Curve { aim, lfo: None, nodes }
+    Curve { aim, lfo: None, steps: 0, nodes }
 }
 
 struct Session {
@@ -210,7 +210,7 @@ fn an_export_reads_the_master_gain_of_the_audio_still_in_its_lines() {
     let mut project = project(vec![playing("held", vec![limiter(LOOK_MS)])]);
     let (unity, half) = (gain_to_position(1.0), gain_to_position(0.5));
     let nodes = vec![Node { tick: 0, travel: unity, bend: 0.0 }, Node { tick: end - HALF_TICKS, travel: unity, bend: 0.0 }, Node { tick: end - HALF_TICKS, travel: half, bend: 0.0 }, Node { tick: end, travel: half, bend: 0.0 }, Node { tick: end, travel: 0.0, bend: 0.0 }];
-    project.master.automation.curves = vec![Curve { aim: Aim::Gain, lfo: None, nodes }];
+    project.master.automation.curves = vec![Curve { aim: Aim::Gain, lfo: None, steps: 0, nodes }];
     let output = Timing::of(&project, SAMPLE_RATE).output;
     assert_eq!(output, LOOK, "wanted a 10 ms limiter to set the output latency to {LOOK}, got {output}");
     let song = beat_frame(SPAN_BEATS as usize);

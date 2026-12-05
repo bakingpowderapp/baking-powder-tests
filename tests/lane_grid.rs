@@ -12,7 +12,7 @@ const LADDER: [usize; 2] = [256, 4096];
 const SMALLEST: usize = 64;
 
 fn ramp(aim: Aim, from: f32, to: f32) -> Curve {
-    Curve { aim, lfo: None, nodes: vec![Node { tick: 0, travel: from, bend: 0.0 }, Node { tick: TICKS_PER_BAR, travel: to, bend: 0.0 }] }
+    Curve { aim, lfo: None, steps: 0, nodes: vec![Node { tick: 0, travel: from, bend: 0.0 }, Node { tick: TICKS_PER_BAR, travel: to, bend: 0.0 }] }
 }
 
 fn project() -> Project {

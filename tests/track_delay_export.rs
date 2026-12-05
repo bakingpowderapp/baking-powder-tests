@@ -155,7 +155,7 @@ fn busy(delay_ms: f32) -> Vec<Track> {
     sender.rack = vec![limiter()];
     sender.sends[RETURN] = SENT;
     let nodes = vec![Node { tick: FADER_FROM_BEAT * TICKS_PER_BEAT, travel: UNITY, bend: 0.0 }, Node { tick: FADER_UNTIL_BEAT * TICKS_PER_BEAT, travel: LOWERED, bend: 0.0 }];
-    sender.automation.curves.push(Curve { aim: Aim::Gain, lfo: None, nodes });
+    sender.automation.curves.push(Curve { aim: Aim::Gain, lfo: None, steps: 0, nodes });
     let mut swaying = chords(delay_ms);
     swaying.automation.lfos.push(LaneLfo { amount: SWAY, lag_ms: SWAY_LAG_MS, ..LaneLfo::blank(Aim::Gain) });
     vec![sender, swaying]

@@ -47,7 +47,7 @@ fn project(slope: FreakSlope, from_beat: f32, nodes: Vec<Node>) -> Project {
     track.rack = vec![midi(Arp::DEFAULT), core(), suppressor(slope)];
     let notes = vec![Note { pitch: PITCH, start: from_beat, length: BEATS as f32 - from_beat, velocity: VELOCITY, articulation: Articulation::PLAIN }];
     track.clips.push(Clip { start: 0, length: BEATS * TICKS_PER_BEAT, label: String::new(), notes, file: None });
-    track.automation.curves = vec![Curve { aim: Aim::Wet(SUPPRESSOR_ROW), lfo: None, nodes }];
+    track.automation.curves = vec![Curve { aim: Aim::Wet(SUPPRESSOR_ROW), lfo: None, steps: 0, nodes }];
     project
 }
 

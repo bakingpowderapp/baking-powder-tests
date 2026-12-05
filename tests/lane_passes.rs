@@ -16,7 +16,7 @@ const UNITY: f32 = 0.75;
 
 fn there_and_back(aim: Aim, rest: f32, far: f32) -> Curve {
     let nodes = vec![Node { tick: 0, travel: rest, bend: 0.0 }, Node { tick: TICKS_PER_BAR / 2, travel: far, bend: 0.0 }, Node { tick: TICKS_PER_BAR, travel: rest, bend: 0.0 }];
-    Curve { aim, lfo: None, nodes }
+    Curve { aim, lfo: None, steps: 0, nodes }
 }
 
 fn project() -> Project {

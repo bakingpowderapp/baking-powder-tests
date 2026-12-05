@@ -172,7 +172,7 @@ fn a_clip_shorter_than_the_roll_snap_still_takes_a_drawn_note() {
 fn fractional_beats_save_as_beats_and_reopen_on_the_same_ticks() {
     let mut project = Project::new();
     project.tracks[0].clips.push(Clip { start: 3 * TICKS_PER_BEAT / 2, length: THIRD, label: String::new(), notes: Vec::new(), file: None });
-    project.tracks[0].automation.curves.push(Curve { aim: Aim::knob(CORE_ROW, "OSC 1", "LEVEL"), lfo: None, nodes: vec![Node { tick: THIRD, travel: 0.5, bend: 0.0 }, Node { tick: TICKS_PER_BAR, travel: 1.0, bend: 0.0 }] });
+    project.tracks[0].automation.curves.push(Curve { aim: Aim::knob(CORE_ROW, "OSC 1", "LEVEL"), lfo: None, steps: 0, nodes: vec![Node { tick: THIRD, travel: 0.5, bend: 0.0 }, Node { tick: TICKS_PER_BAR, travel: 1.0, bend: 0.0 }] });
     let text = project.to_json().write();
     let document = json::parse(&text).expect("wanted the project to write as JSON");
     let start = document.get("tracks").and_then(Json::as_array).and_then(|tracks| tracks[0].get("clips")).and_then(Json::as_array).and_then(|clips| clips[0].get("startBeat")).and_then(Json::as_f64);

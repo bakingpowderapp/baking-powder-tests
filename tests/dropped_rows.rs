@@ -32,9 +32,9 @@ fn racked() -> Project {
     project.tracks.truncate(1);
     let track = &mut project.tracks[TRACK];
     track.rack = vec![midi(Arp::DEFAULT), core(LEVEL), effect(Kind::Delay), effect(Kind::Reverb), effect(Kind::Reverb)];
-    track.automation.set_node(&Aim::knob(DELAY, DELAY_KNOB.0, DELAY_KNOB.1), None, node(0.5));
-    track.automation.set_node(&Aim::knob(FIRST_REVERB, DECAY.0, DECAY.1), None, node(FIRST_TRAVEL));
-    track.automation.set_node(&Aim::knob(SECOND_REVERB, DECAY.0, DECAY.1), None, node(SECOND_TRAVEL));
+    track.automation.set_node(&Aim::knob(DELAY, DELAY_KNOB.0, DELAY_KNOB.1), None, 0, node(0.5));
+    track.automation.set_node(&Aim::knob(FIRST_REVERB, DECAY.0, DECAY.1), None, 0, node(FIRST_TRAVEL));
+    track.automation.set_node(&Aim::knob(SECOND_REVERB, DECAY.0, DECAY.1), None, 0, node(SECOND_TRAVEL));
     track.automation.lfos.push(lfo(SECOND_REVERB));
     project
 }

@@ -19,7 +19,7 @@ fn racked(lock: bool) -> Project {
     project.tracks.truncate(1);
     project.lock = lock;
     project.tracks[TRACK].rack = vec![midi(Arp::DEFAULT), core(LEVEL), effect(Kind::Delay)];
-    project.tracks[TRACK].automation.set_node(&Aim::knob(DELAY, BAND, PARAM), None, NODE);
+    project.tracks[TRACK].automation.set_node(&Aim::knob(DELAY, BAND, PARAM), None, 0, NODE);
     let mut lfo = LaneLfo::blank(Aim::knob(DELAY, BAND, PARAM));
     lfo.amount = AMOUNT;
     project.tracks[TRACK].automation.lfos.push(lfo);

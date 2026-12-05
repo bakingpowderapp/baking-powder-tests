@@ -12,8 +12,8 @@ const RAIL: i32 = 45;
 const TILE: i32 = 120;
 const BORDER: i32 = 8;
 const SECOND_TRACK: usize = 1;
-const BIG_SQUARE: i32 = 3;
-const TARGET_SQUARE: i32 = 2;
+const BIG_SQUARE: i32 = 2;
+const TARGET_SQUARE: i32 = 4;
 const FRAME: i32 = 2;
 const DEEP: usize = 40;
 const PANEL_ROWS: i32 = 14;
@@ -172,14 +172,15 @@ fn a_file_pressed_and_moved_in_the_big_browser_starts_no_drag_and_the_browser_st
 }
 
 #[test]
-fn a_press_on_the_bulls_eye_brings_the_previewing_sound_back_to_the_middle_and_does_nothing_with_none_previewing() {
+fn a_press_on_the_bulls_eye_brings_the_previewing_sound_back_to_the_middle_and_no_bulls_eye_stands_with_none_previewing() {
     let mut app = grown();
     let root = root_cell(&painted(&mut app));
     let list_rows = (HEIGHT - RAIL - 2 * BORDER + 2 * FRAME) / PITCH - 1;
     scroll(&mut app, 30);
-    click(&mut app, top_box(root, TARGET_SQUARE));
+    let requests = click(&mut app, top_box(root, TARGET_SQUARE));
+    assert!(requests.iter().any(|request| matches!(request, Request::Scan { path } if path == ROOT)), "wanted no bull's-eye with nothing previewing, a press where it stands landing in the search box");
     let requests = click(&mut app, (WIDTH / 2, row_y(root, 0)));
-    assert_eq!(read_asked(&requests), [sound(29)], "wanted a press on the bull's-eye with nothing previewing to leave the list where it was scrolled");
+    assert_eq!(read_asked(&requests), [sound(29)], "wanted that press with nothing previewing to leave the list where it was scrolled");
     let pressed = DEEP as i32 + 1 - 30;
     let requests = click(&mut app, (WIDTH / 2, row_y(root, pressed)));
     assert_eq!(read_asked(&requests), [sound(DEEP)], "wanted the press to preview the sound on that row");

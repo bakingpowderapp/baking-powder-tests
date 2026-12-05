@@ -105,7 +105,7 @@ fn distorting() -> Row {
 }
 
 fn ramp(aim: Aim, from: f32, to: f32) -> Curve {
-    Curve { aim, lfo: None, nodes: vec![Node { tick: 0, travel: from, bend: 0.0 }, Node { tick: 3 * TICKS_PER_BEAT, travel: to, bend: 0.3 }, Node { tick: 5 * TICKS_PER_BEAT, travel: from, bend: 0.0 }] }
+    Curve { aim, lfo: None, steps: 0, nodes: vec![Node { tick: 0, travel: from, bend: 0.0 }, Node { tick: 3 * TICKS_PER_BEAT, travel: to, bend: 0.3 }, Node { tick: 5 * TICKS_PER_BEAT, travel: from, bend: 0.0 }] }
 }
 
 fn hits() -> Arc<Wave> {

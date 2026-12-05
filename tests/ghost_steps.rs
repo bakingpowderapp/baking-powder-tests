@@ -210,7 +210,7 @@ fn chord_ghosts_share_one_hold() {
 fn a_drawn_curve_places_each_ghost_by_its_own_tune() {
     let mut project = project(&[(ROOT, 0.0), (THIRD, 2.0)], FIFTH);
     let nodes = vec![Node { tick: 0, travel: travel(FIFTH), bend: 0.0 }, Node { tick: 2 * TICKS_PER_BEAT - 1, travel: travel(FIFTH), bend: 0.0 }, Node { tick: 2 * TICKS_PER_BEAT, travel: travel(FIFTH - 2), bend: 0.0 }];
-    project.tracks[0].automation.curves.push(Curve { aim: Aim::knob(CORE_ROW, BAND, TUNE), lfo: None, nodes });
+    project.tracks[0].automation.curves.push(Curve { aim: Aim::knob(CORE_ROW, BAND, TUNE), lfo: None, steps: 0, nodes });
     let mut app = open(&project);
     let (notes, ghosts) = painted_ghosts(&mut app);
     assert_eq!(ghosts.len(), 2, "wanted a ghost over each note, got {ghosts:?}");

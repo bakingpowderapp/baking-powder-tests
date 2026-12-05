@@ -43,7 +43,7 @@ fn arrangement(lock: bool) -> Project {
     project.tracks.truncate(1);
     project.lock = lock;
     project.tracks[0].clips.push(Clip { start: 0, length: CLIP_END, label: String::new(), notes: [BEFORE, ACROSS, INSIDE, PAST].map(note).to_vec(), file: None });
-    project.tracks[0].automation.curves.push(Curve { aim: Aim::Gain, lfo: None, nodes: vec![node(0, SILENCE), node(FADE_END, UNITY)] });
+    project.tracks[0].automation.curves.push(Curve { aim: Aim::Gain, lfo: None, steps: 0, nodes: vec![node(0, SILENCE), node(FADE_END, UNITY)] });
     project
 }
 

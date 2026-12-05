@@ -170,8 +170,8 @@ fn a_midi_row_at_two_moves_the_notes_twice_and_scales_their_velocity_once() {
 fn a_curve_and_an_lfo_reach_every_copy_and_those_on_the_rows_below_move_down_with_them() {
     let mut project = song(vec![midi(Arp::DEFAULT), core(LEVEL), timed(effect(Kind::Delay), 3), effect(Kind::Reverb)]);
     let lanes = &mut project.tracks[0].automation;
-    lanes.set_node(&Aim::knob(DELAY, FEEDBACK.0, FEEDBACK.1), None, NODE);
-    lanes.set_node(&Aim::Wet(REVERB), None, NODE);
+    lanes.set_node(&Aim::knob(DELAY, FEEDBACK.0, FEEDBACK.1), None, 0, NODE);
+    lanes.set_node(&Aim::Wet(REVERB), None, 0, NODE);
     for aim in [Aim::Wet(DELAY), Aim::knob(REVERB, SIZE.0, SIZE.1)] {
         let mut lfo = LaneLfo::blank(aim);
         lfo.amount = AMOUNT;
