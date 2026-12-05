@@ -1,4 +1,4 @@
-use bp::face::Param;
+use bp::face::{Faced, Param};
 use bp::app::{App, Event, Request};
 use bp::arp::{Arp, Articulation, Join, Lane, MidiRow, Step};
 use bp::audio::Audio;
@@ -39,7 +39,14 @@ const STATED: [(Kind, &[&str]); 7] = [
 
 const ARP_TABLE: [(&str, &str); 4] = [("ARP", "TIME"), ("ARP", "GATE"), ("ARP", "SWING"), ("ARP", "DISTANCE")];
 
-const HELD: [(Kind, &str, &str); 7] = [
+const CELLS: usize = 1024;
+
+const BAND_SWITCHES: [(Kind, &str, &str); 5] = [(Kind::Freak, "BAND 1", "LINKED"), (Kind::Freak, "BAND 4", "BIAS PRE"), (Kind::Motion, "BAND 1", "ON"), (Kind::Motion, "BAND 4", "MUTE"), (Kind::Motion, "BAND 2", "SOLO")];
+
+const HELD: [(Kind, &str, &str); 10] = [
+    (Kind::Compressor, "DETECT", "LOOKAHEAD"),
+    (Kind::Gate, "GATE", "LOOKAHEAD"),
+    (Kind::Sidechain, "SIGNAL", "LOOKAHEAD"),
     (Kind::Utility, "LIMIT", "LOOKAHEAD"),
     (Kind::Utility, "LIMIT", "LIMIT"),
     (Kind::Utility, "LIMIT", "HARD CLIP"),
@@ -55,6 +62,15 @@ fn named<P>(params: &[Param<P>]) -> Vec<(&'static str, &'static str)> {
 
 fn held_by(kind: Option<Kind>) -> Vec<(&'static str, &'static str)> {
     HELD.iter().filter(|(held, _, _)| Some(*held) == kind).map(|(_, band, name)| (*band, *name)).collect()
+}
+
+fn faced(row: &Row) -> &dyn Faced {
+    match row {
+        Row::Midi(midi) => midi,
+        Row::Core(layer) => &layer.patch,
+        Row::Effect(slot) => slot,
+        Row::Bus(bus) => &bus.face,
+    }
 }
 
 fn song(rack: Vec<Row>) -> Project {
@@ -304,6 +320,44 @@ fn every_knob_has_a_key_and_keeps_its_lanes_through_a_save() {
             }
         }
     }
+}
+
+#[test]
+fn every_cell_a_face_lets_you_arm_keeps_its_lane_through_a_save() {
+    let rows = [midi(Arp::DEFAULT), core(LEVEL)].into_iter().chain(Kind::ALL.into_iter().map(effect));
+    let mut lost = Vec::new();
+    let mut stepped = Vec::new();
+    for row in rows {
+        let (rack, at, kind) = match row {
+            Row::Midi(_) => (vec![row, core(LEVEL)], 0, None),
+            Row::Core(_) => (vec![midi(Arp::DEFAULT), row], CORE_ROW, None),
+            Row::Effect(slot) => (vec![midi(Arp::DEFAULT), core(LEVEL), row], CORE_ROW + 1, Some(slot.kind())),
+            Row::Bus(_) => (vec![midi(Arp::DEFAULT), core(LEVEL), row], CORE_ROW + 1, None),
+        };
+        let mut armed: Vec<(&str, &str)> = (0..CELLS).filter_map(|cell| faced(&row).armable(cell)).collect();
+        armed.sort_unstable();
+        armed.dedup();
+        for (band, name) in held_by(kind) {
+            assert!((0..CELLS).any(|cell| faced(&row).setting_of(cell).is_some_and(|(held, said, _)| (held, said) == (band, name))), "{}: wanted {band} {name} to be a cell on its face", row.label());
+            assert!(!armed.contains(&(band, name)), "{}: wanted {band} {name}, which moves the row's latency, not offered to arm", row.label());
+        }
+        for (band, name) in armed {
+            let steps = row.steps(band, name).len();
+            let mut project = song(rack.clone());
+            project.tracks[0].automation.curves.push(drawn(Aim::knob(at, band, name), steps));
+            let kept = row.automatable(band, name) && reopened(&project).tracks[0].automation.curves == project.tracks[0].automation.curves;
+            if !kept {
+                lost.push(format!("{} {band} {name}, {}", row.label(), if steps > 1 { format!("of {steps} steps") } else { String::from("continuous") }));
+            }
+            if let (Some(kind), true) = (kind, steps > 1) {
+                stepped.push((kind, band, name));
+            }
+        }
+    }
+    for switch in BAND_SWITCHES {
+        assert!(stepped.contains(&switch), "wanted {:?}'s {} {} among the stepped cells a face arms", switch.0, switch.1, switch.2);
+    }
+    assert!(lost.is_empty(), "wanted the lane of every cell a face lets you arm to come back from a save as it was drawn: {lost:#?}");
 }
 
 #[test]
