@@ -229,11 +229,18 @@ fn the_settings_screen_keeps_only_file_and_close() {
     assert_eq!(back, BUTTONS, "wanted the {BUTTONS} main buttons back after X, found {back}");
 }
 
+fn opens_feedback(app: &mut App, width: i32, cell: Rect) -> bool {
+    app.draw(width, HEIGHT);
+    app.take_requests();
+    press(app, cell);
+    app.take_requests().into_iter().any(|request| matches!(request, Request::OpenLink { .. }))
+}
+
 #[test]
 fn the_header_folds_to_fit_the_window_rather_than_run_past_it() {
-    let cases: [(&str, bool, &str, &[i32]); 4] = [("", false, "as a new song shows it", &[1280, 1300, 1351, 1366]), (LOOPED, false, "with BOUNCE showing", &[1280, 1366, 1440]), ("", true, "with FLATTEN showing", &[1280, 1440]), (LOOPED, true, "with BOUNCE and FLATTEN showing", &[1366, 1440])];
+    let cases: [(&str, bool, &str, &[i32]); 4] = [("", false, "as a new song shows it", &[1280, 1300, 1351, 1366]), (LOOPED, false, "with BOUNCE and SWELL showing", &[1280, 1366, 1440]), ("", true, "with FLATTEN showing", &[1280, 1440]), (LOOPED, true, "with BOUNCE, SWELL and FLATTEN showing", &[1366, 1440])];
     for (settings, clip, state, widths) in cases {
-        let left_of_feedback = |width: i32| -> Vec<Rect> { buttons_at(&mut open_song(settings, clip), width).into_iter().filter(|cell| cell.x + cell.w + BORDER != width).collect() };
+        let left_of_feedback = |width: i32| -> Vec<Rect> { buttons_at(&mut open_song(settings, clip), width).into_iter().filter(|cell| cell.x + cell.w + BORDER != width || !opens_feedback(&mut open_song(settings, clip), width, *cell)).collect() };
         let every = left_of_feedback(WORDS_W).len();
         for &width in widths {
             let cells = left_of_feedback(width);
