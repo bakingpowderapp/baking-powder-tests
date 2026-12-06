@@ -256,33 +256,45 @@ fn bend(app: &mut App) -> f64 {
     json::parse(&reply.text).and_then(|fade| fade.get("bend").and_then(Json::as_f64)).unwrap_or(0.0)
 }
 
-fn shift_drag(app: &mut App, (x, y): (i32, i32), by: i32, clicks: i32) {
-    app.event(Event::Modifiers { shift: true, command: false });
+fn middle_node(app: &mut App, body: Rect) -> Rect {
+    park(app);
+    let rims: Vec<Rect> = painted(app).iter().filter(|fill| fill.tone == Tone::Ink100 && (fill.rect.w, fill.rect.h) == (NODE, FRAME) && body.intersect(fill.rect) == fill.rect).map(|fill| fill.rect).collect();
+    let [top, bottom] = rims.as_slice() else {
+        panic!("wanted one fade's middle node painted as a ring, found {} rims: {rims:?}", rims.len());
+    };
+    assert_eq!(bottom.y, top.y + NODE - FRAME, "wanted the ring's two rims one node apart, got {rims:?}");
+    Rect::new(top.x, top.y, NODE, NODE)
+}
+
+fn lift(app: &mut App, node: Rect, by: i32) {
+    let (x, y) = centre(node);
     app.event(Event::Move { x, y });
-    app.event(Event::Down { x, y, clicks });
+    app.event(Event::Down { x, y, clicks: 1 });
     app.event(Event::Move { x, y: y - by });
     app.event(Event::Up { x, y: y - by });
-    app.event(Event::Modifiers { shift: false, command: false });
     park(app);
 }
 
 #[test]
-fn a_shift_drag_between_a_fades_nodes_bends_it_and_a_shift_double_press_straightens_it() {
+fn a_drag_on_a_fades_middle_node_bends_it_and_a_shift_press_on_it_straightens_it() {
     let body = body();
     let mut app = trimmed();
     risen(&mut app, body, 2.0);
     let ends = fade(&mut app, "fadeIn");
-    let middle = (x_at(body, 1.5), body.y + body.h / 2);
     assert_eq!(bend(&mut app), 0.0, "wanted a fresh rise straight");
-    shift_drag(&mut app, middle, LIFT, 1);
+    let node = middle_node(&mut app, body);
+    assert!(near(seconds(body, node), 1.5, body), "wanted the rise's middle node halfway along it, got {} s", seconds(body, node));
+    lift(&mut app, node, LIFT);
     let lifted = bend(&mut app);
-    assert!(lifted > 0.0, "wanted a SHIFT-drag up inside the rise to lift its level sooner, got a bend of {lifted}");
-    shift_drag(&mut app, middle, -2 * LIFT, 1);
+    assert!(lifted > 0.0, "wanted a drag up on the middle node to lift the level sooner, got a bend of {lifted}");
+    let node = middle_node(&mut app, body);
+    lift(&mut app, node, -2 * LIFT);
     let held = bend(&mut app);
-    assert!(held < lifted, "wanted a SHIFT-drag down to hold the level back, got a bend of {held} after {lifted}");
+    assert!(held < lifted, "wanted a drag down on the middle node to hold the level back, got a bend of {held} after {lifted}");
     assert_eq!(fade(&mut app, "fadeIn"), ends, "wanted the bend to leave the rise's two ends where they were");
-    shift_drag(&mut app, middle, 0, 2);
-    assert_eq!(bend(&mut app), 0.0, "wanted a SHIFT double-press inside the rise to straighten it");
+    let node = middle_node(&mut app, body);
+    shift_press(&mut app, node);
+    assert_eq!(bend(&mut app), 0.0, "wanted a SHIFT-press on the middle node to straighten the rise");
 }
 
 #[test]
