@@ -152,7 +152,7 @@ impl Lap {
 
     fn grid(self, offsets: &[f64]) -> Vec<usize> {
         let opening = offsets.iter().map(|&offset| self.start + offset).filter(|&beat| beat >= self.from).map(|beat| self.at(beat) as usize);
-        let laps = self.wraps(WRAPS).into_iter().flat_map(move |wrap| offsets.iter().map(move |&offset| wrap + (self.pace.frame(self.start + offset) - self.pace.frame(self.start)) as usize));
+        let laps = self.wraps(WRAPS + 1).into_iter().flat_map(move |wrap| offsets.iter().map(move |&offset| wrap + (self.pace.frame(self.start + offset) - self.pace.frame(self.start)) as usize));
         opening.chain(laps).collect()
     }
 
