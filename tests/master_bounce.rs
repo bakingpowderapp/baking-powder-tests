@@ -3,10 +3,12 @@ use bp::arp::{Arp, Articulation};
 use bp::audio::Tail;
 use bp::core::Params;
 use bp::draw::{Fill, Rect, Tone};
+use bp::fx::{self, Kind, Slot};
 use bp::json::{self, Json};
 use bp::keyboard::Key;
-use bp::project::{Clip, Note, Project, Row, TICKS_PER_BEAT, Track, VELOCITY, beats};
+use bp::project::{Clip, Note, Project, Return, Row, TICKS_PER_BEAT, Track, VELOCITY, beats};
 use bp::wav::Wave;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 use support::{AUDIBLE, FRAMES_PER_BEAT, HEIGHT, bounce, centre, core_layer, midi, painted, peak_of};
 
@@ -24,6 +26,15 @@ const SWEPT: (i32, i32) = (0, 8 * TICKS_PER_BEAT);
 const NAME: &str = "Master Bounce";
 const BORDER: i32 = 8;
 const SPAN_CELLS: usize = 2;
+const FADE: usize = 64;
+
+fn hard_right() -> Row {
+    let mut slot = Slot::new(Kind::Utility);
+    if let fx::Params::Utility(utility) = &mut slot.params {
+        utility.balance = 1.0;
+    }
+    Row::Effect(slot)
+}
 
 fn song() -> Project {
     let mut patch = Params::DEFAULT;
@@ -34,6 +45,19 @@ fn song() -> Project {
     project.tracks[0].rack = vec![midi(Arp::DEFAULT), Row::Core(core_layer(0.8, patch))];
     project.tracks[0].clips = vec![Clip { start: 0, length: HELD_BEATS as i32 * TICKS_PER_BEAT, label: String::new(), notes: vec![note], file: None }];
     assert!(project.add_track_outside(1, Track::blank()), "wanted an empty second track");
+    project.master.rack = vec![hard_right()];
+    project
+}
+
+fn unmastered(song: &Project) -> Project {
+    let mut project = song.clone();
+    project.master = Return::DEFAULT;
+    project
+}
+
+fn replayed(landed: &Project, before: usize) -> Project {
+    let mut project = landed.clone();
+    project.tracks[..before].iter_mut().for_each(|track| track.mute = true);
     project
 }
 
@@ -126,9 +150,14 @@ fn pooled(file: &Json, name: &str) -> Wave {
     Wave::from_json(entry).unwrap_or_else(|| panic!("wanted {name} to read from the pool"))
 }
 
-fn exported(project: &Project, span: (i32, i32)) -> Wave {
-    let bytes = bounce(project, &[], span, Tail::Cut).expect("wanted the span exported");
+fn exported(project: &Project, waves: &[Arc<Wave>], span: (i32, i32)) -> Wave {
+    let bytes = bounce(project, waves, span, Tail::Cut).expect("wanted the span exported");
     Wave::parse(String::from("export"), String::new(), &bytes).expect("wanted the export to parse as a wave")
+}
+
+fn past_the_fades(wave: &Wave) -> &[i16] {
+    let edge = FADE * wave.channels;
+    &wave.pcm[edge..wave.pcm.len() - edge]
 }
 
 fn only_clip(track: &Track) -> &Clip {
@@ -164,10 +193,11 @@ fn pressing_bounce_lands_the_master_over_the_loop_as_an_audio_track_at_the_botto
     assert_eq!((clip.start, clip.length), (LOOP.0, LOOP.1 - LOOP.0), "wanted the clip over the loop, got start {} length {}", clip.start, clip.length);
     assert_eq!(clip.file.as_ref().map(|file| file.name.as_str()), Some(NAME), "wanted the clip to name the pooled wave");
     let wave = pooled(&saved(&mut app), NAME);
-    let export = exported(&song, LOOP);
     assert_eq!((wave.channels, wave.rate, wave.path.as_deref()), (2, 48_000.0, None), "wanted a stereo 48 kHz wave with no file behind it");
     assert_eq!(wave.frames(), (FRAMES_PER_BEAT * beats(LOOP.1 - LOOP.0)).round() as usize, "wanted the wave as long as the loop");
-    assert!(wave.pcm == export.pcm, "wanted the bounce to carry exactly what Export Audio renders over the loop");
+    assert!(wave.pcm == exported(&unmastered(&song), &[], LOOP).pcm, "wanted the bounce to carry exactly the mix over the loop without the master's rack and gain");
+    let played = exported(&replayed(&project, song.tracks.len()), &[Arc::new(wave)], LOOP);
+    assert!(past_the_fades(&played) == past_the_fades(&exported(&song, &[], LOOP)), "wanted the bounce played alone through the master to match Export Audio over the loop exactly, past the {FADE}-frame fades at a clip's edges");
 }
 
 #[test]
@@ -185,5 +215,7 @@ fn a_time_selection_over_an_empty_lane_bounces_the_whole_master_across_it() {
     let wave = pooled(&saved(&mut app), NAME);
     let samples: Vec<f32> = wave.pcm.iter().map(|sample| f32::from(*sample) / f32::from(i16::MAX)).collect();
     assert!(peak_of(&samples) > AUDIBLE, "wanted the master's sound in the bounce though the swept lane is empty");
-    assert!(wave.pcm == exported(&song, SWEPT).pcm, "wanted the bounce to match the export of the swept beats");
+    assert!(wave.pcm == exported(&unmastered(&song), &[], SWEPT).pcm, "wanted the bounce to match the mix of the swept beats without the master's rack and gain");
+    let played = exported(&replayed(&project, song.tracks.len()), &[Arc::new(wave)], SWEPT);
+    assert!(past_the_fades(&played) == past_the_fades(&exported(&song, &[], SWEPT)), "wanted the bounce played alone through the master to match the export of the swept beats exactly, past the {FADE}-frame fades at a clip's edges");
 }
