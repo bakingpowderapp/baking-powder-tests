@@ -60,7 +60,7 @@ const CLICK_LEVEL: f64 = 0.5;
 const CLICK_SLACK_SECONDS: f64 = 0.002;
 const CLICK_ROOM_SECONDS: f64 = 0.05;
 const LOOP: (i32, i32) = (4 * TICKS_PER_BEAT, 8 * TICKS_PER_BEAT);
-const HELD_BEATS: i32 = 12;
+const HELD_BEATS: i32 = 24;
 const CORE_LEVEL: f64 = 0.5;
 const SILENCE: f32 = 1e-3;
 const SILENT: f32 = 1e-6;
@@ -447,6 +447,10 @@ fn printing_turns_the_reverbs_ring_after_the_last_clip_back_to_front_with_the_tr
     let printed = press_print(&mut app, 1);
     let (_, wave) = printed.print(1);
     let wanted = backwards_tail(&song, &source(&waves), 1);
+    let span = span_of(&song.tracks[1]);
+    let mixed = bounce(&song, &source(&waves), span, Tail::Rings).expect("wanted the whole song rendered over the swell's clip");
+    let lone = bounce(&alone(&song, 1), &source(&waves), span, Tail::Rings).expect("wanted the swell rendered alone over its clip");
+    assert!(mixed != lone, "wanted the lead heard under the swell's clip and its ring, so the test can tell");
     assert!(wanted.len() as f64 / 2.0 / EXPORT_RATE > LONGEST_RING_SECONDS, "wanted the reverb to ring past {LONGEST_RING_SECONDS} s after the clip, so the test can tell, got {} frames", wanted.len() / 2);
     assert!(wave.pcm == wanted, "wanted the print to be exactly what the reverb rings after the clip, rendered with the track alone, back to front: {} samples against {}", wave.pcm.len(), wanted.len());
 }
