@@ -11,7 +11,7 @@ use bp::flatten;
 use bp::fx::params::motion::MotionBand;
 use bp::fx::params::{Motion, MotionMode};
 use bp::fx::{Kind, Slot};
-use bp::grid::{BAR_W, BEAT_W};
+use bp::grid::{BAR_W, BEAT_W, PLAYHEAD_W};
 use bp::json::{self, Json};
 use bp::mcp::Reply;
 use bp::project::{DEFAULT_BPM, Layer, Project, Row, SongNote, VELOCITY};
@@ -296,6 +296,33 @@ pub fn list_left(fills: &[Fill], top: i32) -> i32 {
         [_, list, ..] => list,
         _ => panic!("wanted a settings control and a list row framed at y {top}, got boxes at x {lefts:?}"),
     }
+}
+
+pub fn resumed_reading(session: &str, bytes: &[u8]) -> App {
+    let mut app = App::new();
+    app.resume(session);
+    loop {
+        let requests = app.take_requests();
+        if requests.is_empty() {
+            break;
+        }
+        for request in requests {
+            if let Request::Read { path } = request {
+                app.read(path, Some(bytes.to_vec()));
+            }
+        }
+    }
+    app
+}
+
+pub fn wave_body(fills: &[Fill]) -> Rect {
+    let inked = |fill: &&Fill| fill.tone == Tone::Ink100;
+    let shelf_under = |line: Rect| fills.iter().filter(inked).find(|fill| fill.rect.h == FRAME && fill.rect.w > CELL && fill.rect.x == line.x - FRAME && fill.rect.y == line.y + line.h).map(|fill| fill.rect);
+    let lines: Vec<(Rect, Rect)> = fills.iter().filter(inked).filter(|fill| fill.rect.w == PLAYHEAD_W && fill.rect.h >= CELL).filter_map(|fill| Some((fill.rect, shelf_under(fill.rect)?))).collect();
+    let [(entry, shelf)] = lines.as_slice() else {
+        panic!("wanted one entry line standing on the span lane's frame, found {}: {lines:?}", lines.len());
+    };
+    Rect::new(entry.x, entry.y, shelf.w - 2 * FRAME, entry.h)
 }
 
 pub fn clip_block(fills: &[Fill]) -> Rect {
