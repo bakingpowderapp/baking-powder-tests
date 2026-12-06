@@ -24,6 +24,9 @@ const ONE_STEP: i32 = 2;
 const EDGE: i32 = 40;
 const PAST_THE_WINDOW: i32 = 400;
 const BORDER: i32 = 8;
+const MARK: i32 = 37;
+const SPAN_AND_FLATTEN: usize = 3;
+const NARROW: [i32; 2] = [1280, 1366];
 const LOOPED: &str = ",\"loopStartBeat\":0,\"loopEndBeat\":4";
 const SUITE_PORT: u16 = 59_393;
 
@@ -236,17 +239,29 @@ fn opens_feedback(app: &mut App, width: i32, cell: Rect) -> bool {
     app.take_requests().into_iter().any(|request| matches!(request, Request::OpenLink { .. }))
 }
 
+fn left_of_feedback(settings: &str, clip: bool, width: i32) -> Vec<Rect> {
+    buttons_at(&mut open_song(settings, clip), width).into_iter().filter(|cell| cell.x + cell.w + BORDER != width || !opens_feedback(&mut open_song(settings, clip), width, *cell)).collect()
+}
+
 #[test]
 fn the_header_folds_to_fit_the_window_rather_than_run_past_it() {
-    let cases: [(&str, bool, &str, &[i32]); 4] = [("", false, "as a new song shows it", &[1280, 1300, 1351, 1366]), (LOOPED, false, "with BOUNCE and SWELL showing", &[1280, 1366, 1440]), ("", true, "with FLATTEN showing", &[1280, 1440]), (LOOPED, true, "with BOUNCE, SWELL and FLATTEN showing", &[1366, 1440])];
+    let cases: [(&str, bool, &str, &[i32]); 4] = [("", false, "as a new song shows it", &[1280, 1300, 1351, 1366]), (LOOPED, false, "with BOUNCE and SWELL showing", &[1280, 1366, 1440]), ("", true, "with FLATTEN showing", &[1280, 1440]), (LOOPED, true, "with BOUNCE, SWELL and FLATTEN showing", &[1280, 1366, 1440])];
     for (settings, clip, state, widths) in cases {
-        let left_of_feedback = |width: i32| -> Vec<Rect> { buttons_at(&mut open_song(settings, clip), width).into_iter().filter(|cell| cell.x + cell.w + BORDER != width || !opens_feedback(&mut open_song(settings, clip), width, *cell)).collect() };
-        let every = left_of_feedback(WORDS_W).len();
+        let every = left_of_feedback(settings, clip, WORDS_W).len();
         for &width in widths {
-            let cells = left_of_feedback(width);
+            let cells = left_of_feedback(settings, clip, width);
             let past: Vec<String> = cells.iter().filter(|cell| cell.x + cell.w + BORDER > width).map(|cell| shown(*cell)).collect();
             assert!(past.is_empty(), "wanted every header button inside a window {width} wide, {state}, got these past its edge: {past:?}");
             assert_eq!(cells.len(), every, "wanted the same {every} header buttons left of FEEDBACK at {width} wide as at {WORDS_W}, {state}, got {}", cells.len());
+        }
+    }
+    for width in NARROW {
+        let cells = left_of_feedback(LOOPED, true, width);
+        let folded = &cells[cells.len() - SPAN_AND_FLATTEN..];
+        let sizes: Vec<String> = folded.iter().map(|cell| shown(*cell)).collect();
+        assert!(folded.iter().all(|cell| (cell.w, cell.h) == (MARK, MARK)), "wanted BOUNCE, SWELL and FLATTEN each folded to a {MARK}x{MARK} mark at {width} wide, got {sizes:?}");
+        for pair in folded.windows(2) {
+            assert_eq!(pair[1].x, pair[0].x + MARK + BORDER, "wanted BOUNCE, SWELL and FLATTEN side by side at {width} wide, got {sizes:?}");
         }
     }
 }
