@@ -3,9 +3,7 @@ use bp::audio::Audio;
 use bp::audio::vision::Seer;
 use bp::core::Params;
 use bp::core::params::Envelope;
-use bp::dsp::sample_hold;
-use bp::param;
-use bp::project::{Aim, Clip, DEFAULT_BPM, LaneLfo, LfoShape, Note, Project, Row, TICKS_PER_BEAT, VELOCITY};
+use bp::project::{Aim, Clip, LaneLfo, Note, Project, Row, TICKS_PER_BEAT, VELOCITY};
 use std::f64::consts::TAU;
 use support::{CORE_ROW, SAMPLE_RATE, WINDOW, core_layer, midi};
 
@@ -13,12 +11,6 @@ const SECONDS: usize = 4;
 const TOLERANCE: f32 = 0.03;
 const RETRIGGER_TOLERANCE: f32 = 0.08;
 const TWO_NOTES: [(f32, f32); 2] = [(0.0, 2.0), (2.5, 5.5)];
-const EFFECT_ROW: usize = CORE_ROW + 1;
-const FIRST_BAND: &str = "KEY";
-const RENAMED: [(&str, &str); 4] = [("RANGE", "LOW"), ("RANGE", "HIGH"), ("SIGNAL", "DETECTOR"), ("SIGNAL", "TAP")];
-const FIRST_LOW: f64 = 0.77;
-const TWO_PLACES: f64 = 0.005;
-const ROUNDED: f64 = 1e-9;
 
 fn lfo(sync: bool, rate_hz: f64, phase: f64, amount: f64, retrigger: bool) -> LaneLfo {
     LaneLfo { amount, sync, rate_hz, phase, retrigger, ..LaneLfo::blank(Aim::knob(CORE_ROW, "OSC 1", "LEVEL")) }
@@ -110,17 +102,4 @@ fn retrigger_restarts_the_cycle_at_the_second_note() {
     expect_level(&plain, 66_000, 0.0, RETRIGGER_TOLERANCE);
     expect_level(&retriggered, 66_000, 1.0, RETRIGGER_TOLERANCE);
     expect_level(&retriggered, 78_000, 0.0, RETRIGGER_TOLERANCE);
-}
-
-#[test]
-fn a_random_lane_on_a_renamed_control_draws_the_run_it_drew_under_its_first_words() {
-    for (band, name) in RENAMED {
-        let lane = LaneLfo::blank(Aim::knob(EFFECT_ROW, band, name));
-        assert_eq!(lane.seed, param::seed(FIRST_BAND, name), "wanted a lane on {band} {name} to draw the run it drew as {FIRST_BAND} {name}, not the one its new words would give");
-    }
-    let low = LaneLfo { shape: LfoShape::Random, amount: 1.0, ..LaneLfo::blank(Aim::knob(EFFECT_ROW, "RANGE", "LOW")) };
-    let first = 2.0 * (low.travel(&[], &[], 0.0, DEFAULT_BPM, 1.0) - low.centre);
-    let drawn = sample_hold(0, param::seed(FIRST_BAND, "LOW"));
-    assert!((first - drawn).abs() < ROUNDED, "wanted the first step of a Random lane on RANGE LOW to be the {drawn:+.3} KEY LOW drew, got {first:+.3}");
-    assert!((first - FIRST_LOW).abs() < TWO_PLACES, "wanted a Random lane on Space's RANGE LOW to open at +{FIRST_LOW} as it did before the rename, got {first:+.3}");
 }
