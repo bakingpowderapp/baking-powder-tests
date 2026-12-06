@@ -149,6 +149,10 @@ fn inside(ceiling: Ceiling, rate: f64) -> Range<usize> {
     (ceiling.from * rate).ceil() as usize..(ceiling.to * rate).ceil() as usize
 }
 
+fn ramped(range: &Range<usize>, rate: f64) -> Range<usize> {
+    range.start - (ATTACK_SECONDS * rate).ceil() as usize..range.end + (RELEASE_SECONDS * rate).ceil() as usize
+}
+
 fn around(range: &Range<usize>, rate: f64) -> Range<usize> {
     let margin = (AROUND_SECONDS * rate) as usize;
     range.start - margin..range.end + margin
@@ -364,8 +368,9 @@ fn edge_problems(spike: usize) -> Vec<String> {
     if step > bound {
         problems.push(format!("a click: the gain jumped from {from:.6} at frame {frame} to {to:.6} at frame {}, a step of {step:.6} where a 3 ms ramp down to {lowest:.6} steps at most {bound:.6}", frame + 1));
     }
-    if let Some((channel, frame, got, wanted)) = first_touched_outside(&boxed, &plain, &range) {
-        problems.push(format!("outside the box, frames {range:?} aside, the {} channel at frame {frame} played {got} where the clip with no box plays {wanted}", side(channel)));
+    let reach = ramped(&range, SAMPLE_RATE);
+    if let Some((channel, frame, got, wanted)) = first_touched_outside(&boxed, &plain, &reach) {
+        problems.push(format!("more than one ramp outside the box, frames {reach:?} aside, the {} channel at frame {frame} played {got} where the clip with no box plays {wanted}", side(channel)));
     }
     problems
 }
@@ -374,26 +379,37 @@ fn edge_problems(spike: usize) -> Vec<String> {
 fn a_peak_on_the_first_sample_of_a_box_stays_under_the_ceiling_without_a_click() {
     let first = inside(BOX, SAMPLE_RATE).start;
     let problems = edge_problems(first);
-    assert!(problems.is_empty(), "wanted a peak on the box's first sample, frame {first}, under the ceiling of {} dB with no click and nothing outside the box touched; {}", BOX.level, problems.join("; "));
+    assert!(problems.is_empty(), "wanted a peak on the box's first sample, frame {first}, under the ceiling of {} dB with no click, its ramp spilling past the box and nothing beyond one ramp of it touched; {}", BOX.level, problems.join("; "));
 }
 
 #[test]
 fn a_peak_on_the_last_sample_of_a_box_stays_under_the_ceiling_without_a_click() {
     let last = inside(BOX, SAMPLE_RATE).end - 1;
     let problems = edge_problems(last);
-    assert!(problems.is_empty(), "wanted a peak on the box's last sample, frame {last}, under the ceiling of {} dB with no click and nothing outside the box touched; {}", BOX.level, problems.join("; "));
+    assert!(problems.is_empty(), "wanted a peak on the box's last sample, frame {last}, under the ceiling of {} dB with no click, its ramp spilling past the box and nothing beyond one ramp of it touched; {}", BOX.level, problems.join("; "));
+}
+
+fn touched_in(boxed: &[Vec<f32>; 2], plain: &[Vec<f32>; 2], frames: Range<usize>) -> bool {
+    (0..2).any(|channel| frames.clone().any(|frame| boxed[channel][frame].to_bits() != plain[channel][frame].to_bits()))
 }
 
 #[test]
-fn a_pop_near_either_edge_of_a_box_ramps_inside_it_and_leaves_the_outside_untouched() {
+fn a_pop_near_either_edge_of_a_box_ramps_at_full_length_past_it_and_leaves_all_beyond_one_ramp_untouched() {
     let range = inside(BOX, SAMPLE_RATE);
+    let reach = ramped(&range, SAMPLE_RATE);
     let pops = [range.start + NEAR_EDGE, range.end - 1 - NEAR_EDGE];
     let waves = [Arc::new(sound(&pops, POP_LEFT, POP_RIGHT, BURST))];
     let boxed = heard(&song(bare(&[BOX])), &waves, SAMPLE_RATE, &EVEN);
     let plain = heard(&song(bare(&[])), &waves, SAMPLE_RATE, &EVEN);
-    if let Some((channel, frame, got, wanted)) = first_touched_outside(&boxed, &plain, &range) {
-        panic!("wanted the ramps around pops {NEAR_EDGE} samples inside the box's edges kept inside it; outside, the {} channel at frame {frame} played {got} where the clip with no box plays {wanted}", side(channel));
+    if let Some((channel, frame, got, wanted)) = first_touched_outside(&boxed, &plain, &reach) {
+        panic!("wanted the ramps around pops {NEAR_EDGE} samples inside the box's edges to reach no further than one ramp past them, frames {reach:?}; beyond, the {} channel at frame {frame} played {got} where the clip with no box plays {wanted}", side(channel));
     }
+    assert!(touched_in(&boxed, &plain, reach.start..range.start), "wanted the 3 ms ramp in to the pop {NEAR_EDGE} samples inside the box's start kept at full length, reaching back past the box's first sample, frame {}", range.start);
+    assert!(touched_in(&boxed, &plain, range.end..reach.end), "wanted the 12 ms ramp out of the pop {NEAR_EDGE} samples inside the box's end kept at full length, reaching on past the box's end, frame {}", range.end);
+    let gains = gains(&boxed, &plain, 1, around(&range, SAMPLE_RATE));
+    let (lowest, (frame, step, from, to)) = (lowest(&gains), steepest(&gains));
+    let bound = ramp_bound(lowest, SAMPLE_RATE);
+    assert!(step <= bound, "wanted no click near the box's edges: the gain jumped from {from:.6} at frame {frame} to {to:.6}, a step of {step:.6} where a 3 ms ramp down to {lowest:.6} steps at most {bound:.6}");
     if let Some(over) = loudest_over(&boxed, range, |_| BOX.gain() as f32) {
         panic!("wanted pops near the box's edges held under its ceiling; {}", over.said(SAMPLE_RATE));
     }
