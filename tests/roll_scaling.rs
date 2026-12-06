@@ -7,8 +7,8 @@ use bp::project::{Clip, Note, Project, TICKS_PER_BAR, TICKS_PER_BEAT, VELOCITY};
 use support::{WIDTH, clip_block, painted};
 
 const KEYS: i32 = 2 * PITCH;
-const TIMES_TWO: i32 = 9;
-const OVER_TWO: i32 = 8;
+const TIMES_TWO: i32 = 11;
+const OVER_TWO: i32 = 10;
 const SWEEP: usize = 8;
 const ONE_BAR: i32 = TICKS_PER_BAR;
 const TWO_BARS: i32 = 2 * TICKS_PER_BAR;

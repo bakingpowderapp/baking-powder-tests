@@ -7,7 +7,7 @@ use bp::project::{Clip, Note, Project, TICKS_PER_BEAT, VELOCITY};
 use support::{clip_block, painted};
 
 const KEYS: i32 = 2 * PITCH;
-const HEADER_CELLS: usize = 9;
+const HEADER_CELLS: usize = 11;
 const OCTAVE: u8 = 12;
 const TRIAD: [u8; 3] = [60, 64, 67];
 const TOP: u8 = 107;
