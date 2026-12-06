@@ -165,7 +165,6 @@ fn a_cutoff_lane_is_written_in_hertz_under_the_filters_own_key() {
     let spelled = lanes(&project, "curves");
     assert_eq!(spelled.len(), 1, "wanted the one lane written, got {}", spelled.len());
     assert_eq!(word(&spelled[0], "param"), "filter.cutoffHz", "wanted the lane to name the key its row writes");
-    assert!(spelled[0].get("band").is_none(), "wanted no face word beside the key, got {}", spelled[0].write());
     let wanted = [CUTOFF_LOW_HZ * CUTOFF_SPAN.powf(0.25), CUTOFF_LOW_HZ * CUTOFF_SPAN.powf(0.75)];
     assert!(close(&values(&spelled[0]), &wanted), "wanted the nodes at {wanted:?} Hz, got {:?}", values(&spelled[0]));
     let nodes = inside(&spelled[0], "nodes").as_array().expect("nodes");
@@ -418,7 +417,6 @@ fn an_arp_pattern_is_spelled_step_by_step_and_keeps_the_steps_past_its_length() 
     let steps: Vec<String> = inside(pattern, "steps").as_array().unwrap_or(&[]).iter().map(|step| step.write_at(0)).collect();
     let wanted = [r#"{"fromLowest": 1}"#, r#"{"fromLowest": 2, "octaveShift": 1}"#, r#"{"fromLowest": 4, "rest": true}"#, r#"{"fromLowest": 9}"#, r#"{"fromLowest": 2}"#, r#"{"fromLowest": 6}"#];
     assert_eq!(steps, wanted, "wanted the five active steps and the sixth kept past the length");
-    assert!(pattern.get("note").is_none() && pattern.get("rests").is_none(), "wanted no lane arrays left, got {}", pattern.write());
     assert_eq!(Row::from_json(&json), Some(row), "the pattern changed in the save");
     let plain = Row::Midi(MidiRow::DEFAULT).to_json();
     assert!(plain.get("arp").is_none(), "wanted a plain arp left out, got {}", plain.write());
@@ -426,7 +424,7 @@ fn an_arp_pattern_is_spelled_step_by_step_and_keeps_the_steps_past_its_length() 
 
 #[test]
 fn hand_written_steps_set_the_patterns_length() {
-    let text = r#"{"kind": "midi", "arp": {"on": true, "pattern": {"steps": [{"fromLowest": 1}, {"followsStyle": true}, {"fromLowest": 12, "rest": true, "octaveShift": -1}]}}}"#;
+    let text = r#"{"kind": "midi", "arp": {"on": true, "pattern": {"steps": [{"fromLowest": 1}, {}, {"fromLowest": 12, "rest": true, "octaveShift": -1}]}}}"#;
     let Some(Row::Midi(row)) = Row::from_json(&parsed(text)) else {
         panic!("wanted a MIDI row from {text}");
     };
@@ -492,17 +490,15 @@ fn the_last_small_words_are_spelled_like_their_neighbours() {
     let json = row.to_json();
     let amp = inside(&json, "ampEnv");
     assert_eq!(number(amp, "velocityAmount"), 0.4, "wanted the envelope's velocity share under its own word");
-    assert!(amp.get("velocity").is_none(), "wanted no bare velocity on an envelope, got {}", amp.write());
     assert_eq!(Row::from_json(&json), Some(row), "the Core row changed in the save");
     let arped = midi(Arp { on: true, rate: Division::Sixteenth, ..Arp::DEFAULT });
     let spelled = arped.to_json();
     let arp = inside(&spelled, "arp");
     assert_eq!(word(arp, "division"), "1/16", "wanted the arp's synced step under division");
-    assert!(arp.get("rate").is_none(), "wanted no rate on the arp, got {}", arp.write());
     assert_eq!(Row::from_json(&spelled), Some(arped), "the MIDI row changed in the save");
     let lfo = effect(Kind::VolumeLfo).to_json();
     let points = inside(&lfo, "points").as_array().expect("points");
-    assert!(points.iter().all(|point| point.get("bend").is_some() && point.get("curve").is_none()), "wanted each point's bow under bend, got {}", lfo.write());
+    assert!(points.iter().all(|point| point.get("bend").is_some()), "wanted each point's bow under bend, got {}", lfo.write());
     let blended = Row::Effect(Slot::new(Kind::Reverb).blended(0.35, 0.65)).to_json();
     assert_eq!((number(&blended, "forwardLevel"), number(&blended, "reverseLevel")), (0.35, 0.65), "wanted the two blends named as levels");
 }

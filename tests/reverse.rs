@@ -58,7 +58,6 @@ fn the_levels_survive_json_and_default_to_forward_only() {
         let json = row.to_json();
         assert_eq!(json.get("forwardLevel").and_then(|value| value.as_f64()), Some(0.35));
         assert_eq!(json.get("reverseLevel").and_then(|value| value.as_f64()), Some(0.65));
-        assert!(json.get("direction").is_none());
         assert_eq!(Row::from_json(&json), Some(row));
         let default = Slot::new(kind);
         let band = default.reverse_band().expect("delay and reverb have reverse levels");

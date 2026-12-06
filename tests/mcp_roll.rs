@@ -11,11 +11,14 @@ const SHORT: usize = 2;
 const LINE: usize = 3;
 const AUDIO_TRACK: usize = 1;
 const HALF_BEAT: f32 = 0.5;
+const SHORT_START: i32 = 3 * BAR + 2 * TICKS_PER_BEAT;
+const HALVINGS_TO_A_TICK: usize = 10;
 const OFF_THE_GRID: [(u8, f32, f32); 4] = [(60, 0.1, 0.5), (64, 0.9, 0.5), (67, 2.0, 1.0), (72, 3.3, 0.5)];
 const ON_THE_GRID: [(u8, f32, f32); 4] = [(60, 0.0, 0.5), (64, 1.0, 0.5), (67, 2.0, 1.0), (72, 3.5, 0.5)];
 const FIRST_BEAT_ON_THE_GRID: [(u8, f32, f32); 4] = [(60, 0.0, 0.5), (64, 1.0, 0.5), (67, 2.0, 1.0), (72, 3.3, 0.5)];
 const DOUBLED: [(u8, f32, f32); 4] = [(60, 0.2, 1.0), (64, 1.8, 1.0), (67, 4.0, 2.0), (72, 6.6, 1.0)];
 const HALVED: [(u8, f32, f32); 4] = [(60, 0.05, 0.25), (64, 0.45, 0.25), (67, 1.0, 0.5), (72, 1.65, 0.25)];
+const DOUBLED_TO_THE_NEXT: [(u8, f32, f32); 3] = [(60, 0.2, 1.0), (64, 1.8, 1.0), (67, 4.0, 2.0)];
 const REVERSED: [(u8, f32, f32); 4] = [(72, 0.2, 0.5), (67, 1.0, 1.0), (64, 2.6, 0.5), (60, 3.4, 0.5)];
 const ARPED: [(u8, f32, f32); 3] = [(60, 0.0, 1.0), (64, 1.0, 1.0), (67, 2.0, 1.0)];
 
@@ -30,7 +33,7 @@ fn clip(start: i32, length: i32, written: &[(u8, f32, f32)]) -> Clip {
 fn song() -> Project {
     let mut project = Project::new();
     project.tracks.truncate(1);
-    project.tracks[0].clips = vec![clip(0, BAR, &OFF_THE_GRID), clip(2 * BAR, BAR, &OFF_THE_GRID), clip(3 * BAR, TICKS_PER_BEAT, &[(60, 0.0, 0.5)]), clip(4 * BAR, BAR, &ARPED)];
+    project.tracks[0].clips = vec![clip(0, BAR, &OFF_THE_GRID), clip(2 * BAR, BAR, &OFF_THE_GRID), clip(SHORT_START, TICKS_PER_BEAT, &[(60, 0.0, 0.5)]), clip(4 * BAR, BAR, &ARPED)];
     let mut take = Track::audio();
     take.name = String::from("AUDIO 2");
     take.clips.push(Clip::audio(0, BAR, String::from("take"), String::from("take")));
@@ -121,24 +124,29 @@ fn quantize_takes_a_span_of_beats_a_track_or_the_whole_song() {
 }
 
 #[test]
-fn double_stretches_a_clip_and_its_notes_and_is_refused_where_the_next_clip_leaves_no_room() {
+fn double_stretches_a_clip_and_its_notes_and_ends_where_the_next_clip_begins() {
     let mut app = open();
     let reply = did(&mut app, &format!(r#"{{"path":"{}","double":true}}"#, at(LOOSE)));
     assert_eq!(operation(&reply), format!("Doubled {} to 8 beats, bars 1–2: 4 notes stretched with it", at(LOOSE)), "wanted the reply to give the new length and the notes stretched, got {reply}");
     assert_left(&mut app, LOOSE, &clip(0, 2 * BAR, &DOUBLED), "times two");
-    let hemmed = refused(&mut app, &format!(r#"{{"path":"{}","double":true}}"#, at(HEMMED)));
-    assert!(hemmed.contains("has no room to double") && hemmed.contains("the next clip starts at beat 12"), "wanted a clip with the next one at its end refused, naming where that starts, got {hemmed}");
-    assert_left(&mut app, HEMMED, &clip(2 * BAR, BAR, &OFF_THE_GRID), "refusal");
+    let hemmed = did(&mut app, &format!(r#"{{"path":"{}","double":true}}"#, at(HEMMED)));
+    assert_eq!(operation(&hemmed), format!("Doubled {} to 6 beats, bars 3–4: 4 notes stretched with it, ending where the next clip begins with 3 notes left", at(HEMMED)), "wanted the reply to say the clip ends where the next begins and how many notes are left, got {hemmed}");
+    assert_left(&mut app, HEMMED, &clip(2 * BAR, SHORT_START - 2 * BAR, &DOUBLED_TO_THE_NEXT), "times two, stopped by the next clip");
 }
 
 #[test]
-fn halve_shrinks_a_clip_and_its_notes_and_leaves_one_under_two_beats() {
+fn halve_shrinks_any_clip_and_its_notes_down_to_one_tick() {
     let mut app = open();
     let reply = did(&mut app, &format!(r#"{{"path":"{}","halve":true}}"#, at(LOOSE)));
     assert_eq!(operation(&reply), format!("Halved {} to 2 beats, bar 1: 4 notes shrunk with it", at(LOOSE)), "wanted the reply to give the new length and the notes shrunk, got {reply}");
     assert_left(&mut app, LOOSE, &clip(0, BAR / 2, &HALVED), "halve");
-    let short = refused(&mut app, &format!(r#"{{"path":"{}","halve":true}}"#, at(SHORT)));
-    assert!(short.contains("is 1 beat long"), "wanted a clip of one beat refused, its length said in the singular, got {short}");
+    let short = did(&mut app, &format!(r#"{{"path":"{}","halve":true}}"#, at(SHORT)));
+    assert!(operation(&short).starts_with(&format!("Halved {} to 0.5 beats", at(SHORT))), "wanted a one-beat clip halved to half a beat, got {short}");
+    assert_left(&mut app, SHORT, &clip(SHORT_START, TICKS_PER_BEAT / 2, &[(60, 0.0, 0.25)]), "halve");
+    for _ in 1..=HALVINGS_TO_A_TICK {
+        did(&mut app, &format!(r#"{{"path":"{}","halve":true}}"#, at(SHORT)));
+    }
+    assert_eq!(landed(&mut app, SHORT), (1, vec![(60, 0, 1)]), "wanted halving to stop at a one-tick clip holding a one-tick note");
 }
 
 #[test]
@@ -159,8 +167,20 @@ fn chords_gathers_a_line_into_the_chords_it_spells_as_the_roll_does() {
     let reply = did(&mut app, &format!(r#"{{"path":"{}","chords":true}}"#, at(LINE)));
     assert_eq!(operation(&reply), format!("Turned {} into chords: 3 notes gathered into 1 chord of 3 notes", at(LINE)), "wanted the reply to count the chord gathered, in the singular, got {reply}");
     assert_left(&mut app, LINE, &wanted, "chords");
-    let held = refused(&mut app, &format!(r#"{{"path":"{}","chords":true}}"#, at(LINE)));
-    assert!(held.contains("holds those chords already"), "wanted a clip that is its chords already refused, got {held}");
+    let again = did(&mut app, &format!(r#"{{"path":"{}","chords":true}}"#, at(LINE)));
+    assert_eq!(operation(&again), format!("Turned {} into chords: 3 notes gathered into 1 chord of 3 notes", at(LINE)), "wanted chords taken again on a clip that is its chords already, got {again}");
+    assert_left(&mut app, LINE, &wanted, "chords, pressed again");
+}
+
+#[test]
+fn reverse_and_chords_take_a_clip_with_no_notes() {
+    let mut app = open();
+    did(&mut app, &format!(r#"{{"path":"{}/notes","value":[]}}"#, at(LOOSE)));
+    let reversed = did(&mut app, &format!(r#"{{"path":"{}","reverse":true}}"#, at(LOOSE)));
+    assert_eq!(operation(&reversed), format!("Reversed {}: 0 notes turned back to front in time", at(LOOSE)), "wanted reverse taken on a clip with no notes, got {reversed}");
+    let chords = did(&mut app, &format!(r#"{{"path":"{}","chords":true}}"#, at(LOOSE)));
+    assert!(operation(&chords).starts_with(&format!("Turned {} into chords", at(LOOSE))), "wanted chords taken on a clip with no notes, got {chords}");
+    assert_left(&mut app, LOOSE, &clip(0, BAR, &[]), "reverse and chords on no notes");
 }
 
 #[test]

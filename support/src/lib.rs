@@ -48,6 +48,9 @@ pub const LANE_LINE: i32 = 2;
 pub const LANE_LEAST_H: i32 = 40;
 pub const LINES_PER_LANE: i32 = 8;
 pub const NO_END: f32 = 0.0;
+const BORDER: i32 = 8;
+const CONTROL_BORDER: i32 = 2;
+const CONTROL_H: i32 = 29;
 
 pub fn frames(seconds: f64) -> usize {
     (seconds * SAMPLE_RATE).round() as usize
@@ -278,6 +281,23 @@ pub fn beat_x(rows: &[Rect], beat: i32) -> i32 {
     rows.iter().map(|row| row.x).min().expect("wanted a lane row") - BAR_W + (f64::from(beat) * BEAT_W) as i32
 }
 
+pub fn ruler_at(app: &mut App, beat: f64) -> (i32, i32) {
+    let rows = lane_rows(&painted(app));
+    let x = rows.iter().map(|row| row.x).min().expect("wanted a lane row") - BAR_W + (beat * BEAT_W) as i32 + 1;
+    (x, HEIGHT - (H - 2 * FRAME + BORDER) - BORDER - bp::ruler::H / 2)
+}
+
+pub fn list_left(fills: &[Fill], top: i32) -> i32 {
+    let framed = |x: i32| fills.iter().any(|fill| fill.tone == Tone::Ink100 && fill.rect == Rect::new(x, top + CONTROL_BORDER, CONTROL_BORDER, CONTROL_H - 2 * CONTROL_BORDER));
+    let mut lefts: Vec<i32> = fills.iter().filter(|fill| fill.tone == Tone::Ink100 && fill.rect.y == top && fill.rect.h == CONTROL_BORDER && framed(fill.rect.x)).map(|fill| fill.rect.x).collect();
+    lefts.sort_unstable();
+    lefts.dedup();
+    match lefts[..] {
+        [_, list, ..] => list,
+        _ => panic!("wanted a settings control and a list row framed at y {top}, got boxes at x {lefts:?}"),
+    }
+}
+
 pub fn clip_block(fills: &[Fill]) -> Rect {
     fills.iter().filter(|fill| fill.tone == Tone::Ink25).map(|fill| fill.rect).max_by_key(|rect| rect.w * rect.h).expect("wanted the clip painted on its lane")
 }
@@ -314,27 +334,4 @@ pub fn browser_rect(fills: &[Fill]) -> Rect {
     let gripped = inked(fills, Rect::new(right + PITCH + GRIP_LINE_INSET.0, root.y + GRIP_LINE_INSET.1, GRIP_LINE.0, GRIP_LINE.1));
     let handles = if gripped { 4 * PITCH } else { 2 * PITCH };
     Rect::new(root.x, root.y, PITCH + right + FRAME - left + handles, H)
-}
-
-pub fn word_cell(fills: &[Fill], label: &str) -> Rect {
-    let runs: Vec<Rect> = fills.iter().filter(|fill| fill.rect.h == bp::face::LABEL_SCALE).map(|fill| fill.rect).collect();
-    let mut cells: Vec<Rect> = fills.iter().filter(|fill| fill.tone == Tone::Ink100 && fill.rect.h == FRAME).map(|fill| Rect::new(fill.rect.x, fill.rect.y, fill.rect.w, CELL)).filter(|&cell| worded(&runs, cell, label)).collect();
-    cells.sort_by_key(|cell| (cell.y, cell.x, cell.w));
-    cells.dedup();
-    match cells[..] {
-        [cell] => cell,
-        _ => panic!("wanted one cell worded {label}, got {cells:?}"),
-    }
-}
-
-fn worded(runs: &[Rect], cell: Rect, label: &str) -> bool {
-    let inner = bp::face::interior(cell);
-    let mut list = bp::draw::DrawList::new();
-    list.text_centered(inner, &bp::face::fit(label, inner.w), Tone::Ink100, bp::face::LABEL_SCALE);
-    let spot = |rect: &Rect| (rect.y, rect.x, rect.w);
-    let mut wanted: Vec<(i32, i32, i32)> = list.fills().iter().map(|fill| spot(&fill.rect)).collect();
-    let mut got: Vec<(i32, i32, i32)> = runs.iter().filter(|run| inner.contains(run.x, run.y)).map(spot).collect();
-    wanted.sort_unstable();
-    got.sort_unstable();
-    !wanted.is_empty() && wanted == got
 }

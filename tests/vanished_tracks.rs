@@ -51,6 +51,15 @@ fn three_tracks() -> App {
     app
 }
 
+fn open_the_add_menu(app: &mut App) {
+    let mut hovered = three_tracks();
+    let (x, y) = at(2, PLUS);
+    hovered.event(Event::Move { x, y });
+    let closed = painted(&mut hovered);
+    press(app, (x, y));
+    assert!(painted(app) != closed, "wanted the add menu open on the third track after its + press");
+}
+
 fn first_track_removed(app: &mut App) {
     let reply = call(app, "write", r#"{"path":"tracks/0","value":null}"#);
     assert!(!reply.failed, "wanted an agent's removal of the first track taken, got {}", reply.text);
@@ -81,8 +90,7 @@ fn renaming(app: &mut App, slot: usize) {
 #[test]
 fn an_undo_that_removes_a_track_closes_the_add_menu_open_on_it() {
     let mut app = three_tracks();
-    press(&mut app, at(2, PLUS));
-    painted(&mut app);
+    open_the_add_menu(&mut app);
     key(&mut app, Key::Char('z'), true);
     let after = settled(&mut app);
     let mut plain = three_tracks();
@@ -95,8 +103,7 @@ fn an_undo_that_removes_a_track_closes_the_add_menu_open_on_it() {
 fn a_song_opened_closes_the_add_menu_open_on_a_track_it_lacks() {
     let song = Project::new().to_json().write();
     let mut app = three_tracks();
-    press(&mut app, at(2, PLUS));
-    painted(&mut app);
+    open_the_add_menu(&mut app);
     assert_eq!(app.opened(String::from(NEXT), Some(&song), None), Opened::Project, "wanted {NEXT} to open as a song");
     let after = settled(&mut app);
     let mut plain = three_tracks();
@@ -107,8 +114,7 @@ fn a_song_opened_closes_the_add_menu_open_on_a_track_it_lacks() {
 #[test]
 fn an_agent_removing_a_track_closes_the_add_menu_open_on_it() {
     let mut app = three_tracks();
-    press(&mut app, at(2, PLUS));
-    painted(&mut app);
+    open_the_add_menu(&mut app);
     two_tracks_written(&mut app);
     let after = settled(&mut app);
     let mut plain = three_tracks();

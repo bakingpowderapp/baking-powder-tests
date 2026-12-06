@@ -6,7 +6,7 @@ use bp::project::{Clip, Note, Project, Row, VELOCITY, ticks};
 use std::num::NonZeroUsize;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::{iter, panic, thread};
-use support::{BLOCK, SAMPLE_RATE, SILENT, core_layer, midi};
+use support::{AUDIBLE, BLOCK, SAMPLE_RATE, SILENT, core_layer, midi, peak_of};
 
 const LOOP_BEATS: f64 = 4.0;
 const LAST_OFFSET: usize = 600;
@@ -36,7 +36,7 @@ fn project() -> Project {
     project
 }
 
-fn peak_after_stop(project: &Project, blocks: usize, seek: Option<f64>) -> f32 {
+fn peaks_around_stop(project: &Project, blocks: usize, seek: Option<f64>) -> (f32, f32) {
     let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, Seer::Inline);
     audio.sync(project, None, &[], &[]);
     audio.set_loop(Some((0.0, LOOP_BEATS)));
@@ -51,6 +51,7 @@ fn peak_after_stop(project: &Project, blocks: usize, seek: Option<f64>) -> f32 {
             renderer.render(&mut l, &mut r);
         }
     }
+    let heard = peak_of(&l);
     audio.stop();
     let settle = (SAMPLE_RATE * SETTLE_SECONDS) as usize / BLOCK;
     let listen = (SAMPLE_RATE * LISTEN_SECONDS) as usize / BLOCK;
@@ -61,7 +62,7 @@ fn peak_after_stop(project: &Project, blocks: usize, seek: Option<f64>) -> f32 {
             peak = l.iter().fold(peak, |peak, sample| peak.max(sample.abs()));
         }
     }
-    peak
+    (heard, peak)
 }
 
 fn side_by_side<T: Sync, R: Send>(jobs: &[T], work: impl Fn(&T) -> R + Sync) -> Vec<R> {
@@ -88,8 +89,18 @@ fn side_by_side<T: Sync, R: Send>(jobs: &[T], work: impl Fn(&T) -> R + Sync) -> 
 fn loud_after(seek: Option<f64>) -> Vec<String> {
     let project = project();
     let stops: Vec<usize> = (1..LAST_OFFSET).step_by(OFFSET_STRIDE).collect();
-    let peaks = side_by_side(&stops, |&blocks| peak_after_stop(&project, blocks, seek));
-    stops.into_iter().zip(peaks).filter(|&(_, peak)| peak >= SILENT).map(|(blocks, peak)| format!("stopped after {blocks} blocks: peak {peak} half a second on")).collect()
+    let peaks = side_by_side(&stops, |&blocks| peaks_around_stop(&project, blocks, seek));
+    stops
+        .into_iter()
+        .zip(peaks)
+        .filter_map(|(blocks, (heard, peak))| {
+            if heard < AUDIBLE {
+                Some(format!("stopped after {blocks} blocks: peak {heard} in the last block before the stop, nothing sounding to cut"))
+            } else {
+                (peak >= SILENT).then(|| format!("stopped after {blocks} blocks: peak {peak} half a second on"))
+            }
+        })
+        .collect()
 }
 
 #[test]

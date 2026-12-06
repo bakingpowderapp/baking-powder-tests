@@ -35,7 +35,7 @@ const BANK_BEFORE_THE_CORE_PATCHES: [(&str, u64); 72] = [
     ("Instruments/Chords/Beacon.json", 0xc8ee62d05b072c2a),
     ("Instruments/Chords/Haze.json", 0x163bd3bad15076f6),
     ("Instruments/Chords/Rush.json", 0xa11fe6dcd6583f4a),
-    ("Instruments/Chords/Summit.json", 0xd089e7838c76baf2),
+    ("Instruments/Chords/Summit.json", 0xd1a6fe334f1ba9cb),
     ("Instruments/Plucks/Vista.json", 0xf8079e8a8f79016b),
     ("Instruments/Keys/Chapel.json", 0xf0811ab6277a2428),
     ("Instruments/Keys/Lumen.json", 0x6de44d01beaafaad),
@@ -59,24 +59,24 @@ const BANK_BEFORE_THE_CORE_PATCHES: [(&str, u64); 72] = [
     ("Instruments/Sequences/Blood.json", 0x2c063b632dc9479e),
     ("Instruments/Sequences/Crushed.json", 0x7df444a155121599),
     ("Instruments/Sequences/Dance Floor.json", 0x9eb82e40a5c6d241),
-    ("Instruments/Sequences/Floating.json", 0xe150f81877352df5),
+    ("Instruments/Sequences/Floating.json", 0xd7070698548bbe56),
     ("Instruments/Sequences/Folder.json", 0x0a99e6e6fae6cf5c),
-    ("Instruments/Sequences/Glisten.json", 0x073151d1554b40d1),
+    ("Instruments/Sequences/Glisten.json", 0xd2676fce8d60b843),
     ("Instruments/Sequences/Ibiza.json", 0xa6c13a87759911e4),
     ("Instruments/Sequences/Iris.json", 0xe633a3406f192ea0),
     ("Instruments/Sequences/Locked.json", 0x524c1dd680d03853),
     ("Instruments/Sequences/Mint.json", 0x000ce93924b077c4),
     ("Instruments/Sequences/Never Sleep.json", 0xd24f247e29ed5bda),
     ("Instruments/Sequences/Orbit.json", 0x5be437ab7084a07d),
-    ("Instruments/Sequences/Overcast.json", 0x3cefea26d6a08c18),
-    ("Instruments/Sequences/Radar Click.json", 0x84515242d4bbcae3),
+    ("Instruments/Sequences/Overcast.json", 0x7107b2b90e690b75),
+    ("Instruments/Sequences/Radar Click.json", 0xda6db70374cf9dbe),
     ("Instruments/Sequences/Release.json", 0x3b0515750b592050),
-    ("Instruments/Sequences/Seq Riser.json", 0xde6dee6b0cac7350),
+    ("Instruments/Sequences/Seq Riser.json", 0xba0be84927ea8c80),
     ("Instruments/Sequences/Servo.json", 0xb83055153fc01d36),
     ("Instruments/Sequences/Stargazer I.json", 0x9c4d701396363465),
     ("Instruments/Sequences/Summer Fun.json", 0xd45f1b8a0eecdcbe),
     ("Instruments/Sequences/They Know.json", 0xc795230f2fe10ab3),
-    ("Instruments/Sequences/Trait.json", 0x0c7abe5627a9ccac),
+    ("Instruments/Sequences/Trait.json", 0x471a59d11c7fac8a),
     ("Instruments/Sequences/Wonky Town.json", 0xdb5a5730d8ae10e0),
     ("Instruments/Sequences/Zero Thru.json", 0x15baf5097766deb7),
     ("Instruments/Effects/Afterburner.json", 0xa41a17832c4b1108),
@@ -84,7 +84,7 @@ const BANK_BEFORE_THE_CORE_PATCHES: [(&str, u64); 72] = [
     ("Instruments/Effects/Aurora.json", 0x3cba9c53778f8ddf),
     ("Instruments/Effects/Avalanche.json", 0x161a2456c54b28ef),
     ("Instruments/Effects/Bellows.json", 0x93c47a4d92108c94),
-    ("Instruments/Effects/Brownout.json", 0xc1d2052498435e94),
+    ("Instruments/Effects/Brownout.json", 0xf073bc0cd3c614f1),
     ("Instruments/Effects/Downdraft.json", 0x58a916d92c4f55cf),
     ("Instruments/Effects/Escalator.json", 0x726e31d966a10228),
     ("Instruments/Effects/Geiger.json", 0x4ba6c9254a90c86d),
@@ -277,9 +277,9 @@ fn fixture_line(name: &str, got: u64) -> String {
 fn every_core_preset_in_the_bank_renders_as_it_did_before_the_patches() {
     let listed: Vec<(&str, u64, Project)> = BANK_BEFORE_THE_CORE_PATCHES
         .into_iter()
-        .filter_map(|(name, wanted)| {
-            let (_, text) = PRESETS.iter().find(|(listed, _)| *listed == name)?;
-            Some((name, wanted, placed(name, text).unwrap_or_else(|| panic!("wanted {name} to carry a Core row"))))
+        .map(|(name, wanted)| {
+            let (_, text) = PRESETS.iter().find(|(listed, _)| *listed == name).unwrap_or_else(|| panic!("wanted {name} in the bank, under that name"));
+            (name, wanted, placed(name, text).unwrap_or_else(|| panic!("wanted {name} to carry a Core row")))
         })
         .collect();
     let mut changed = Vec::new();

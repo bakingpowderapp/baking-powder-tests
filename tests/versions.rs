@@ -1,8 +1,7 @@
 use bp::app::{App, Event, Opened, Request};
 use bp::keyboard::Key;
-use bp::font;
 use bp::json::{self, Json};
-use support::{HEIGHT, WIDTH};
+use support::{HEIGHT, WIDTH, list_left, painted};
 
 const PATH: &str = "/tmp/versions-under-test.json";
 const FILE_CELL_CENTRE: (i32, i32) = (60, 26);
@@ -10,6 +9,7 @@ const SETTINGS_ITEM_CENTRE: (i32, i32) = (60, 389);
 const SAVES_ROWS_TOP: i32 = 90;
 const ROW_PITCH: i32 = 33;
 const ROW_MIDDLE: i32 = 14;
+const INSIDE_ROW: i32 = 20;
 const CAP: usize = 50;
 
 fn fresh() -> App {
@@ -17,10 +17,6 @@ fn fresh() -> App {
     app.draw(WIDTH, HEIGHT);
     app.take_requests();
     app
-}
-
-fn saves_column_x() -> i32 {
-    12 + 2 * (font::width("FLATTEN GROUPS AS ONE", 2) + 2 * 10) + 2 * (2 * 8) + 20
 }
 
 fn click(app: &mut App, x: i32, y: i32) {
@@ -194,7 +190,8 @@ fn clicking_an_older_save_restores_it_and_saving_bumps_it_newest() {
     confirm(&mut app, save);
     click(&mut app, FILE_CELL_CENTRE.0, FILE_CELL_CENTRE.1);
     click(&mut app, SETTINGS_ITEM_CENTRE.0, SETTINGS_ITEM_CENTRE.1);
-    click(&mut app, saves_column_x() + 20, SAVES_ROWS_TOP + ROW_PITCH + ROW_MIDDLE);
+    let left = list_left(&painted(&mut app), SAVES_ROWS_TOP);
+    click(&mut app, left + INSIDE_ROW, SAVES_ROWS_TOP + ROW_PITCH + ROW_MIDDLE);
     let (text, save) = press_save(&mut app);
     confirm(&mut app, save);
     let file = parsed(&text);

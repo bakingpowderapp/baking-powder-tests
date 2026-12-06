@@ -3,14 +3,13 @@ use bp::arp::{Arp, Articulation};
 use bp::browser::{Found, Item, Kind};
 use bp::core::Params;
 use bp::draw::{Fill, Rect, Tone};
-use bp::font;
 use bp::json::{self, Json};
 use bp::keyboard::Key;
 use bp::project::{Clip, Note, Project, Row, TICKS_PER_BEAT, Track, VELOCITY, beats};
 use bp::wav::Wave;
 use std::f64::consts::TAU;
 use std::time::{Duration, Instant};
-use support::{AUDIBLE, BLOCK, HEIGHT, SAMPLE_RATE, WIDTH, amplitude, call, centre, core_layer, frames, midi, painted, wav};
+use support::{AUDIBLE, BLOCK, HEIGHT, SAMPLE_RATE, WIDTH, amplitude, call, centre, core_layer, frames, list_left, midi, painted, wav};
 
 const A: &str = "/song-waves/songs/a.json";
 const B: &str = "/song-waves/songs/b.json";
@@ -52,6 +51,7 @@ const SETTINGS_ITEM_CENTRE: (i32, i32) = (60, 389);
 const LIST_ROWS_TOP: i32 = 90;
 const ROW_PITCH: i32 = 33;
 const ROW_MIDDLE: i32 = 14;
+const INSIDE_ROW: i32 = 20;
 const SECOND_ROW: i32 = 1;
 const BELOW_THE_TRACKS: (i32, i32) = (WIDTH - 20, HEIGHT - 20);
 const RAIL: i32 = 45;
@@ -212,7 +212,8 @@ impl Shell {
     fn press_settings_row(&mut self, row: i32) {
         self.click(FILE_CELL_CENTRE);
         self.click(SETTINGS_ITEM_CENTRE);
-        self.click((list_left() + 20, LIST_ROWS_TOP + ROW_PITCH * row + ROW_MIDDLE));
+        let left = list_left(&painted(&mut self.app), LIST_ROWS_TOP);
+        self.click((left + INSIDE_ROW, LIST_ROWS_TOP + ROW_PITCH * row + ROW_MIDDLE));
     }
 
     fn browse(&mut self, folder: &str) {
@@ -333,10 +334,6 @@ fn read(path: &str) -> Request {
 
 fn scan(path: &str) -> Request {
     Request::Scan { path: String::from(path) }
-}
-
-fn list_left() -> i32 {
-    12 + 2 * (font::width("FLATTEN GROUPS AS ONE", 2) + 2 * 10) + 2 * (2 * 8) + 20
 }
 
 fn hz_of(tone: &str) -> f64 {

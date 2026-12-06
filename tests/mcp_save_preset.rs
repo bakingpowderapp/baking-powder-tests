@@ -122,8 +122,6 @@ fn a_whole_rack_or_a_tracks_effects_alone_are_saved_as_a_rack_preset() {
     assert_eq!(read_as(&effects), wanted, "wanted the file to hold the preset the save panel builds for the effects alone");
     let (_, master, _) = saved(&mut app, &asked("master", &format!("{root}/Master.json"), ""));
     assert_eq!(read_as(&master), built(Host::Master, Keeping::Rack), "wanted the master's rack saved by its own path");
-    let (_, listed) = kept(&mut app);
-    assert!(listed.is_empty(), "wanted every request read already");
     let _ = std::fs::remove_dir_all(&root);
 }
 

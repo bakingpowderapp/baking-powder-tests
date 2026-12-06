@@ -1,16 +1,14 @@
 use bp::app::{App, Event, Opened, Request};
 use bp::draw::{Fill, Rect, Tone};
-use bp::face::{FRAME, H};
-use bp::grid::{BAR_W, BEAT_W, PLAYHEAD_W};
+use bp::grid::{BEAT_W, PLAYHEAD_W};
 use bp::json::{self, Json};
 use bp::keyboard::Key;
 use bp::project::{LONGEST_TICKS, Project, beats};
 use bp::ruler;
-use support::{BLOCK, HEIGHT, SAMPLE_RATE, WIDTH, beat_frame, lane_rows, painted};
+use support::{BLOCK, HEIGHT, SAMPLE_RATE, WIDTH, beat_frame, painted, ruler_at};
 
 const PATH: &str = "/tmp/transport-under-test.json";
 const MAX_FRAMES: usize = 4_096;
-const BORDER: i32 = 8;
 const FILE_CELL_CENTRE: (i32, i32) = (60, 26);
 const SAVE_AS_DEFAULT_ITEM_CENTRE: (i32, i32) = (60, 261);
 const EXPORT_ITEM_CENTRE: (i32, i32) = (60, 325);
@@ -19,6 +17,7 @@ const PLACED: &str = ",\"playheadBeat\":12,\"loopStartBeat\":8,\"loopEndBeat\":1
 const SECOND_BAR: &str = ",\"playheadBeat\":4,\"loopStartBeat\":4,\"loopEndBeat\":8";
 const QUARTERS: &str = ",\"snap\":\"1/4\"";
 const WANTED: Transport = (Some(12.0), Some(8.0), Some(16.0));
+const SECOND_BAR_MARKS: Transport = (Some(4.0), Some(4.0), Some(8.0));
 const NOWHERE: Transport = (None, None, None);
 const PLAYED_BEATS: usize = 6;
 const WRAPPED_BEATS: usize = 2;
@@ -81,14 +80,6 @@ fn versions(file: &Json) -> &[Json] {
     file.get("versions").and_then(Json::as_array).unwrap_or(&[])
 }
 
-fn beat_x(rows: &[Rect], beat: f64) -> i32 {
-    rows.iter().map(|row| row.x).min().expect("wanted a lane row") - BAR_W + (beat * BEAT_W) as i32
-}
-
-fn ruler_middle() -> i32 {
-    HEIGHT - (H - 2 * FRAME + BORDER) - BORDER - ruler::H / 2
-}
-
 fn playhead_lines(playing: &[Fill], stopped: &[Fill]) -> Vec<Rect> {
     playing.iter().filter(|fill| fill.tone == Tone::Ink100 && fill.rect.w == PLAYHEAD_W && fill.rect.h > ruler::H && !stopped.iter().any(|other| other.rect == fill.rect)).map(|fill| fill.rect).collect()
 }
@@ -131,8 +122,7 @@ fn a_project_resting_at_bar_one_writes_neither_and_opens_there() {
 #[test]
 fn a_loop_painted_on_the_ruler_is_in_the_next_save() {
     let mut app = resumed(QUARTERS);
-    let rows = lane_rows(&painted(&mut app));
-    let (from, to, y) = (beat_x(&rows, 4.0) + 1, beat_x(&rows, 7.0) + 1, ruler_middle());
+    let ((from, y), (to, _)) = (ruler_at(&mut app, 4.0), ruler_at(&mut app, 7.0));
     app.event(Event::Move { x: from, y });
     app.event(Event::Down { x: from, y, clicks: 1 });
     app.event(Event::Move { x: to, y });
@@ -156,8 +146,15 @@ fn moving_the_playhead_rewrites_the_file_without_minting_a_version() {
 }
 
 #[test]
-fn undo_leaves_the_playhead_and_loop_where_they_are() {
+fn undo_steps_the_playhead_and_loop_back_with_the_edits() {
     let mut app = resumed(PLACED);
+    let ((from, y), (to, _)) = (ruler_at(&mut app, 4.0), ruler_at(&mut app, 7.0));
+    app.event(Event::Move { x: from, y });
+    app.event(Event::Down { x: from, y, clicks: 1 });
+    app.event(Event::Move { x: to, y });
+    app.event(Event::Up { x: to, y });
+    let painted_over = remembered(&mut app);
+    assert_eq!(transport(&painted_over), SECOND_BAR_MARKS, "wanted the loop painted across the second bar, got {:?}", transport(&painted_over));
     let preset = "{\"kind\": \"rack\", \"rack\": [{\"kind\": \"core\"}, {\"kind\": \"freak\"}]}";
     assert_eq!(app.opened(String::from("marker.json"), Some(preset), None), Opened::Preset, "wanted the marker rack to load as a preset");
     let rows = |session: &Json| Project::from_json(session.get("project").expect("wanted the session to hold the project")).expect("wanted the remembered project to read").tracks[0].rack.len();
@@ -165,7 +162,10 @@ fn undo_leaves_the_playhead_and_loop_where_they_are() {
     key(&mut app, Key::Char('z'), true);
     let undone = remembered(&mut app);
     assert_eq!((rows(&edited), rows(&undone)), (3, 2), "wanted the rack loaded under the MIDI row and then undone, got {} rows then {}", rows(&edited), rows(&undone));
-    assert_eq!(transport(&undone), WANTED, "wanted undo to leave the playhead and loop alone, got {:?}", transport(&undone));
+    assert_eq!(transport(&undone), SECOND_BAR_MARKS, "wanted undoing the rack to keep the loop the step before it held, got {:?}", transport(&undone));
+    key(&mut app, Key::Char('z'), true);
+    let before = remembered(&mut app);
+    assert_eq!(transport(&before), WANTED, "wanted the next undo to bring back the playhead and loop from before the ruler drag, got {:?}", transport(&before));
 }
 
 #[test]

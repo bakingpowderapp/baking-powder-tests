@@ -14,7 +14,7 @@ use support::{BLOCK, RATE, SAMPLE_RATE, centre, clip_block, painted, worst_delta
 const PATH: &str = "/x/tone.wav";
 const NAME: &str = "tone";
 const CUT: &str = "tone cut";
-const CUT_AGAIN: &str = "tone cut 2";
+const CUT_AGAIN: &str = "tone cut cut";
 const HALF: i16 = 16_384;
 const QUARTER: i16 = 8_192;
 const FILE_SECONDS: usize = 2;
@@ -114,9 +114,16 @@ fn editor_body(fills: &[Fill]) -> Rect {
 fn select(app: &mut App, body: Rect) {
     let (from, to) = (body.x + body.w / SELECTED.0, body.x + body.w / SELECTED.1);
     let y = body.y + body.h / 2;
+    let mut clicked = open();
+    let clip = clip_block(&painted(&mut clicked));
+    click(&mut clicked, centre(clip));
+    click(&mut clicked, (from, y));
+    clicked.event(Event::Move { x: to, y });
+    let unselected = painted(&mut clicked);
     app.event(Event::Down { x: from, y, clicks: 1 });
     app.event(Event::Move { x: to, y });
     app.event(Event::Up { x: to, y });
+    assert!(painted(app) != unselected, "wanted the drag across the editor to paint a selection that a click there does not");
 }
 
 fn render(project: &Project, waves: &[Arc<Wave>]) -> Vec<f32> {

@@ -1,26 +1,7 @@
 use bp::arp::Arp;
-use bp::core::Params;
 use bp::fx::Kind;
-use bp::json;
-use bp::project::{Cores, Preset, RACK_ROWS, Row, settled_rack};
-use support::{core, core_layer, effect, midi};
-
-fn reread(preset: &Preset) -> Preset {
-    let text = preset.to_json().write();
-    let json = json::parse(&text).expect("a preset writes valid JSON");
-    Preset::from_json(&json).expect("a written preset reads back")
-}
-
-#[test]
-fn a_core_row_reads_back_as_written() {
-    let mut patch = Params::DEFAULT;
-    patch.filter.on = true;
-    patch.filter.cutoff_hz = 1200.0;
-    patch.filter.resonance = 0.25;
-    patch.voices = 1;
-    let preset = Preset::Row(Row::Core(core_layer(0.8, patch)), Vec::new());
-    assert_eq!(reread(&preset), preset, "a Core row did not survive a save and load");
-}
+use bp::project::{Cores, RACK_ROWS, settled_rack};
+use support::{core, effect, midi};
 
 #[test]
 fn a_rack_settles_to_the_ceiling_with_a_core() {

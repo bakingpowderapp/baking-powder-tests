@@ -68,3 +68,16 @@ fn loop_follows_the_note_picked() {
     press_loop(&mut roll);
     assert_eq!(looped(&mut roll), (Some(CLIP_BEAT + 2.5), Some(CLIP_BEAT + 3.75), Some(CLIP_BEAT + 2.5)), "wanted the loop moved over the high note alone");
 }
+
+#[test]
+fn undo_and_redo_take_the_loop_and_play_start_back_and_forth_over_a_loop_press() {
+    let mut roll = Rolled::open(&song());
+    roll.key(Key::Char('a'), false, true);
+    press_loop(&mut roll);
+    let looped_over = (Some(CLIP_BEAT + 1.0), Some(CLIP_BEAT + 3.75), Some(CLIP_BEAT + 1.0));
+    assert_eq!(looped(&mut roll), looped_over, "wanted LOOP to loop over the picked notes");
+    roll.key(Key::Char('z'), false, true);
+    assert_eq!(looped(&mut roll), (None, None, Some(CLIP_BEAT)), "wanted undo to drop the loop and put play back at the clip pressed");
+    roll.key(Key::Char('z'), true, true);
+    assert_eq!(looped(&mut roll), looped_over, "wanted redo to bring the loop and its play start back");
+}
