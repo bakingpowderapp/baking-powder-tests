@@ -4,7 +4,7 @@ use bp::audio::{Audio, Renderer};
 use bp::draw::{Fill, Rect, Tone};
 use bp::face::FRAME;
 use bp::keyboard::Key;
-use bp::project::{Ceiling, Clip, DEFAULT_BPM, Project, TICKS_PER_BEAT, Track};
+use bp::project::{Ceiling, Clip, DEFAULT_BPM, File, Project, TICKS_PER_BEAT, Track};
 use bp::wav::Wave;
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
@@ -29,6 +29,7 @@ const TICK: f32 = 1.0 / 60.0;
 const PATIENCE: Duration = Duration::from_secs(120);
 const AGREED_SECONDS: usize = 6;
 const HELD_SECONDS: usize = 6;
+const OPENED: Ceiling = Ceiling { from: 1.0, to: 590.0, level: -3.0 };
 
 #[derive(Clone, Copy)]
 struct View {
@@ -92,17 +93,22 @@ fn file_bytes() -> &'static [u8] {
     BYTES.get_or_init(|| stereo_wav(&vocal().pcm))
 }
 
-fn song() -> Project {
+fn song(ceilings: &[Ceiling]) -> Project {
     let mut project = Project::new();
     project.tracks.truncate(1);
     project.tracks[0] = Track::audio();
     let beats = (SECONDS as f64 / 60.0 * DEFAULT_BPM) as i32;
-    project.tracks[0].clips = vec![Clip::audio(0, beats * TICKS_PER_BEAT, String::from(NAME), String::from(NAME))];
+    let file = File { ceilings: ceilings.to_vec(), ..File::new(String::from(NAME)) };
+    project.tracks[0].clips = vec![Clip { file: Some(file), ..Clip::audio(0, beats * TICKS_PER_BEAT, String::from(NAME), String::from(NAME)) }];
     project
 }
 
 fn open() -> Live {
-    let session = format!("{{\"project\":{},\"keyboard\":false,\"palette\":false,\"automation\":false,\"beat_w\":120,\"aside\":\"wave\",\"picked\":[[0,0]],\"origins\":[{{\"name\":\"{NAME}\",\"from\":\"{PATH}\"}}]}}", song().to_json().write());
+    open_with(&[])
+}
+
+fn open_with(ceilings: &[Ceiling]) -> Live {
+    let session = format!("{{\"project\":{},\"keyboard\":false,\"palette\":false,\"automation\":false,\"beat_w\":120,\"aside\":\"wave\",\"picked\":[[0,0]],\"origins\":[{{\"name\":\"{NAME}\",\"from\":\"{PATH}\"}}]}}", song(ceilings).to_json().write());
     let mut app = resumed_reading(&session, file_bytes());
     let renderer = app.audio_started(SAMPLE_RATE, BLOCK, BLOCK as u32);
     painted(&mut app);
@@ -275,5 +281,17 @@ fn dragging_a_box_on_a_ten_minute_clip_keeps_the_last_curve_playing_until_the_ne
     let (mut after, now) = (caught_up(&lowered, live.frame), live.frame);
     if let Err(problem) = landed(&mut live, &mut after, now) {
         panic!("wanted the lowered box heard as rendered once its curve is ready; {problem}");
+    }
+}
+
+#[test]
+fn a_ten_minute_clip_opened_with_a_box_plays_it_exactly_from_the_first_sample() {
+    let mut live = open_with(&[OPENED]);
+    let mut reference = reference(&song(&[OPENED]));
+    play(&mut live);
+    for _ in 0..AGREED_SECONDS * RATE as usize / BLOCK {
+        let (heard, wanted) = (block(&mut live.renderer), block(&mut reference.renderer));
+        live.frame += BLOCK;
+        assert!(heard == wanted, "wanted a song opened with a box on its ten-minute clip to play the box exactly as rendered from the first sample, the curve worked out before playing; at {:.3} s the live sound left it", live.frame as f64 / SAMPLE_RATE);
     }
 }
