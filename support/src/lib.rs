@@ -314,3 +314,26 @@ pub fn browser_rect(fills: &[Fill]) -> Rect {
     let handles = if gripped { 4 * PITCH } else { 2 * PITCH };
     Rect::new(root.x, root.y, PITCH + right + FRAME - left + handles, H)
 }
+
+pub fn word_cell(fills: &[Fill], label: &str) -> Rect {
+    let runs: Vec<Rect> = fills.iter().filter(|fill| fill.rect.h == bp::face::LABEL_SCALE).map(|fill| fill.rect).collect();
+    let mut cells: Vec<Rect> = fills.iter().filter(|fill| fill.tone == Tone::Ink100 && fill.rect.h == FRAME).map(|fill| Rect::new(fill.rect.x, fill.rect.y, fill.rect.w, CELL)).filter(|&cell| worded(&runs, cell, label)).collect();
+    cells.sort_by_key(|cell| (cell.y, cell.x, cell.w));
+    cells.dedup();
+    match cells[..] {
+        [cell] => cell,
+        _ => panic!("wanted one cell worded {label}, got {cells:?}"),
+    }
+}
+
+fn worded(runs: &[Rect], cell: Rect, label: &str) -> bool {
+    let inner = bp::face::interior(cell);
+    let mut list = bp::draw::DrawList::new();
+    list.text_centered(inner, &bp::face::fit(label, inner.w), Tone::Ink100, bp::face::LABEL_SCALE);
+    let spot = |rect: &Rect| (rect.y, rect.x, rect.w);
+    let mut wanted: Vec<(i32, i32, i32)> = list.fills().iter().map(|fill| spot(&fill.rect)).collect();
+    let mut got: Vec<(i32, i32, i32)> = runs.iter().filter(|run| inner.contains(run.x, run.y)).map(spot).collect();
+    wanted.sort_unstable();
+    got.sort_unstable();
+    !wanted.is_empty() && wanted == got
+}
