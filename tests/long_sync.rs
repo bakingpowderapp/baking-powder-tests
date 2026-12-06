@@ -249,15 +249,15 @@ fn same_in_any_blocks(parted: impl IntoIterator<Item = String>, what: &str) {
 
 fn passes(pace: Pace) -> Vec<(usize, usize)> {
     let (start, end) = LOOP;
-    let (first, pass, ten) = (pace.frame(end), pace.frame(end - start), pace.frame(pace.beats()));
+    let (first, pass, ten) = (pace.frame(end), pace.frame(end) - pace.frame(start), pace.frame(pace.beats()));
     let opening = (0..end).map(|beat| pace.frame(beat));
-    let laps = (0..).flat_map(|lap| (0..end - start).map(move |beat| first + lap * pass + pace.frame(beat)));
+    let laps = (0..).flat_map(|lap| (start..end).map(move |beat| first + lap * pass + pace.frame(beat) - pace.frame(start)));
     opening.chain(laps).take_while(|&frame| frame <= ten).enumerate().collect()
 }
 
 fn wraps(pace: Pace, rendered: usize) -> u16 {
     let (start, end) = LOOP;
-    let (first, pass) = (pace.frame(end), pace.frame(end - start));
+    let (first, pass) = (pace.frame(end), pace.frame(end) - pace.frame(start));
     (0..).take_while(|lap| first + lap * pass <= rendered).count() as u16
 }
 
@@ -268,7 +268,7 @@ fn looped(project: &Project, pace: Pace, what: &str) {
     let onsets = player.even(rendered);
     in_step(&onsets, &wanted, pace, what);
     let (heard, counted) = (player.audio.position().wraps, wraps(pace, rendered));
-    assert_eq!(heard, counted, "wanted the loop over beats {LOOP:?} at {} to wrap {counted} times in ten minutes, every pass {} frames, it wrapped {heard} times", pace.named(), pace.frame(LOOP.1 - LOOP.0));
+    assert_eq!(heard, counted, "wanted the loop over beats {LOOP:?} at {} to wrap {counted} times in ten minutes, every pass {} frames, it wrapped {heard} times", pace.named(), pace.frame(LOOP.1) - pace.frame(LOOP.0));
 }
 
 fn mixed(pace: Pace) -> [Vec<usize>; 3] {

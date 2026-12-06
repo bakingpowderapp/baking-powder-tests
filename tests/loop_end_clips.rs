@@ -72,8 +72,8 @@ impl Lap {
     }
 
     fn one_frame_past(pace: Pace, (start, end): (i32, i32)) -> Lap {
-        let past = (pace.frames(beats(end) - beats(start)) + 1) as f64 / pace.frames_per_beat();
-        Lap { pace, from: beats(start), start: beats(start), end: beats(start) + past }
+        let past = (pace.frames(beats(end)) + 1) as f64 / pace.frames_per_beat();
+        Lap { pace, from: beats(start), start: beats(start), end: past }
     }
 
     fn range(self) -> Option<(f64, f64)> {
@@ -81,16 +81,16 @@ impl Lap {
     }
 
     fn pass(self) -> usize {
-        self.pace.frames(self.end - self.start)
+        self.pace.frames(self.end) - self.pace.frames(self.start)
     }
 
     fn wraps(self, count: usize) -> Vec<usize> {
-        let first = self.pace.frames(self.end - self.from);
+        let first = self.pace.frames(self.end) - self.pace.frames(self.from);
         (0..count).map(|lap| first + lap * self.pass()).collect()
     }
 
     fn starts(self, count: usize) -> Vec<usize> {
-        std::iter::once(self.pace.frames(self.start - self.from)).chain(self.wraps(count)).collect()
+        std::iter::once(self.pace.frames(self.start) - self.pace.frames(self.from)).chain(self.wraps(count)).collect()
     }
 
     fn heard(self, count: usize) -> usize {

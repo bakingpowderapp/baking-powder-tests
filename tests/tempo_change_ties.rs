@@ -176,7 +176,7 @@ fn looped(map: &Map, until: i128, limit: usize) -> (Vec<(i128, i128)>, Vec<i128>
                 wraps.push(wrap);
                 beat = start;
                 let hundredths = changes.next_if(|change| change.frame == wrap).map_or(line.hundredths, |change| change.hundredths);
-                Line { frame: wrap, scaled: start * map.per_beat(), hundredths }
+                Line { frame: wrap - rounded(start * map.per_beat(), hundredths), scaled: 0, hundredths }
             }
         };
     }
@@ -452,7 +452,7 @@ fn every_pass(source: Source, plans: &[&[Turn]], scene: &str) {
     println!("{} {scene}: {} tempo plans, {count} onsets, the worst {:+} frames from its strike at beat {} at {}", source.named(), plans.len(), most.1, most.0, most.2);
     assert!(
         slipped.is_empty(),
-        "wanted {} in a loop over beats {} to {} {scene} struck exactly once on each beat of every pass, each pass counted from the frame it wraps on, the wrap due on round(beats × rate × 60 / bpm) from the pass's start or the last tempo change, never before that change; {} of {} tempo plans went wrong, the first {}",
+        "wanted {} in a loop over beats {} to {} {scene} struck exactly once on each beat of every pass, beat b of a pass on round(b × rate × 60 / bpm) less round(start × rate × 60 / bpm) after the frame it wraps on, or on round(beats × rate × 60 / bpm) after the last tempo change within it, never before that change; {} of {} tempo plans went wrong, the first {}",
         source.named(),
         LOOP.0,
         LOOP.1,
