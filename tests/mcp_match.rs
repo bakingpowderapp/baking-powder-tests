@@ -142,7 +142,7 @@ fn match_at_an_audio_clip_gives_its_fades_and_pitch_to_the_clips_that_sound_like
     let wave = format!("tracks/0/clips/{LIKE}/wave");
     did(&mut app, &format!(r#"{{"edits":[{{"path":"{wave}/fadeIn","value":{}}},{{"path":"{wave}/fadeOut","value":{}}},{{"path":"{wave}/semitones","value":{SEMITONES}}}]}}"#, fade(RISE.0, RISE.1), fade(FALL.0, FALL.1)));
     let reply = did(&mut app, &format!(r#"{{"path":"tracks/0/clips/{LIKE}","match":true}}"#));
-    assert_eq!(operation(&reply), format!("Matched 1 clip of tracks/0 to clips/{LIKE}, its fadeIn, fadeOut, level spans, semitones and cents: clips/{ALIKE}"), "wanted the reply to name the one clip that took them, got {reply}");
+    assert_eq!(operation(&reply), format!("Matched 1 clip of tracks/0 to clips/{LIKE}, its fadeIn, fadeOut, level spans, ceilings, semitones and cents: clips/{ALIKE}"), "wanted the reply to name the one clip that took them, got {reply}");
     let alike = read(&mut app, &format!("tracks/0/clips/{ALIKE}/wave"));
     assert!(near(ends(&alike, "fadeIn"), (RISE.0 + LATER_BY, RISE.1 + LATER_BY)) && near(ends(&alike, "fadeOut"), (FALL.0 + LATER_BY, FALL.1 + LATER_BY)), "wanted both fades on the clip that sounds alike, each as far into its own strike, got {}", alike.write());
     assert_eq!(alike.get("semitones").and_then(Json::as_f64), Some(SEMITONES), "wanted the pitch given too, got {}", alike.write());
