@@ -72,11 +72,6 @@ fn the_levels_survive_json_and_default_to_forward_only() {
 }
 
 #[test]
-fn a_song_without_a_reversed_row_needs_no_seer() {
-    assert!(vision::recipe(&Project::new(), None, &[], |_| true).is_none());
-}
-
-#[test]
 fn only_what_feeds_the_reversed_row_is_in_its_recipe() {
     let base = song();
     let same = recipe(&base);

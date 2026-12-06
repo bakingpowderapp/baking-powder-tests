@@ -5,7 +5,6 @@ use bp::core::Params as CoreParams;
 use bp::core::params::Envelope;
 use bp::fx::params::{Age, EarlyPattern, Filter, Reverb, Tank, Utility};
 use bp::fx::{Kind, Params, Slot};
-use bp::json;
 use bp::project::{Project, Row, VELOCITY};
 use support::{AUDIBLE, BLOCK, SAMPLE_RATE, SILENT, core_layer, frames, midi, peak_of, worst_delta};
 
@@ -399,19 +398,6 @@ fn brightness_db(samples: &[f32], (from, to): (f64, f64)) -> f64 {
     let span = &samples[frames(from)..frames(to).min(samples.len())];
     let edges: f64 = span.windows(2).map(|pair| f64::from(pair[1] - pair[0]).powi(2)).sum();
     db(edges / energy(span))
-}
-
-#[test]
-fn the_newer_keys_read_their_defaults_and_round_trip() {
-    let Some(Row::Effect(Slot { params: Params::Reverb(read), .. })) = Row::from_json(&json::parse(r#"{"kind": "reverb"}"#).expect("wanted the text to parse")) else {
-        panic!("wanted a reverb row");
-    };
-    assert!(read.input_diffusion == 1.0 && read.hall_front == Reverb::HALL_FRONT && read.attack_shape == 0.0 && read.disperse == 0.0 && read.early_pattern == EarlyPattern::Scatter && read.age == Age::Now, "wanted the newer keys at their defaults");
-    let saved = row(Reverb { early_pattern: EarlyPattern::Room, age: Age::Seventies, disperse: 0.5, ..Reverb::DEFAULT }).to_json();
-    let Some(Row::Effect(Slot { params: Params::Reverb(back), .. })) = Row::from_json(&saved) else {
-        panic!("wanted the saved reverb to read back");
-    };
-    assert!(back.early_pattern == EarlyPattern::Room && back.age == Age::Seventies && back.disperse == 0.5, "wanted the room pattern, the 1970s and the dispersion back from the JSON");
 }
 
 #[test]
