@@ -513,7 +513,7 @@ fn a_print_with_room_before_it_keeps_its_whole_wave_with_no_fade_and_no_grid_sna
     let tick = tick_seconds(STUDIO_120.bpm);
     let reach = (wave.seconds() / tick).ceil() as i32;
     assert!(clip.start > 0 && clip.end() == ticks(ROOMY.0), "wanted the print after beat 0, ending on beat {}, got ticks {} to {}", ROOMY.0, clip.start, clip.end());
-    assert!(file.head >= 0.0 && file.head < tick, "wanted the clip to start within one tick before the wave, so all of it plays, not snapped to a grid line; head {} s against a tick of {tick} s", file.head);
+    assert!(file.head <= 0.0 && file.head > -tick, "wanted the clip to start within one tick before the wave's first sample, so all of it plays, not snapped to a grid line; head {} s against a tick of {tick} s", file.head);
     assert_eq!(clip.start, ticks(ROOMY.0) - reach, "wanted the clip {reach} ticks long, just enough for the {} s wave", wave.seconds());
     assert_eq!(file.fades, Fades::NONE, "wanted no fade on a print with room before it");
 }
