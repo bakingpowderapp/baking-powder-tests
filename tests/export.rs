@@ -6,6 +6,7 @@ use bp::draw::Tone;
 use bp::fx::{Kind, Slot};
 use bp::keyboard::Key;
 use bp::project::{Clip, Note, Project, Row, TICKS_PER_BEAT, VELOCITY, beats};
+use bp::wav::Wav;
 use std::time::{Duration, Instant};
 use support::{AUDIBLE, HEIGHT, WIDTH, beat_frame, core_layer, midi, painted, peak_of};
 
@@ -117,7 +118,7 @@ fn click(app: &mut App, (x, y): (i32, i32)) {
 }
 
 #[test]
-fn a_loop_export_is_exactly_the_loop_long_and_fades_at_the_cut() {
+fn a_loop_export_is_exactly_the_loop_long_and_ends_as_live_playback_does() {
     let wav = support::bounce(&looped(), &[], LOOP, Tail::Cut).expect("wanted the loop to export");
     let wanted = beat_frame(LOOP_BEATS);
     assert_eq!(frames(&wav), wanted, "wanted the loop export {wanted} frames long with the stray clip left out, got {}", frames(&wav));
@@ -125,8 +126,12 @@ fn a_loop_export_is_exactly_the_loop_long_and_fades_at_the_cut() {
     let end = samples.len();
     let loud = peak_of(&samples[end - BLOCK..end - FADE as usize]);
     assert!(loud > AUDIBLE, "wanted the held note still sounding at the loop's end, got a peak of {loud}");
-    let last = samples[end - 1].abs();
-    assert!(last <= loud / FADE * 2.0, "wanted the cut faded to a sixty-fourth of {loud} at frame {}, got {last}", end - 1);
+    let [l, r] = support::song_render(&looped(), wanted);
+    let mut live = Wav::new(wanted);
+    live.append(&l, &r);
+    let live = left(&live.finish());
+    let apart: Vec<(usize, f32, f32)> = (end - FADE as usize..end).filter(|&at| samples[at].to_bits() != live[at].to_bits()).map(|at| (at, samples[at], live[at])).collect();
+    assert!(apart.is_empty(), "wanted the loop export's last {FADE} frames as live playback plays them, the held note unfaded to the cut, got (frame, exported, live) {apart:?}");
 }
 
 #[test]

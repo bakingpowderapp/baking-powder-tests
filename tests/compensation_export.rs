@@ -16,7 +16,6 @@ const QUANTIZED: f32 = 1e-6;
 const HEADER: usize = 68;
 const BYTES_PER_FRAME: usize = 6;
 const SCALE: f32 = 8_388_608.0;
-const FADE: usize = 64;
 const EARLY: usize = 1_000;
 const BEFORE_END: usize = 100;
 const SPAN_BEATS: i32 = 4;
@@ -104,8 +103,7 @@ fn the_cut_export_of_a_latent_track_is_the_span_long_with_every_click_in_place()
     for frame in [EARLY, beat_frame(1) + EARLY, song - BEFORE_END] {
         assert!((out[frame] - LEVEL).abs() <= WITHIN, "wanted the click at frame {frame} at {LEVEL} in the file, got {}", out[frame]);
     }
-    let faded = LEVEL / FADE as f32;
-    assert!((out[song - 1] - faded).abs() <= WITHIN, "wanted the span's final frame's click at {faded} under the cut fade's last step, got {}", out[song - 1]);
+    assert!((out[song - 1] - LEVEL).abs() <= WITHIN, "wanted the span's final frame's click at {LEVEL}, unfaded as live playback strikes it, got {}", out[song - 1]);
     let stray = stray(&out, &at);
     assert_eq!(stray, None, "wanted nothing but the clicks in the cut export, got {stray:?}");
 }
@@ -118,8 +116,8 @@ fn the_rings_export_keeps_the_span_and_runs_on_into_its_tail() {
     let cut = export(&project, &waves, (0, SPAN_BEATS), Tail::Cut);
     let rings = export(&project, &waves, (0, SPAN_BEATS), Tail::Rings);
     assert!(rings.len() >= song + TAIL_AT_LEAST, "wanted the rings export to run at least {TAIL_AT_LEAST} frames past the span's {song}, got {} frames", rings.len());
-    let divergence = cut[..song - FADE].iter().zip(&rings).position(|(a, b)| a.to_bits() != b.to_bits());
-    assert_eq!(divergence, None, "wanted the rings export to hold the span's content sample for sample before the cut fade, got a difference at frame {divergence:?}");
+    let divergence = cut[..song].iter().zip(&rings).position(|(a, b)| a.to_bits() != b.to_bits());
+    assert_eq!(divergence, None, "wanted the rings export to hold the cut export's span sample for sample to its last frame, got a difference at frame {divergence:?}");
     assert!((rings[song - 1] - LEVEL).abs() <= WITHIN, "wanted the final frame's click unfaded at {LEVEL} under rings, got {}", rings[song - 1]);
     let tail = first_sound(&rings[song..]).map(|frame| song + frame);
     assert_eq!(tail, None, "wanted the tail of a project of clicks silent, got sound at frame {tail:?}");
