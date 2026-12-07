@@ -1,12 +1,12 @@
 use bp::app::{App, Dropped, Event, Opened, Request};
 use bp::browser::Kind;
-use bp::draw::Tone;
+use bp::draw::{Rect, Tone};
 use bp::fx;
 use bp::json::{self, Json};
 use bp::keyboard::Key;
 use bp::project::{Clip, Preset, Project, TICKS_PER_BEAT, Track};
 use std::f64::consts::TAU;
-use support::{AUDIBLE, BLOCK, HEIGHT, SAMPLE_RATE, WIDTH, amplitude, effect, frames, painted, wav};
+use support::{AUDIBLE, BLOCK, HEIGHT, SAMPLE_RATE, WIDTH, amplitude, centre, effect, frames, painted, wav};
 
 const FIRST: &str = "/holds/songs/first.json";
 const NEXT: &str = "/holds/songs/next.json";
@@ -44,8 +44,12 @@ const END_OF_TRACK: [u8; 3] = [0xFF, 0x2F, 0];
 const TRACK_PITCH: i32 = 112;
 const KEYS_LANE: (i32, i32) = (600, 105);
 const DRUMS_TILE: (i32, i32) = (60, 66 + TRACK_PITCH);
-const FLATTEN_CELL: (i32, i32) = (1_130, 26);
-const BOUNCE_CELL: (i32, i32) = (1_130, 26);
+const RAIL: i32 = 45;
+const RAIL_Y: i32 = 26;
+const STEP: usize = 2;
+const BORDER: i32 = 8;
+const FLATTEN_BEFORE_FEEDBACK: usize = 1;
+const BOUNCE_BEFORE_FEEDBACK: usize = 3;
 const BAR_W: i32 = 400;
 const TICK: f32 = 1.0 / 60.0;
 const MOST_TICKS: usize = 1_000_000;
@@ -154,11 +158,31 @@ impl Shell {
 
     fn begin(&mut self) {
         match self.render {
-            Render::Flatten => self.press(FLATTEN_CELL),
-            Render::Bounce => self.press(BOUNCE_CELL),
+            Render::Flatten => self.press_before_feedback(FLATTEN_BEFORE_FEEDBACK),
+            Render::Bounce => self.press_before_feedback(BOUNCE_BEFORE_FEEDBACK),
             Render::Export => self.app.export_to(String::from(EXPORT)),
         }
         assert!(self.bar_shown(), "wanted the bar of {} painted once it began", self.render.named());
+    }
+
+    fn header_cells(&mut self) -> Vec<Rect> {
+        let mut found: Vec<Rect> = Vec::new();
+        for x in (0..WIDTH).step_by(STEP) {
+            self.app.event(Event::Move { x, y: RAIL_Y });
+            if let Some(rect) = painted(&mut self.app).iter().find(|fill| fill.tone == Tone::Ink25 && fill.rect.y < RAIL && fill.rect.h >= 30).map(|fill| fill.rect)
+                && found.last() != Some(&rect)
+            {
+                found.push(rect);
+            }
+        }
+        found
+    }
+
+    fn press_before_feedback(&mut self, back: usize) {
+        let cells = self.header_cells();
+        let feedback = cells[cells.len() - 1];
+        assert_eq!(feedback.x + feedback.w + BORDER, WIDTH, "wanted FEEDBACK last in the header, flush at the window's right edge, got its last cell {}x{} at {}", feedback.w, feedback.h, feedback.x);
+        self.press(centre(cells[cells.len() - 1 - back]));
     }
 
     fn bar_shown(&mut self) -> bool {
