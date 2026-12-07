@@ -32,6 +32,7 @@ const WAVE_SECONDS: f64 = 8.0;
 const TONE_HZ: f64 = 441.0;
 const QUARTER: i16 = 8_192;
 const LEVEL: f32 = 0.25;
+const NEAR: f32 = 1e-5;
 const KEY: u8 = 60;
 const CORE_LEVEL: f64 = 0.25;
 const RELEASE_MS: f64 = 200.0;
@@ -255,8 +256,8 @@ fn a_cut_export_keeps_a_held_clip_at_full_level_through_its_last_64_frames() {
     for bpm in TEMPOS {
         for span in SPANS {
             let file = exported(&sounding(bpm, span, &[Sound::Held]), span, Tail::Cut);
-            let low: Vec<(usize, f32)> = file.iter().enumerate().skip(file.len() - EDGE).map(|(at, frame)| (at, sample(frame))).filter(|&(_, level)| (level - LEVEL).abs() > 1.0 / SCALE).collect();
-            assert!(low.is_empty(), "wanted a held clip across the cut of {} at {LEVEL} on each of the export's last {EDGE} frames, as live playback holds it, got (frame, level) {:?}", named(bpm, span), &low[..low.len().min(SHOWN)]);
+            let low: Vec<(usize, f32)> = file.iter().enumerate().skip(file.len() - EDGE).map(|(at, frame)| (at, sample(frame))).filter(|&(_, level)| (level - LEVEL).abs() > NEAR).collect();
+            assert!(low.is_empty(), "wanted a held clip across the cut of {} within {NEAR} of {LEVEL} on each of the export's last {EDGE} frames, as live playback holds it, got (frame, level) {:?}", named(bpm, span), &low[..low.len().min(SHOWN)]);
         }
     }
 }
