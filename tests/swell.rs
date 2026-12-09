@@ -63,8 +63,17 @@ const AT_ZERO: (i32, i32) = (0, 2);
 const NEIGHBOUR: (i32, i32) = (0, 2);
 const TOUCHING: (i32, i32) = (2, 4);
 const PRESSED: (i32, i32) = (3, 5);
-const LATER: (i32, i32) = (6, 8);
+const PRESSED_LONG: (i32, i32) = (3, 7);
+const OVERLAPPING: (i32, i32) = (6, 9);
 const ECHO_SPAN: (i32, i32) = (8, 12);
+const SLOW_BPM: f64 = 60.0;
+const FROZEN: (i32, i32) = (32, 34);
+const FREEZE_ROW: usize = 0;
+const FREEZE_STEPS: usize = 2;
+const FREEZE_OFF: f32 = 0.25;
+const FREEZE_ON: f32 = 0.75;
+const FREEZE_FEEDBACK: f64 = 0.5;
+const SWELL_TAIL_SECONDS: f64 = 30.0;
 const ECHO_MS: f64 = 300.0;
 const TONE_UNTIL: f64 = 1.5;
 const CLICK_AT: f64 = 1.9;
@@ -165,6 +174,12 @@ fn echo() -> Row {
 
 fn return_echo() -> Row {
     Row::Effect(Slot { params: Params::Delay(Delay { mode: DelayMode::Clean, time_l_ms: RETURN_ECHO_MS, time_r_ms: RETURN_ECHO_MS, feedback: RETURN_FEEDBACK, ..Delay::DEFAULT }), ..Slot::new(Kind::Delay) })
+}
+
+fn frozen_riser() -> Track {
+    let delay = Row::Effect(Slot { wet: 1.0, params: Params::Delay(Delay { mode: DelayMode::Clean, time_l_ms: ECHO_MS, time_r_ms: ECHO_MS, feedback: FREEZE_FEEDBACK, ..Delay::DEFAULT }), ..Slot::new(Kind::Delay) });
+    let lane = Curve { aim: Aim::knob(FREEZE_ROW, "LOOP", "FREEZE"), lfo: None, steps: FREEZE_STEPS, nodes: vec![node(0, FREEZE_OFF), node(ticks(FROZEN.0 + 1), FREEZE_ON)] };
+    Track { automation: Automation { curves: vec![lane], lfos: Vec::new() }, ..audio_track(RISER, vec![delay], vec![clip_of(TONE, RISE, FROZEN)]) }
 }
 
 fn utility(gain_db: f64) -> Row {
@@ -343,8 +358,7 @@ fn escape(app: &mut App) {
 fn clip_point(app: &mut App, track: usize, clip: &Clip) -> (i32, i32) {
     let rows = lane_rows(&painted(app));
     let row = *rows.get(track).unwrap_or_else(|| panic!("wanted a lane row for tracks/{track}, found {} rows", rows.len()));
-    let column = rows.iter().map(|row| row.x).min().expect("wanted a lane row") - BAR_W;
-    let x = column + (beats(clip.start + clip.length / 2) * BEAT_W).round() as i32;
+    let x = row.x - BAR_W + (beats(clip.start + clip.length / 2) * BEAT_W).round() as i32;
     (x, row.y + row.h / 2)
 }
 
@@ -811,19 +825,19 @@ fn a_swell_reaching_back_past_the_clip_before_it_is_cut_at_that_clips_end_with_a
 
 #[test]
 fn swell_renders_the_clip_without_the_tracks_other_clips_and_keeps_them_in_place() {
-    let clips = vec![clip_of(TONE, BEFORE, NEIGHBOUR), clip_of(TONE, RISE, PRESSED), clip_of(TONE, AFTER, LATER)];
+    let clips = vec![clip_of(TONE, BEFORE, NEIGHBOUR), clip_of(TONE, RISE, PRESSED_LONG), clip_of(TONE, AFTER, OVERLAPPING)];
     let song = song(STUDIO_120.bpm, vec![audio_track(RISER, vec![reverb()], clips)]);
     let waves = [tone()];
     let mut app = open(&song, &waves);
     let before = saved(&mut app);
     let swelled = press_swell(&mut app, &song, 0, 1);
-    let (_, wave) = swelled.swell(0, ticks(PRESSED.0));
+    let (_, wave) = swelled.swell(0, ticks(PRESSED_LONG.0));
     let span = span_of(&song.tracks[0].clips[1]);
     let mut together = alone(&song, 0, 1);
     together.tracks[0].clips = song.tracks[0].clips.clone();
     let together = turned(&rang(&together, &source(&waves), span), song.bpm, span);
     let wanted = backwards_tail(&song, &source(&waves), 0, 1);
-    assert!(together != wanted, "wanted the other clips heard over the pressed clip's ring, so the test can tell");
+    assert!(together != wanted, "wanted the clip starting inside the pressed one heard over its ring, so the test can tell");
     assert!(wave.pcm == wanted, "wanted the swell rendered from the pressed clip alone, the track's other clips left out");
     let kept: Vec<&Clip> = swelled.project.tracks[0].clips.iter().filter(|clip| clip.label != RISE).collect();
     assert_eq!(kept, vec![&before.project.tracks[0].clips[0], &before.project.tracks[0].clips[2]], "wanted the clips before and after kept on the track as they were");
@@ -1019,4 +1033,18 @@ fn the_swell_wave_takes_a_fresh_name_leaving_a_wave_the_song_holds_untouched() {
     assert_eq!(wave.name, format!("{taken} 2"), "wanted the swell's wave given the next free name, as the song already holds a wave named {taken}");
     assert!(swelled.wave(&taken).pcm == sine(&taken, SHORT_SECONDS).pcm, "wanted the song's own {taken} kept as it was");
     assert_eq!(swelled.project.tracks[1], before.project.tracks[1], "wanted the other track still playing {taken}");
+}
+
+#[test]
+fn a_tail_still_ringing_30_s_after_the_clip_stops_there() {
+    let song = song(SLOW_BPM, vec![frozen_riser()]);
+    let waves = [tone()];
+    let mut app = open(&song, &waves);
+    let swelled = press_swell(&mut app, &song, 0, 0);
+    let (clip, wave) = swelled.swell(0, ticks(FROZEN.0));
+    let most = (SWELL_TAIL_SECONDS * EXPORT_RATE) as usize;
+    let cycle = (EXPORT_RATE / TONE_HZ).ceil() as usize;
+    assert!(wave.frames() <= most && wave.frames() + cycle > most, "wanted the frozen line still ringing when the render stops {SWELL_TAIL_SECONDS} s after the clip, so the swell is that long, got {} s", wave.seconds());
+    assert!(wave.pcm == backwards_tail(&song, &source(&waves), 0, 0), "wanted the swell to be the frozen line's {SWELL_TAIL_SECONDS} s after the clip, back to front");
+    assert!(clip.start > 0 && clip.end() == ticks(FROZEN.0), "wanted the whole swell to fit before beat {}, got ticks {} to {}", FROZEN.0, clip.start, clip.end());
 }
