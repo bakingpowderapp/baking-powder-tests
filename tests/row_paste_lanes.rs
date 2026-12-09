@@ -11,6 +11,7 @@ const DELAY_UNDER_THE_PASTED_MIDI_ROW: usize = 3;
 const PASTED_DELAY: usize = 5;
 const BAND: &str = "LOOP";
 const PARAM: &str = "FEEDBACK";
+const WAVED: &str = "LEAN";
 const NODE: Node = Node { tick: 2 * TICKS_PER_BEAT, travel: 0.25, bend: 0.0 };
 const AMOUNT: f64 = 0.5;
 
@@ -20,7 +21,7 @@ fn racked(lock: bool) -> Project {
     project.lock = lock;
     project.tracks[TRACK].rack = vec![midi(Arp::DEFAULT), core(LEVEL), effect(Kind::Delay)];
     project.tracks[TRACK].automation.set_node(&Aim::knob(DELAY, BAND, PARAM), None, 0, NODE);
-    let mut lfo = LaneLfo::blank(Aim::knob(DELAY, BAND, PARAM));
+    let mut lfo = LaneLfo::blank(Aim::knob(DELAY, BAND, WAVED));
     lfo.amount = AMOUNT;
     project.tracks[TRACK].automation.lfos.push(lfo);
     project
@@ -53,7 +54,7 @@ fn curve_rows(project: &Project) -> Vec<usize> {
 }
 
 fn lfo_rows(project: &Project) -> Vec<(usize, f64)> {
-    let mut rows: Vec<(usize, f64)> = project.tracks[TRACK].automation.lfos.iter().filter(|lfo| matches!(&lfo.aim, Aim::Knob { band, name, .. } if band == BAND && name == PARAM)).map(|lfo| (lfo.aim.row_or_top(), lfo.amount)).collect();
+    let mut rows: Vec<(usize, f64)> = project.tracks[TRACK].automation.lfos.iter().filter(|lfo| matches!(&lfo.aim, Aim::Knob { band, name, .. } if band == BAND && name == WAVED)).map(|lfo| (lfo.aim.row_or_top(), lfo.amount)).collect();
     rows.sort_by_key(|row| row.0);
     rows
 }
@@ -65,7 +66,7 @@ fn a_pasted_effect_brings_its_automation_and_lfo_along() {
     assert_eq!(curve_rows(&project), vec![DELAY_UNDER_THE_PASTED_MIDI_ROW, PASTED_DELAY], "wanted the delay's feedback curve on both the original delay, a row down, and the pasted delay");
     let node = project.tracks[TRACK].automation.curves.iter().find(|curve| matches!(&curve.aim, Aim::Knob { row, band, .. } if *row == PASTED_DELAY && band == BAND)).map(|curve| curve.nodes.clone());
     assert_eq!(node, Some(vec![NODE]), "wanted the pasted curve to hold the same node");
-    assert_eq!(lfo_rows(&project), vec![(DELAY_UNDER_THE_PASTED_MIDI_ROW, AMOUNT), (PASTED_DELAY, AMOUNT)], "wanted the delay's LFO lane on both delays at its amount");
+    assert_eq!(lfo_rows(&project), vec![(DELAY_UNDER_THE_PASTED_MIDI_ROW, AMOUNT), (PASTED_DELAY, AMOUNT)], "wanted the delay's lean LFO lane on both delays at its amount");
 }
 
 #[test]
@@ -73,5 +74,5 @@ fn lock_keeps_the_automation_off_a_pasted_effect() {
     let project = copied_and_pasted(true);
     assert_eq!(project.tracks[TRACK].rack.len(), 6, "wanted the rows still pasted under LOCK, got {} rows", project.tracks[TRACK].rack.len());
     assert_eq!(curve_rows(&project), vec![DELAY_UNDER_THE_PASTED_MIDI_ROW], "wanted only the original delay's curve under LOCK, a row down with its delay");
-    assert_eq!(lfo_rows(&project), vec![(DELAY_UNDER_THE_PASTED_MIDI_ROW, AMOUNT)], "wanted only the original delay's LFO lane under LOCK, a row down with its delay");
+    assert_eq!(lfo_rows(&project), vec![(DELAY_UNDER_THE_PASTED_MIDI_ROW, AMOUNT)], "wanted only the original delay's lean LFO lane under LOCK, a row down with its delay");
 }

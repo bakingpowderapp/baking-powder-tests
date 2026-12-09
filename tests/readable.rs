@@ -308,13 +308,13 @@ fn every_knob_has_a_key_and_keeps_its_lanes_through_a_save() {
             Row::Effect(_) | Row::Bus(_) => (vec![midi(Arp::DEFAULT), core(LEVEL), row], CORE_ROW + 1),
         };
         for knob in knobs {
+            let mut curved = song(rack.clone());
+            curved.tracks[0].automation.curves.push(drawn(Aim::knob(at, knob.band, knob.name), knob.scale.steps()));
+            assert_eq!(reopened(&curved).tracks[0].automation.curves, curved.tracks[0].automation.curves, "{} {} {}: the lane under {} changed in the save", row.label(), knob.band, knob.name, knob.path);
             for centre in CENTRES {
-                let mut project = song(rack.clone());
-                project.tracks[0].automation.curves.push(drawn(Aim::knob(at, knob.band, knob.name), knob.scale.steps()));
-                project.tracks[0].automation.lfos.push(LaneLfo { amount: 0.02, centre, ..LaneLfo::blank(Aim::knob(at, knob.band, knob.name)) });
-                let back = reopened(&project);
-                assert_eq!(back.tracks[0].automation.curves, project.tracks[0].automation.curves, "{} {} {}: the lane under {} changed in the save", row.label(), knob.band, knob.name, knob.path);
-                assert_eq!(back.tracks[0].automation.lfos, project.tracks[0].automation.lfos, "{} {} {}: the LFO centred at {centre} under {} changed in the save", row.label(), knob.band, knob.name, knob.path);
+                let mut waved = song(rack.clone());
+                waved.tracks[0].automation.lfos.push(LaneLfo { amount: 0.02, centre, ..LaneLfo::blank(Aim::knob(at, knob.band, knob.name)) });
+                assert_eq!(reopened(&waved).tracks[0].automation.lfos, waved.tracks[0].automation.lfos, "{} {} {}: the LFO centred at {centre} under {} changed in the save", row.label(), knob.band, knob.name, knob.path);
             }
         }
     }
@@ -360,22 +360,26 @@ fn every_cell_a_face_lets_you_arm_keeps_its_lane_through_a_save() {
 
 #[test]
 fn a_position_the_value_cannot_say_is_kept_beside_it() {
-    let mut project = song(vec![midi(Arp::DEFAULT), core(LEVEL), effect(Kind::Compressor), effect(Kind::Freak)]);
+    let rack = vec![midi(Arp::DEFAULT), core(LEVEL), effect(Kind::Compressor), effect(Kind::Freak)];
+    let mut project = song(rack.clone());
     project.tracks[0].automation.curves.push(lane(Aim::knob(CORE_ROW + 1, "OUTPUT", "RANGE"), &[0.97, 0.5]));
     project.tracks[0].automation.curves.push(lane(Aim::knob(CORE_ROW + 2, "MASTER", "SUB CUT"), &[0.03, 0.5]));
-    project.tracks[0].automation.lfos.push(LaneLfo { amount: 0.04, centre: 0.97, ..LaneLfo::blank(Aim::knob(CORE_ROW + 1, "OUTPUT", "RANGE")) });
+    let mut waved = song(rack);
+    waved.tracks[0].automation.lfos.push(LaneLfo { amount: 0.04, centre: 0.97, ..LaneLfo::blank(Aim::knob(CORE_ROW + 1, "OUTPUT", "RANGE")) });
     let curves = lanes(&project, "curves");
     let nodes = |lane: &Json| inside(lane, "nodes").as_array().unwrap_or(&[]).to_vec();
     let (range, sub_cut) = (nodes(&curves[0]), nodes(&curves[1]));
     assert_eq!((number(&range[0], "value"), number(&range[0], "travel")), (60.0, 0.97), "wanted a node on the range's flat top to say where on it it sits");
     assert_eq!((number(&sub_cut[0], "value"), number(&sub_cut[0], "travel")), (0.0, 0.03), "wanted a node in the sub cut's off zone to say where in it it sits");
     assert!(range[1].get("travel").is_none() && sub_cut[1].get("travel").is_none(), "wanted no travel beside a value that says the position, got {} and {}", range[1].write(), sub_cut[1].write());
-    let lfo = &lanes(&project, "lfos")[0];
+    let lfo = &lanes(&waved, "lfos")[0];
     assert_eq!((number(lfo, "center"), number(lfo, "centerTravel")), (60.0, 0.97), "wanted an LFO centred on the flat top to say where on it it sits");
     let back = reopened(&project);
     assert_eq!(back.tracks[0].automation.curves, project.tracks[0].automation.curves, "a lane on a flat range changed in the save");
-    assert_eq!(back.tracks[0].automation.lfos, project.tracks[0].automation.lfos, "the LFO on a flat range changed in the save");
+    let waved_back = reopened(&waved);
+    assert_eq!(waved_back.tracks[0].automation.lfos, waved.tracks[0].automation.lfos, "the LFO on a flat range changed in the save");
     assert_eq!(first_difference(&run(&back), &run(&project)), None, "the reopened project renders differently");
+    assert_eq!(first_difference(&run(&waved_back), &run(&waved)), None, "the reopened LFO renders differently");
     let edited = opened(
         r#"{"kind": "project", "tracks": [{"kind": "midi", "rack": [{"kind": "core"}, {"kind": "compressor"}],
         "curves": [{"row": 1, "param": "rangeDb", "nodes": [{"beat": 0, "value": 12, "travel": 0.97}]}]}]}"#,
