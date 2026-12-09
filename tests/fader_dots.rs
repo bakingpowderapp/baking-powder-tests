@@ -5,8 +5,9 @@ use bp::face::{DOT, DOT_INSET};
 use bp::fx::Kind;
 use bp::json::Json;
 use bp::project::{Aim, Curve, Host, LaneLfo, Node, Project, SEND_COUNT, TICKS_PER_BEAT, Track};
-use support::{CORE_ROW, HEIGHT, LEVEL, WIDTH, call, core, effect, midi, painted};
+use support::{CORE_ROW, LEVEL, WIDTH, call, core, effect, midi};
 
+const TALL: i32 = 1200;
 const RAIL: i32 = 45;
 const TILE: i32 = 120;
 const BORDER: i32 = 8;
@@ -87,9 +88,13 @@ fn opened(project: &Project) -> App {
     let session = format!("{{\"project\":{},\"keyboard\":false,\"palette\":false}}", project.to_json().write());
     let mut app = App::new();
     app.resume(&session);
-    app.draw(WIDTH, HEIGHT);
+    app.draw(WIDTH, TALL);
     app.take_requests();
     app
+}
+
+fn painted(app: &mut App) -> Vec<Fill> {
+    app.draw(WIDTH, TALL).to_vec()
 }
 
 fn dots(fills: &[Fill]) -> Vec<(i32, i32)> {
@@ -123,12 +128,12 @@ fn header_dots(app: &mut App, slot: usize) -> Vec<(i32, i32)> {
 }
 
 fn show_return(app: &mut App, send: usize) {
-    let (x, y) = (WIDTH - MASTER_W + send as i32 * (CELL_H + BORDER) + SEND_CELL / 2, HEIGHT - CYCLE_H - (CELL_H + BORDER) + SEND_CELL / 2);
+    let (x, y) = (WIDTH - MASTER_W + send as i32 * (CELL_H + BORDER) + SEND_CELL / 2, TALL - CYCLE_H - (CELL_H + BORDER) + SEND_CELL / 2);
     app.event(Event::Move { x, y });
     app.event(Event::Down { x, y, clicks: 1 });
     app.event(Event::Up { x, y });
     app.event(Event::Leave);
-    app.draw(WIDTH, HEIGHT);
+    app.draw(WIDTH, TALL);
 }
 
 fn lights_alone(track: Track, what: &str) {
