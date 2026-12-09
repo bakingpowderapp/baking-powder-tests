@@ -25,7 +25,8 @@ const LOOP: (i32, i32) = (2 * TICKS_PER_BEAT, 6 * TICKS_PER_BEAT);
 const SWEPT: (i32, i32) = (0, 8 * TICKS_PER_BEAT);
 const NAME: &str = "Master Bounce";
 const BORDER: i32 = 8;
-const SPAN_CELLS: usize = 2;
+const SPAN_CELLS: usize = 1;
+const MOVED_AT_MOST: usize = 2;
 const FADE: usize = 64;
 
 fn hard_right() -> Row {
@@ -93,9 +94,9 @@ fn same(a: Rect, b: Rect) -> bool {
 
 fn bounce_cell(app: &mut App, usual: &[Rect]) -> Rect {
     let extra: Vec<Rect> = buttons(app).into_iter().filter(|rect| !usual.iter().any(|known| same(*known, *rect))).collect();
-    assert!(extra.len() == SPAN_CELLS || extra.len() == SPAN_CELLS + 1, "wanted the BOUNCE and SWELL cells, with FLATTEN moved beside them at most, beyond the usual buttons, found {}", extra.len());
+    assert!((SPAN_CELLS..=SPAN_CELLS + MOVED_AT_MOST).contains(&extra.len()), "wanted the BOUNCE cell, with FLATTEN and PURGE moved beside it at most, beyond the usual buttons, found {}", extra.len());
     for pair in extra.windows(2) {
-        assert_eq!(pair[1].x, pair[0].x + pair[0].w + BORDER, "wanted SWELL right beside BOUNCE, and FLATTEN right beside SWELL, got a cell at {} after one ending at {}", pair[1].x, pair[0].x + pair[0].w);
+        assert_eq!(pair[1].x, pair[0].x + pair[0].w + BORDER, "wanted FLATTEN right beside BOUNCE, and PURGE right beside FLATTEN, got a cell at {} after one ending at {}", pair[1].x, pair[0].x + pair[0].w);
     }
     extra[0]
 }
@@ -166,16 +167,16 @@ fn only_clip(track: &Track) -> &Clip {
 }
 
 #[test]
-fn the_bounce_cell_shows_only_while_a_loop_or_a_time_selection_is_set() {
+fn the_bounce_cell_alone_shows_only_while_a_loop_or_a_time_selection_is_set() {
     let song = song();
     let usual = buttons(&mut open(&song, None));
     let mut looped = open(&song, Some(LOOP));
-    assert_eq!(buttons(&mut looped).len(), usual.len() + SPAN_CELLS, "wanted the BOUNCE and SWELL cells with a loop set beside the usual {} buttons", usual.len());
+    assert_eq!(buttons(&mut looped).len(), usual.len() + SPAN_CELLS, "wanted the BOUNCE cell alone, no SWELL with no clip selected, with a loop set beside the usual {} buttons", usual.len());
     let mut swept = open(&song, None);
     sweep(&mut swept, 0.03, 7.5, SECOND_LANE_Y);
-    assert_eq!(buttons(&mut swept).len(), usual.len() + SPAN_CELLS, "wanted the BOUNCE and SWELL cells with a time selection drawn");
+    assert_eq!(buttons(&mut swept).len(), usual.len() + SPAN_CELLS, "wanted the BOUNCE cell alone, no SWELL with no clip selected, with a time selection drawn");
     swept.event(Event::Key { key: Key::Escape, shift: false, command: false, repeat: false });
-    assert_eq!(buttons(&mut swept).len(), usual.len(), "wanted the BOUNCE and SWELL cells gone once Escape dropped the selection");
+    assert_eq!(buttons(&mut swept).len(), usual.len(), "wanted the BOUNCE cell gone once Escape dropped the selection");
 }
 
 #[test]

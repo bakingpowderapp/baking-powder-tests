@@ -87,9 +87,10 @@ fn buttons(app: &mut App) -> Vec<Rect> {
 }
 
 fn flatten_cell(app: &mut App, usual: &[Rect]) -> Rect {
-    let extra: Vec<Rect> = buttons(app).into_iter().filter(|rect| !usual.iter().any(|known| same(*known, *rect))).collect();
-    assert!(!extra.is_empty() && extra.len() <= 2, "wanted the FLATTEN cell, with GROUP's beside it at most, beyond the usual buttons, found {}", extra.len());
-    extra.into_iter().max_by_key(|rect| rect.x).expect("the rightmost extra cell")
+    let mut extra: Vec<Rect> = buttons(app).into_iter().filter(|rect| !usual.iter().any(|known| same(*known, *rect))).collect();
+    assert!((2..=3).contains(&extra.len()), "wanted the FLATTEN cell and PURGE, shown for the empty quiet track, moved right of it, with GROUP's beside them at most, beyond the usual buttons, found {}", extra.len());
+    extra.sort_by_key(|rect| rect.x);
+    extra[extra.len() - 2]
 }
 
 fn press(app: &mut App, rect: Rect) {

@@ -1,15 +1,15 @@
 use bp::app::{App, Event, Request};
 use bp::draw::{Fill, Rect, Tone};
 use bp::json::Json;
-use bp::project::{Clip, DEFAULT_BPM, LEAST_BPM, MOST_BPM, Project};
+use bp::project::{Clip, DEFAULT_BPM, LEAST_BPM, MOST_BPM, Project, TICKS_PER_BEAT};
 use bp::theory::{Root, ScaleName};
-use support::{CHORD, HEIGHT, centre, remembered, session};
+use support::{CHORD, HEIGHT, centre, clip_block, remembered, session};
 
-const WORDS_W: i32 = 1600;
+const WORDS_W: i32 = 1700;
 const RAIL: i32 = 45;
 const STEP: usize = 2;
-const BUTTONS: usize = 18;
-const SERVING_BUTTONS: usize = 19;
+const BUTTONS: usize = 19;
+const SERVING_BUTTONS: usize = 20;
 const SETTINGS_BUTTONS: usize = 2;
 const SETTINGS_ITEM: i32 = 10;
 const SECOND: usize = 1;
@@ -18,6 +18,8 @@ const ITEM_H: i32 = 32;
 const MENU_INSET: i32 = 12;
 const TEMPO_LIFT: i32 = 40;
 const TEMPO_BUTTON: usize = 6;
+const LOCK_BUTTON: usize = 15;
+const BIG_BUTTON: usize = 16;
 const PAST_EITHER_END: i32 = 1200;
 const FAST_BPM: f64 = 280.0;
 const ONE_STEP: i32 = 2;
@@ -25,7 +27,7 @@ const EDGE: i32 = 40;
 const PAST_THE_WINDOW: i32 = 400;
 const BORDER: i32 = 8;
 const MARK: i32 = 37;
-const SPAN_AND_FLATTEN: usize = 3;
+const OPTIONAL_CELLS: usize = 4;
 const NARROW: [i32; 2] = [1280, 1366];
 const LOOPED: &str = ",\"loopStartBeat\":0,\"loopEndBeat\":4";
 const SUITE_PORT: u16 = 59_393;
@@ -48,11 +50,15 @@ fn open_with(settings: &str) -> App {
 fn open_song(settings: &str, clip: bool) -> App {
     let mut project = Project::new();
     if clip {
-        project.tracks[0].clips.push(Clip::chord(0, String::new(), &CHORD));
+        project.tracks[0].clips.push(Clip::chord(TICKS_PER_BEAT, String::new(), &CHORD));
     }
     let session = format!("{{\"project\":{},\"automation\":false,\"keyboard\":false,\"palette\":false{settings}}}", project.to_json().write());
     let mut app = App::new();
     app.resume(&session);
+    if clip {
+        let (x, y) = centre(clip_block(&painted(&mut app)));
+        click(&mut app, x, y);
+    }
     app
 }
 
@@ -131,7 +137,7 @@ fn choose(app: &mut App, menu: Rect, item: usize) {
 }
 
 #[test]
-fn the_header_holds_eighteen_buttons_left_to_right_and_the_robot_joins_with_the_mcp_on() {
+fn the_header_holds_nineteen_buttons_left_to_right_with_purge_for_a_new_songs_empty_second_track_and_the_robot_joins_with_the_mcp_on() {
     let mut app = open();
     let found = buttons(&mut app);
     let listed: Vec<String> = found.iter().map(|rect| shown(*rect)).collect();
@@ -142,15 +148,15 @@ fn the_header_holds_eighteen_buttons_left_to_right_and_the_robot_joins_with_the_
     let last = found[BUTTONS - 1];
     assert!(last.x + last.w > WORDS_W - EDGE, "the last button is not at the right edge: {}", shown(last));
     let mut serving = open_serving();
-    let served = buttons(&mut serving).len();
-    assert_eq!(served, SERVING_BUTTONS, "wanted the robot joining the {BUTTONS} buttons with the MCP on, found {served}");
+    let served: Vec<String> = buttons(&mut serving).iter().map(|rect| shown(*rect)).collect();
+    assert_eq!(served.len(), SERVING_BUTTONS, "wanted the robot joining the {BUTTONS} buttons with the MCP on, found {}: {served:?}", served.len());
 }
 
 #[test]
 fn each_header_button_does_its_own_thing() {
     let mut app = open_serving();
     let buttons = buttons(&mut app);
-    let &[file, play, stop, record, metronome, keyboard, tempo, snap, key, scale, higher, lower, chord, hold, automation, lock, robot, big, feedback] = buttons.as_slice() else {
+    let &[file, play, stop, record, metronome, keyboard, tempo, snap, key, scale, higher, lower, chord, hold, automation, lock, robot, big, purge, feedback] = buttons.as_slice() else {
         panic!("wanted {SERVING_BUTTONS} buttons across the header with the MCP on, found {}", buttons.len());
     };
     press(&mut app, file);
@@ -214,6 +220,9 @@ fn each_header_button_does_its_own_thing() {
     let copied = app.take_requests().into_iter().any(|request| matches!(request, Request::Copy { text } if text.contains("mcp")));
     assert!(copied, "pressing the robot did not copy the MCP configuration");
     assert!(lit(&mut app, robot), "pressing the robot did not light it while COPIED! shows");
+    press(&mut app, purge);
+    let left = remembered(&mut app).tracks.len();
+    assert_eq!(left, 1, "pressing PURGE did not remove the new song's empty second track, leaving {left} tracks");
     press(&mut app, feedback);
     let opened = app.take_requests().into_iter().any(|request| matches!(request, Request::OpenLink { .. }));
     assert!(opened, "pressing Feedback did not open the feedback link");
@@ -245,7 +254,7 @@ fn left_of_feedback(settings: &str, clip: bool, width: i32) -> Vec<Rect> {
 
 #[test]
 fn the_header_folds_to_fit_the_window_rather_than_run_past_it() {
-    let cases: [(&str, bool, &str, &[i32]); 4] = [("", false, "as a new song shows it", &[1280, 1300, 1351, 1366]), (LOOPED, false, "with BOUNCE and SWELL showing", &[1280, 1366, 1440]), ("", true, "with FLATTEN showing", &[1280, 1440]), (LOOPED, true, "with BOUNCE, SWELL and FLATTEN showing", &[1280, 1366, 1440])];
+    let cases: [(&str, bool, &str, &[i32]); 4] = [("", false, "as a new song shows it, with PURGE", &[1280, 1300, 1351, 1366]), (LOOPED, false, "with BOUNCE and PURGE showing", &[1280, 1366, 1440]), ("", true, "with SWELL, FLATTEN and PURGE showing", &[1280, 1440]), (LOOPED, true, "with BOUNCE, SWELL, FLATTEN and PURGE showing", &[1280, 1366, 1440])];
     for (settings, clip, state, widths) in cases {
         let every = left_of_feedback(settings, clip, WORDS_W).len();
         for &width in widths {
@@ -257,11 +266,11 @@ fn the_header_folds_to_fit_the_window_rather_than_run_past_it() {
     }
     for width in NARROW {
         let cells = left_of_feedback(LOOPED, true, width);
-        let folded = &cells[cells.len() - SPAN_AND_FLATTEN..];
+        let folded = &cells[cells.len() - OPTIONAL_CELLS..];
         let sizes: Vec<String> = folded.iter().map(|cell| shown(*cell)).collect();
-        assert!(folded.iter().all(|cell| (cell.w, cell.h) == (MARK, MARK)), "wanted BOUNCE, SWELL and FLATTEN each folded to a {MARK}x{MARK} mark at {width} wide, got {sizes:?}");
+        assert!(folded.iter().all(|cell| (cell.w, cell.h) == (MARK, MARK)), "wanted BOUNCE, SWELL, FLATTEN and PURGE each folded to a {MARK}x{MARK} mark at {width} wide, got {sizes:?}");
         for pair in folded.windows(2) {
-            assert_eq!(pair[1].x, pair[0].x + MARK + BORDER, "wanted BOUNCE, SWELL and FLATTEN side by side at {width} wide, got {sizes:?}");
+            assert_eq!(pair[1].x, pair[0].x + MARK + BORDER, "wanted BOUNCE, SWELL, FLATTEN and PURGE side by side at {width} wide, got {sizes:?}");
         }
     }
 }
@@ -270,7 +279,7 @@ fn the_header_folds_to_fit_the_window_rather_than_run_past_it() {
 fn lock_and_big_lit_side_by_side_are_divided_with_the_robot_hidden() {
     let mut app = open();
     let found = buttons(&mut app);
-    let (lock, big) = (found[BUTTONS - 3], found[BUTTONS - 2]);
+    let (lock, big) = (found[LOCK_BUTTON], found[BIG_BUTTON]);
     press(&mut app, lock);
     press(&mut app, big);
     assert!(lit(&mut app, lock) && lit(&mut app, big), "wanted LOCK and BIG both lit once pressed");

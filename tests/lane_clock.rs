@@ -215,6 +215,7 @@ fn the_stop_button_returns_the_playhead_without_a_jump() {
     session.audio.play(0.0);
     session.render(0.32);
     session.audio.stop();
+    session.audio.note_on(0, KEY, VELOCITY);
     session.audio.place(1.0);
     session.render(1.0);
     let envelope = envelope(&session.out);
@@ -229,6 +230,7 @@ fn a_tempo_change_while_stopped_away_from_the_top_leaves_a_hertz_lfo_alone() {
     session.audio.play(0.0);
     session.render(0.3);
     session.audio.stop();
+    session.audio.note_on(0, KEY, VELOCITY);
     session.render(0.2);
     project.bpm = 60.0;
     session.audio.sync(&project, None, &[], &[]);
