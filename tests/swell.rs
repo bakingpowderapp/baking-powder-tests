@@ -1,20 +1,23 @@
 use bp::app::{App, Event, Opened, Request};
-use bp::arp::{Arp, Articulation};
-use bp::audio::Tail;
+use bp::arp::{Arp, Articulation, Transport};
+use bp::audio::{Audio, Tail};
 use bp::core::Params as CoreParams;
 use bp::draw::{DrawList, Fill, Rect, Tone};
-use bp::face::{LABEL_SCALE, READOUT_SCALE};
+use bp::face::{LABEL_SCALE, READOUT_SCALE, VALUE_SCALE};
 use bp::font;
-use bp::fx::params::{Delay, DelayMode, Utility};
+use bp::fx::params::{Delay, DelayMode, Reverb, Utility};
 use bp::fx::{Kind, Params, Slot};
+use bp::grid::{BAR_W, BEAT_W};
 use bp::json::{self, Json};
 use bp::keyboard::Key;
-use bp::project::{Automation, Clip, Note, Project, Return, Row, SEND_COUNT, TICKS_PER_BEAT, Track, VELOCITY, beats};
-use bp::wav::Wave;
+use bp::mcp::Reply;
+use bp::project::{Aim, Automation, Clip, Curve, Fade, Fades, Node, Note, Project, Return, Row, SEND_COUNT, TICKS_PER_BEAT, Track, VELOCITY, beats};
+use bp::wav::{self, Wav, Wave};
 use std::collections::HashSet;
+use std::f64::consts::{PI, TAU};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use support::{bounce, call, centre, core_layer, midi};
+use support::{BLOCK, CORE_ROW, bounce, call, centre, core_layer, lane_rows, midi};
 
 const SONG: &str = "/swell/songs/song.json";
 const WIDE: i32 = 1900;
@@ -24,63 +27,203 @@ const TEXT_SCALE: i32 = 2;
 const CELL_GAP_MOST: i32 = 64;
 const AWAY: (i32, i32) = (5, 700);
 const TICK: f32 = 1.0 / 60.0;
-const PATIENCE: Duration = Duration::from_secs(120);
-const LOOP: (i32, i32) = (4 * TICKS_PER_BEAT, 8 * TICKS_PER_BEAT);
-const LOOP_SPELLED: &str = "1 BAR";
-const ASKED: (f64, f64) = (2.0, 5.0);
-const HELD_BEATS: i32 = 12;
+const PATIENCE: Duration = Duration::from_secs(240);
+const SWELL: &str = "SWELL";
+const BOUNCE: &str = "BOUNCE";
+const SILENT_NOTICE: &str = "SILENT";
+const SWELL_DESC: &str = "Renders the clip through its track, keeps only its tail, reversed, rising into where the clip started";
+const ROOMY_SPELLED: &str = "2 BEATS";
+const SWELLED: &str = "swell";
+const RISER: &str = "Riser";
+const LEAD: &str = "Lead";
+const DRY: &str = "Dry";
+const OTHER: &str = "Other";
+const RISE: &str = "rise";
+const BEFORE: &str = "before";
+const AFTER: &str = "after";
+const BRIEF: &str = "a held lead";
+const TONE: &str = "tone";
+const ECHOED: &str = "echoed";
+const SHORT: &str = "short";
+const EXPORT_RATE: f64 = 48_000.0;
+const SECONDS_PER_MINUTE: f64 = 60.0;
+const CD_128: Pace = Pace { bpm: 128.0, rate: 44_100.0 };
+const STUDIO_174: Pace = Pace { bpm: 174.0, rate: 48_000.0 };
+const HIGH_137: Pace = Pace { bpm: 137.3, rate: 96_000.0 };
+const STUDIO_120: Pace = Pace { bpm: 120.0, rate: 48_000.0 };
+const SOURCE_SECONDS: f64 = 4.0;
+const SHORT_SECONDS: f64 = 0.5;
+const TONE_HZ: f64 = 220.0;
+const TONE_LEVEL: f64 = 0.25;
+const FULL_SCALE: f64 = 32_768.0;
+const ROOMY: (i32, i32) = (16, 18);
+const EARLIER: (i32, i32) = (8, 10);
+const CRAMPED: (i32, i32) = (1, 3);
+const AT_ZERO: (i32, i32) = (0, 2);
+const NEIGHBOUR: (i32, i32) = (0, 2);
+const TOUCHING: (i32, i32) = (2, 4);
+const PRESSED: (i32, i32) = (3, 5);
+const LATER: (i32, i32) = (6, 8);
+const ECHO_SPAN: (i32, i32) = (8, 12);
+const ECHO_MS: f64 = 300.0;
+const TONE_UNTIL: f64 = 1.5;
+const CLICK_AT: f64 = 1.9;
+const CLICK_FRAMES: usize = 48;
+const CLICK_LEVEL: f64 = 0.5;
+const CLICK_SLACK_SECONDS: f64 = 0.002;
+const CLICK_ROOM_SECONDS: f64 = 0.05;
+const LOOP: (i32, i32) = (4, 8);
+const HELD_FROM: i32 = 4;
+const HELD_BEATS: i32 = 24;
+const NOTE_SPAN: (i32, i32) = (4, 8);
+const LATER_NOTES: (i32, i32) = (12, 16);
 const CORE_LEVEL: f64 = 0.5;
-const ECHO_MS: f64 = 250.0;
-const ECHO_FEEDBACK: f64 = 0.5;
 const PROCESSING_DB: f64 = -9.0;
 const MASTER_GAIN: f32 = 0.5;
 const GROUP_GAIN: f32 = 0.5;
+const TRACK_GAIN: f32 = 0.6;
+const TRACK_DELAY_MS: f32 = 12.0;
 const SEND_LEVEL: f32 = 0.7;
-const EXPORT_RATE: f64 = 48_000.0;
-const SECONDS_PER_MINUTE: f64 = 60.0;
+const RETURN_ECHO_MS: f64 = 250.0;
+const RETURN_FEEDBACK: f64 = 0.5;
 const MOST_TRACKS: usize = 64;
-const LANE_X: i32 = 156;
-const BEAT_PX: i32 = 30;
-const SECOND_LANE_Y: i32 = 215;
-const SWEEP: (f64, f64) = (4.03, 7.5);
-const FIRST: &str = "Swell 1";
-const SECOND: &str = "Swell 2";
-const BOUNCED: &str = "Master Bounce";
-const SWELL: &str = "SWELL";
-const BOUNCE: &str = "BOUNCE";
-const SWELL_DESC: &str = "Renders the selection or loop onto a new track through a full-wet reverb, without master, sends or its group; shape it, then PRINT";
+const SILENCE: f32 = 1e-3;
+const SILENT: f32 = 1e-6;
+const LONGEST_RING_SECONDS: f64 = 0.3;
+const PAST_START_SECONDS: f64 = 0.05;
+const EXPORT_PAST_BEATS: i32 = 1;
+const FADE_SECONDS: f64 = 0.005;
+const FADE_CHECKED_SECONDS: f64 = 0.05;
+const RATIO_FLOOR: f32 = 1e-3;
+const RATIO_SLACK: f64 = 1e-3;
+const ROUNDED: f64 = 1e-9;
+const MAX_FRAMES: usize = 1_024;
+const HEADER: usize = 68;
+const BYTES_PER_FRAME: usize = 6;
+const SHOWN: usize = 4;
 
-fn held(name: &str) -> Track {
-    let mut patch = CoreParams::DEFAULT;
-    patch.amp.sustain = 1.0;
-    let note = Note { pitch: 60, start: 0.0, length: HELD_BEATS as f32, velocity: VELOCITY, articulation: Articulation::PLAIN };
-    let clip = Clip { start: 0, length: HELD_BEATS * TICKS_PER_BEAT, label: String::new(), notes: vec![note], file: None };
-    Track { name: String::from(name), rack: vec![midi(Arp::DEFAULT), Row::Core(core_layer(CORE_LEVEL, patch))], clips: vec![clip], ..Track::blank() }
+#[derive(Clone, Copy)]
+struct Pace {
+    bpm: f64,
+    rate: f64,
 }
 
-fn member(name: &str) -> Track {
-    Track { inside: true, ..held(name) }
+impl Pace {
+    fn frame(self, ticks: i32) -> usize {
+        Transport { beat: 0.0, frame: 0, frames_per_beat: self.rate * SECONDS_PER_MINUTE / self.bpm }.frame_of(beats(ticks)) as usize
+    }
+
+    fn named(self) -> String {
+        format!("{} bpm at {} Hz", self.bpm, self.rate)
+    }
 }
 
-fn soloed(track: Track) -> Track {
-    Track { solo: true, ..track }
+fn ticks(beat: i32) -> i32 {
+    beat * TICKS_PER_BEAT
+}
+
+fn quantum(level: f64) -> i16 {
+    (level * FULL_SCALE).round() as i16
+}
+
+fn sine(name: &str, seconds: f64) -> Wave {
+    let frames = (SOURCE_SECONDS * EXPORT_RATE) as usize;
+    let sung = (seconds * EXPORT_RATE) as usize;
+    let pcm = (0..frames).map(|frame| if frame < sung { quantum(TONE_LEVEL * (TAU * TONE_HZ * frame as f64 / EXPORT_RATE).sin()) } else { 0 }).collect();
+    Wave::sound(String::from(name), EXPORT_RATE, 1, pcm)
+}
+
+fn tone() -> Wave {
+    sine(TONE, SOURCE_SECONDS)
+}
+
+fn short() -> Wave {
+    sine(SHORT, SHORT_SECONDS)
+}
+
+fn echoed() -> Wave {
+    let frames = (SOURCE_SECONDS * EXPORT_RATE) as usize;
+    let (tone_until, click) = ((TONE_UNTIL * EXPORT_RATE) as usize, (CLICK_AT * EXPORT_RATE) as usize);
+    let pcm = (0..frames)
+        .map(|frame| {
+            let sung = if frame < tone_until { TONE_LEVEL * (TAU * TONE_HZ * frame as f64 / EXPORT_RATE).sin() } else { 0.0 };
+            let away = frame.abs_diff(click);
+            let struck = if away < CLICK_FRAMES { CLICK_LEVEL * (0.5 + 0.5 * (PI * away as f64 / CLICK_FRAMES as f64).cos()) } else { 0.0 };
+            quantum(sung + struck)
+        })
+        .collect();
+    Wave::sound(String::from(ECHOED), EXPORT_RATE, 1, pcm)
+}
+
+fn reverb() -> Row {
+    Row::Effect(Slot { wet: 1.0, params: Params::Reverb(Reverb { dry: 0.0, ..Reverb::DEFAULT }), ..Slot::new(Kind::Reverb) })
+}
+
+fn echo() -> Row {
+    Row::Effect(Slot { wet: 1.0, params: Params::Delay(Delay { mode: DelayMode::Clean, time_l_ms: ECHO_MS, time_r_ms: ECHO_MS, feedback: 0.0, dry: 0.0, ..Delay::DEFAULT }), ..Slot::new(Kind::Delay) })
+}
+
+fn return_echo() -> Row {
+    Row::Effect(Slot { params: Params::Delay(Delay { mode: DelayMode::Clean, time_l_ms: RETURN_ECHO_MS, time_r_ms: RETURN_ECHO_MS, feedback: RETURN_FEEDBACK, ..Delay::DEFAULT }), ..Slot::new(Kind::Delay) })
 }
 
 fn utility(gain_db: f64) -> Row {
     Row::Effect(Slot { params: Params::Utility(Utility { gain_db, ..Utility::DEFAULT }), ..Slot::new(Kind::Utility) })
 }
 
-fn echo() -> Row {
-    Row::Effect(Slot { params: Params::Delay(Delay { mode: DelayMode::Clean, time_l_ms: ECHO_MS, time_r_ms: ECHO_MS, feedback: ECHO_FEEDBACK, ..Delay::DEFAULT }), ..Slot::new(Kind::Delay) })
+fn clip_of(wave: &str, label: &str, (from, until): (i32, i32)) -> Clip {
+    Clip::audio(ticks(from), ticks(until - from), String::from(label), String::from(wave))
+}
+
+fn audio_track(name: &str, rack: Vec<Row>, clips: Vec<Clip>) -> Track {
+    Track { name: String::from(name), rack, clips, ..Track::audio() }
+}
+
+fn riser(span: (i32, i32)) -> Track {
+    audio_track(RISER, vec![reverb()], vec![clip_of(TONE, RISE, span)])
+}
+
+fn sustained() -> CoreParams {
+    let mut patch = CoreParams::DEFAULT;
+    patch.amp.sustain = 1.0;
+    patch
+}
+
+fn notes(label: &str, (from, until): (i32, i32)) -> Clip {
+    let note = Note { pitch: 60, start: 0.0, length: (until - from) as f32, velocity: VELOCITY, articulation: Articulation::PLAIN };
+    Clip { start: ticks(from), length: ticks(until - from), label: String::from(label), notes: vec![note], file: None }
+}
+
+fn held(name: &str) -> Track {
+    let rack = vec![midi(Arp::DEFAULT), Row::Core(core_layer(CORE_LEVEL, sustained()))];
+    Track { name: String::from(name), rack, clips: vec![notes(name, (HELD_FROM, HELD_FROM + HELD_BEATS))], ..Track::blank() }
+}
+
+fn ringing_lead(clips: Vec<Clip>) -> Track {
+    let rack = vec![midi(Arp::DEFAULT), Row::Core(core_layer(CORE_LEVEL, sustained())), reverb()];
+    Track { name: String::from(LEAD), rack, clips, ..Track::blank() }
+}
+
+fn member(track: Track) -> Track {
+    Track { inside: true, ..track }
 }
 
 fn group(name: &str) -> Track {
     Track { name: String::from(name), gain: GROUP_GAIN, rack: vec![utility(PROCESSING_DB)], ..Track::group() }
 }
 
-fn song(tracks: Vec<Track>) -> Project {
+fn node(tick: i32, travel: f32) -> Node {
+    Node { tick, travel, bend: 0.0 }
+}
+
+fn curve(aim: Aim, from: f32, to: f32) -> Curve {
+    Curve { aim, lfo: None, steps: 0, nodes: vec![node(0, from), node(ticks(LATER_NOTES.1), to)] }
+}
+
+fn song(bpm: f64, tracks: Vec<Track>) -> Project {
     let mut project = Project::new();
     project.tracks.clear();
+    project.bpm = bpm;
     for track in tracks {
         let (at, inside) = (project.tracks.len(), track.inside);
         assert!(project.add_track_outside(at, track), "wanted room for every track of the song");
@@ -90,18 +233,18 @@ fn song(tracks: Vec<Track>) -> Project {
 }
 
 fn crowded(count: usize) -> Project {
-    let mut tracks = vec![held("lead")];
+    let mut tracks = vec![riser(ROOMY)];
     tracks.extend((1..count).map(|_| Track::blank()));
-    song(tracks)
+    song(STUDIO_120.bpm, tracks)
 }
 
-fn document(project: &Project, range: Option<(i32, i32)>) -> String {
+fn document(project: &Project, waves: &[Wave], range: Option<(i32, i32)>) -> String {
     let mut document = project.to_json();
     if let Json::Object(fields) = &mut document {
-        fields.push((String::from("waves"), Json::Array(Vec::new())));
+        fields.push((String::from("waves"), Json::Array(waves.iter().map(Wave::to_json).collect())));
         if let Some((start, end)) = range {
-            fields.push((String::from("loopStartBeat"), Json::Number(beats(start))));
-            fields.push((String::from("loopEndBeat"), Json::Number(beats(end))));
+            fields.push((String::from("loopStartBeat"), Json::Number(f64::from(start))));
+            fields.push((String::from("loopEndBeat"), Json::Number(f64::from(end))));
         }
     }
     document.write()
@@ -117,8 +260,12 @@ fn open_text(text: &str) -> App {
     app
 }
 
-fn open(project: &Project, range: Option<(i32, i32)>) -> App {
-    open_text(&document(project, range))
+fn open(project: &Project, waves: &[Wave]) -> App {
+    open_text(&document(project, waves, None))
+}
+
+fn open_looped(project: &Project, waves: &[Wave]) -> App {
+    open_text(&document(project, waves, Some(LOOP)))
 }
 
 fn painted(app: &mut App) -> Vec<Fill> {
@@ -147,6 +294,14 @@ fn written(fills: &[Fill], text: &str, tone: Tone, scale: i32) -> Vec<Rect> {
     found
 }
 
+fn shown(fills: &[Fill], text: &str, tone: Tone, scale: i32) -> bool {
+    !written(fills, text, tone, scale).is_empty()
+}
+
+fn unsaid<'a>(fills: &[Fill], desc: &'a str) -> Vec<&'a str> {
+    desc.split(' ').filter(|word| !shown(fills, word, Tone::Ink75, LABEL_SCALE)).collect()
+}
+
 fn header_word(app: &mut App, word: &str) -> Option<Rect> {
     written(&painted(app), word, Tone::Ink100, TEXT_SCALE).into_iter().find(|rect| rect.y < RAIL)
 }
@@ -155,12 +310,15 @@ fn park(app: &mut App) {
     app.event(Event::Move { x: AWAY.0, y: AWAY.1 });
 }
 
-fn press(app: &mut App, rect: Rect) {
-    let (x, y) = centre(rect);
+fn click(app: &mut App, (x, y): (i32, i32)) {
     app.event(Event::Move { x, y });
     app.event(Event::Down { x, y, clicks: 1 });
     app.event(Event::Up { x, y });
     park(app);
+}
+
+fn press(app: &mut App, rect: Rect) {
+    click(app, centre(rect));
 }
 
 fn press_word(app: &mut App, word: &str) {
@@ -168,16 +326,48 @@ fn press_word(app: &mut App, word: &str) {
     press(app, cell);
 }
 
+fn hovered(app: &mut App, rect: Rect) -> Vec<Fill> {
+    let (x, y) = centre(rect);
+    app.event(Event::Move { x, y });
+    painted(app)
+}
+
 fn command(app: &mut App, letter: char, shift: bool) {
     app.event(Event::Key { key: Key::Char(letter), shift, command: true, repeat: false });
 }
 
-fn sweep(app: &mut App, (from_beat, to_beat): (f64, f64), y: i32) {
-    let (from, to) = (LANE_X + (from_beat * f64::from(BEAT_PX)).round() as i32, LANE_X + (to_beat * f64::from(BEAT_PX)).round() as i32);
-    app.event(Event::Down { x: from, y, clicks: 1 });
-    app.event(Event::Move { x: to, y });
-    app.event(Event::Up { x: to, y });
-    park(app);
+fn escape(app: &mut App) {
+    app.event(Event::Key { key: Key::Escape, shift: false, command: false, repeat: false });
+}
+
+fn clip_point(app: &mut App, track: usize, clip: &Clip) -> (i32, i32) {
+    let rows = lane_rows(&painted(app));
+    let row = *rows.get(track).unwrap_or_else(|| panic!("wanted a lane row for tracks/{track}, found {} rows", rows.len()));
+    let column = rows.iter().map(|row| row.x).min().expect("wanted a lane row") - BAR_W;
+    let x = column + (beats(clip.start + clip.length / 2) * BEAT_W).round() as i32;
+    (x, row.y + row.h / 2)
+}
+
+fn picked(app: &mut App) -> Vec<String> {
+    let reply = call(app, "read", r#"{"path":"selectedClips"}"#);
+    json::parse(&reply.text).and_then(|value| value.as_array().map(|list| list.iter().filter_map(|item| item.as_str().map(String::from)).collect())).unwrap_or_default()
+}
+
+fn path(track: usize, index: usize) -> String {
+    format!("tracks/{track}/clips/{index}")
+}
+
+fn pick(app: &mut App, project: &Project, track: usize, index: usize) {
+    let point = clip_point(app, track, &project.tracks[track].clips[index]);
+    click(app, point);
+    assert_eq!(picked(app), vec![path(track, index)], "wanted a press on {} to pick it alone", path(track, index));
+}
+
+fn pick_too(app: &mut App, project: &Project, track: usize, index: usize) {
+    let point = clip_point(app, track, &project.tracks[track].clips[index]);
+    app.event(Event::Modifiers { shift: true, command: false });
+    click(app, point);
+    app.event(Event::Modifiers { shift: false, command: false });
 }
 
 fn landed(app: &mut App, done: impl Fn(&Project) -> bool) -> Project {
@@ -189,19 +379,35 @@ fn landed(app: &mut App, done: impl Fn(&Project) -> bool) -> Project {
         if let Some(project) = project.filter(|project| done(project)) {
             return project;
         }
-        assert!(started.elapsed() < PATIENCE, "wanted the render landed within {PATIENCE:?}");
+        assert!(started.elapsed() < PATIENCE, "wanted the swell landed within {PATIENCE:?}");
         std::thread::sleep(Duration::from_millis(1));
     }
 }
 
-fn grown(app: &mut App, before: usize) -> Project {
-    landed(app, |project| project.tracks.len() > before)
+fn swelled_away(app: &mut App, project: &Project, track: usize, index: usize) -> Project {
+    let clip = &project.tracks[track].clips[index];
+    let (start, end) = (clip.start, clip.end());
+    landed(app, |landed| landed.tracks.get(track).is_some_and(|owner| !owner.clips.iter().any(|clip| clip.start == start && clip.end() == end)))
 }
 
 struct Saved {
     project: Project,
     waves: Vec<Arc<Wave>>,
     document: Json,
+}
+
+impl Saved {
+    fn wave(&self, name: &str) -> Arc<Wave> {
+        self.waves.iter().find(|wave| wave.name == name).cloned().unwrap_or_else(|| panic!("wanted {name} in the saved song's waves, found {:?}", self.waves.iter().map(|wave| wave.name.clone()).collect::<Vec<String>>()))
+    }
+
+    fn swell(&self, track: usize, at: i32) -> (Clip, Arc<Wave>) {
+        let owner = &self.project.tracks[track];
+        let clip = owner.clips.iter().find(|clip| clip.end() == at).cloned().unwrap_or_else(|| panic!("wanted a swell clip on tracks/{track} ending on tick {at}, found clips at {:?}", owner.clips.iter().map(|clip| (clip.start, clip.end())).collect::<Vec<(i32, i32)>>()));
+        let name = clip.file.as_ref().map(|file| file.name.clone()).expect("wanted the swell clip to play a wave");
+        let wave = self.wave(&name);
+        (clip, wave)
+    }
 }
 
 fn saved(app: &mut App) -> Saved {
@@ -220,329 +426,597 @@ fn saved(app: &mut App) -> Saved {
     Saved { project, waves, document }
 }
 
-fn pooled(saved: &Saved, name: &str) -> Arc<Wave> {
-    saved.waves.iter().find(|wave| wave.name == name).cloned().unwrap_or_else(|| panic!("wanted {name} in the saved song's waves, found {:?}", saved.waves.iter().map(|wave| wave.name.clone()).collect::<Vec<String>>()))
-}
-
-fn named(project: &Project, name: &str) -> usize {
-    project.tracks.iter().position(|track| track.name == name).unwrap_or_else(|| panic!("wanted a track named {name}, found {:?}", project.tracks.iter().map(|track| track.name.clone()).collect::<Vec<String>>()))
-}
-
-fn rendered(project: &Project, span: (i32, i32)) -> Wave {
-    let bytes = bounce(project, &[], span, Tail::Cut).expect("wanted the span rendered");
-    Wave::parse(String::from("reference"), String::new(), &bytes).expect("wanted the render to read as a wave")
-}
-
-fn unmastered(project: &Project) -> Project {
-    let mut unmastered = project.clone();
-    unmastered.master = Return::DEFAULT;
-    unmastered
-}
-
-fn unsent(project: &Project) -> Project {
-    let mut unsent = project.clone();
-    for track in &mut unsent.tracks {
-        track.sends = [0.0; SEND_COUNT];
-    }
-    unsent
-}
-
-fn ungrouped(project: &Project, group: usize) -> Project {
-    let mut ungrouped = project.clone();
-    let group = &mut ungrouped.tracks[group];
-    (group.gain, group.delay_ms, group.mute, group.automation) = (1.0, 0.0, false, Automation::NONE);
-    group.rack.clear();
-    ungrouped
-}
-
-fn swell_of(app: &mut App, project: &Project, range: Option<(i32, i32)>) -> (Project, Arc<Wave>) {
+fn press_swell(app: &mut App, project: &Project, track: usize, index: usize) -> Saved {
+    pick(app, project, track, index);
     press_word(app, SWELL);
-    let landed = grown(app, project.tracks.len());
-    let saved = saved(app);
-    assert_eq!(saved.project.tracks, landed.tracks, "wanted the saved song to hold the tracks the swell landed, range {range:?}");
-    let wave = pooled(&saved, FIRST);
-    (saved.project, wave)
+    swelled_away(app, project, track, index);
+    saved(app)
 }
 
-fn frames_of(span: (i32, i32), bpm: f64) -> usize {
-    (EXPORT_RATE * SECONDS_PER_MINUTE / bpm * beats(span.1 - span.0)).round() as usize
+fn asked(app: &mut App, args: &str) -> Reply {
+    call(app, "swell", args)
 }
 
-fn shown(fills: &[Fill], text: &str, tone: Tone, scale: i32) -> bool {
-    !written(fills, text, tone, scale).is_empty()
+fn alone(project: &Project, track: usize, index: usize) -> Project {
+    let mut alone = project.clone();
+    alone.master = Return::DEFAULT;
+    for (at, other) in alone.tracks.iter_mut().enumerate() {
+        other.solo = at == track;
+        other.sends = [0.0; SEND_COUNT];
+        other.automation.curves.retain(|curve| !matches!(curve.aim, Aim::Send(_)));
+    }
+    if let Some(group) = project.group_of(track) {
+        let group = &mut alone.tracks[group];
+        (group.gain, group.delay_ms, group.mute, group.automation) = (1.0, 0.0, false, Automation::NONE);
+        group.rack.clear();
+    }
+    let owner = &mut alone.tracks[track];
+    owner.clips = vec![project.tracks[track].clips[index].clone()];
+    (owner.mute, owner.gain, owner.delay_ms, owner.follows) = (false, 1.0, 0.0, None);
+    owner.automation.curves.retain(|curve| !matches!(curve.aim, Aim::Gain | Aim::Send(_)));
+    owner.automation.lfos.retain(|lfo| !matches!(lfo.aim, Aim::Gain | Aim::Send(_)));
+    alone
 }
 
-fn unsaid<'a>(fills: &[Fill], desc: &'a str) -> Vec<&'a str> {
-    desc.split(' ').filter(|word| !shown(fills, word, Tone::Ink75, LABEL_SCALE)).collect()
+fn span_of(clip: &Clip) -> (i32, i32) {
+    (clip.start, clip.end())
 }
 
-fn reverb_of(track: &Track) -> Option<(f64, bool, f64)> {
-    match track.rack.as_slice() {
-        [Row::Effect(slot)] => match &slot.params {
-            Params::Reverb(reverb) => Some((slot.wet, slot.bypass, reverb.dry)),
-            _ => None,
-        },
-        _ => None,
+fn rang(project: &Project, waves: &[Arc<Wave>], span: (i32, i32)) -> Wave {
+    let bytes = bounce(project, waves, span, Tail::Swell).expect("wanted the clip rendered with its swell tail");
+    Wave::parse(String::from("rang"), String::new(), &bytes).expect("wanted the render to read as a wave")
+}
+
+fn rang_alone(project: &Project, waves: &[Arc<Wave>], track: usize, index: usize) -> Wave {
+    rang(&alone(project, track, index), waves, span_of(&project.tracks[track].clips[index]))
+}
+
+fn sounding_frames(wave: &Wave) -> usize {
+    let floor = wav::quantized(SILENCE).unsigned_abs();
+    wave.pcm.iter().rposition(|sample| sample.unsigned_abs() > floor).map_or(0, |at| at / wave.channels + 1)
+}
+
+fn cut_frame(bpm: f64, (start, end): (i32, i32)) -> usize {
+    Transport::through(beats(start), 0, EXPORT_RATE * SECONDS_PER_MINUTE / bpm).frame_of(beats(end)) as usize
+}
+
+fn turned(rang: &Wave, bpm: f64, span: (i32, i32)) -> Vec<i16> {
+    let channels = rang.channels;
+    let sounding = sounding_frames(rang);
+    let cut = cut_frame(bpm, span).min(sounding);
+    rang.pcm[cut * channels..sounding * channels].chunks(channels).rev().flatten().copied().collect()
+}
+
+fn backwards_tail(project: &Project, waves: &[Arc<Wave>], track: usize, index: usize) -> Vec<i16> {
+    turned(&rang_alone(project, waves, track, index), project.bpm, span_of(&project.tracks[track].clips[index]))
+}
+
+fn source(waves: &[Wave]) -> Vec<Arc<Wave>> {
+    waves.iter().map(|wave| Arc::new(Wave::sound(wave.name.clone(), wave.rate, wave.channels, wave.pcm.clone()))).collect()
+}
+
+fn heard(project: &Project, waves: &[Arc<Wave>], rate: f64, frames: usize) -> [Vec<f32>; 2] {
+    let (mut audio, mut renderer) = Audio::open(rate, MAX_FRAMES, support::inline());
+    renderer.patient();
+    audio.sync(project, None, &[], waves);
+    audio.play(0.0);
+    let (mut l, mut r) = (vec![0.0; BLOCK], vec![0.0; BLOCK]);
+    let mut out = [Vec::with_capacity(frames), Vec::with_capacity(frames)];
+    while out[0].len() < frames {
+        let n = BLOCK.min(frames - out[0].len());
+        renderer.render(&mut l[..n], &mut r[..n]);
+        out[0].extend_from_slice(&l[..n]);
+        out[1].extend_from_slice(&r[..n]);
+    }
+    out
+}
+
+fn loudness(heard: &[Vec<f32>; 2], frame: usize) -> f32 {
+    heard[0][frame].abs().max(heard[1][frame].abs())
+}
+
+fn last_sounding(heard: &[Vec<f32>; 2]) -> Option<usize> {
+    (0..heard[0].len()).rev().find(|&frame| loudness(heard, frame) > SILENT)
+}
+
+fn wave_seconds(clip: &Clip, bpm: f64) -> f64 {
+    clip.file.as_ref().map_or(f64::NAN, |file| file.head + beats(clip.length) * SECONDS_PER_MINUTE / bpm)
+}
+
+fn tick_seconds(bpm: f64) -> f64 {
+    SECONDS_PER_MINUTE / bpm / f64::from(TICKS_PER_BEAT)
+}
+
+fn beat_seconds(beat: i32, bpm: f64) -> f64 {
+    f64::from(beat) * SECONDS_PER_MINUTE / bpm
+}
+
+fn rising(from: f64) -> Fades {
+    Fades { rise: Some(Fade { from, to: from + FADE_SECONDS, bend: 0.0, floor: 0.0 }), fall: None }
+}
+
+fn faded_in_from(fades: Fades, from: f64) -> bool {
+    matches!(fades, Fades { rise: Some(Fade { from: start, to, bend, floor }), fall: None } if (start - from).abs() < ROUNDED && (to - start - FADE_SECONDS).abs() < ROUNDED && bend == 0.0 && floor == 0.0)
+}
+
+fn spans(track: &Track) -> Vec<(i32, i32)> {
+    track.clips.iter().map(span_of).collect()
+}
+
+fn rises_in_a_straight_line(swelled: &Saved, track: usize, clip: &Clip, what: &str) {
+    let mut lone = swelled.project.clone();
+    lone.tracks[track].clips = vec![clip.clone()];
+    let mut unfaded = lone.clone();
+    if let Some(file) = &mut unfaded.tracks[track].clips[0].file {
+        file.fades = Fades::NONE;
+    }
+    let start = STUDIO_120.frame(clip.start);
+    let checked = start + (FADE_CHECKED_SECONDS * EXPORT_RATE) as usize;
+    let faded = heard(&lone, &swelled.waves, EXPORT_RATE, checked);
+    let plain = heard(&unfaded, &swelled.waves, EXPORT_RATE, checked);
+    let ramp = (FADE_SECONDS * EXPORT_RATE) as usize;
+    assert!(loudness(&faded, start) <= SILENT, "wanted the swell {what} silent on its first frame, {start}, under the fade, got {}", loudness(&faded, start));
+    for channel in 0..2 {
+        let off = (0..ramp).filter(|&frame| plain[channel][start + frame].abs() > RATIO_FLOOR).map(|frame| (frame, f64::from(faded[channel][start + frame] / plain[channel][start + frame]), frame as f64 / ramp as f64)).find(|&(_, got, wanted)| (got - wanted).abs() > 1.0 / ramp as f64 + RATIO_SLACK);
+        assert!(off.is_none(), "wanted the swell {what} to rise in a straight line over its first {ramp} frames, as (frame, gain, wanted) {off:?}");
+        let after = (start + ramp + 1..checked).find(|&frame| faded[channel][frame].to_bits() != plain[channel][frame].to_bits());
+        assert!(after.is_none(), "wanted the swell {what} untouched after its 5 ms fade, frame {after:?} differs");
     }
 }
 
-fn read_number(app: &mut App, path: &str) -> Option<f64> {
-    let reply = call(app, "read", &format!(r#"{{"path":"{path}"}}"#));
-    json::parse(&reply.text).and_then(|value| value.as_f64())
+fn unchanged_by(app: &mut App, before: &Saved, args: &str, reason: &str, what: &str) {
+    let reply = asked(app, args);
+    assert!(reply.failed, "wanted swell refused for {what}, got {}", reply.text);
+    assert!(reply.text.contains(reason), "wanted the refusal for {what} to say {reason:?}, got {}", reply.text);
+    let after = saved(app);
+    assert_eq!(after.project.tracks, before.project.tracks, "wanted the refused swell for {what} to leave every track as it was");
 }
 
 #[test]
-fn swell_shows_beside_bounce_whenever_bounce_does() {
-    let song = song(vec![held("lead"), Track::blank()]);
-    let mut plain = open(&song, None);
-    assert!(header_word(&mut plain, BOUNCE).is_none() && header_word(&mut plain, SWELL).is_none(), "wanted neither BOUNCE nor SWELL with no loop and no time selection");
-    let mut looped = open(&song, Some(LOOP));
+fn swell_shows_only_while_one_clip_with_room_before_it_is_picked() {
+    let song = song(STUDIO_120.bpm, vec![audio_track(RISER, vec![reverb()], vec![clip_of(TONE, BEFORE, EARLIER), clip_of(TONE, RISE, ROOMY)])]);
+    let mut app = open(&song, &[tone()]);
+    assert!(header_word(&mut app, SWELL).is_none(), "wanted no SWELL with no clip picked");
+    pick(&mut app, &song, 0, 1);
+    assert!(header_word(&mut app, SWELL).is_some(), "wanted SWELL with one clip picked that has room before it");
+    pick_too(&mut app, &song, 0, 0);
+    assert_eq!(picked(&mut app), vec![path(0, 1), path(0, 0)], "wanted both clips picked after a SHIFT-press on the first");
+    assert!(header_word(&mut app, SWELL).is_none(), "wanted SWELL gone with two clips picked, as it swells one");
+    escape(&mut app);
+    assert!(header_word(&mut app, SWELL).is_none(), "wanted SWELL gone once Escape dropped the picks");
+    pick(&mut app, &song, 0, 0);
+    assert!(header_word(&mut app, SWELL).is_some(), "wanted SWELL back with the other clip picked alone, an audio track's clips each swelling on their own");
+}
+
+#[test]
+fn swell_sits_right_after_bounce_when_both_show_and_needs_no_loop() {
+    let song = song(STUDIO_120.bpm, vec![riser(ROOMY), Track::blank()]);
+    let mut looped = open_looped(&song, &[tone()]);
+    assert!(header_word(&mut looped, BOUNCE).is_some() && header_word(&mut looped, SWELL).is_none(), "wanted BOUNCE alone with a loop set and no clip picked");
+    pick(&mut looped, &song, 0, 0);
     let (Some(bounce), Some(swell)) = (header_word(&mut looped, BOUNCE), header_word(&mut looped, SWELL)) else {
-        panic!("wanted BOUNCE and SWELL both in the header with a loop set");
+        panic!("wanted BOUNCE and SWELL both in the header with a loop set and a clip picked");
     };
     let gap = swell.x - (bounce.x + bounce.w);
-    assert!(gap > 0 && gap < CELL_GAP_MOST, "wanted SWELL's word right after BOUNCE's, in the next cell, got {gap} px between them");
-    let mut swept = open(&song, None);
-    sweep(&mut swept, SWEEP, SECOND_LANE_Y);
-    assert!(header_word(&mut swept, BOUNCE).is_some() && header_word(&mut swept, SWELL).is_some(), "wanted BOUNCE and SWELL both in the header with a time selection drawn");
-    swept.event(Event::Key { key: Key::Escape, shift: false, command: false, repeat: false });
-    assert!(header_word(&mut swept, BOUNCE).is_none() && header_word(&mut swept, SWELL).is_none(), "wanted BOUNCE and SWELL both gone once Escape dropped the selection");
+    assert!(swell.y == bounce.y && gap > 0 && gap < CELL_GAP_MOST, "wanted SWELL's word right after BOUNCE's, in the next cell, got {gap} px between them");
+    let mut plain = open(&song, &[tone()]);
+    pick(&mut plain, &song, 0, 0);
+    assert!(header_word(&mut plain, SWELL).is_some(), "wanted SWELL with a clip picked and no loop or time selection");
+    assert!(header_word(&mut plain, BOUNCE).is_none(), "wanted no BOUNCE with no loop or time selection, though SWELL shows");
 }
 
 #[test]
-fn pressing_swell_lands_swell_1_at_the_bottom_with_one_full_wet_reverb_row_over_the_loop() {
-    let song = song(vec![held("lead"), Track { rack: vec![midi(Arp::DEFAULT), Row::Core(core_layer(CORE_LEVEL, CoreParams::DEFAULT)), echo()], ..held("pad") }]);
-    let mut app = open(&song, Some(LOOP));
-    let (project, wave) = swell_of(&mut app, &song, Some(LOOP));
-    assert_eq!(project.tracks.len(), song.tracks.len() + 1, "wanted one new track");
-    let at = song.tracks.len();
-    let track = &project.tracks[at];
-    assert!(track.name == FIRST && track.audio && !track.inside, "wanted an audio track named {FIRST} at the bottom, outside any group, got {} {} inside {}", track.kind(), track.name, track.inside);
-    assert!(track.swell, "wanted the new track marked as a waiting swell");
-    assert!(!track.solo && !track.mute, "wanted the swell neither soloed nor muted when nothing was soloed");
-    assert_eq!(reverb_of(track), Some((1.0, false, 0.0)), "wanted one Reverb row, wet 1, not bypassed, dry 0, got rack {:?}", track.rack);
-    let clips: Vec<(i32, i32, Option<&str>)> = track.clips.iter().map(|clip| (clip.start, clip.length, clip.file.as_ref().map(|file| file.name.as_str()))).collect();
-    assert_eq!(clips, vec![(LOOP.0, LOOP.1 - LOOP.0, Some(FIRST))], "wanted one clip over the loop playing the wave {FIRST}");
-    assert_eq!((wave.channels, wave.rate, wave.path.as_deref()), (2, EXPORT_RATE, None), "wanted a stereo 48 kHz wave held in the song, with no file behind it");
-    assert_eq!(wave.frames(), frames_of(LOOP, song.bpm), "wanted the swell cut hard at the loop's end, as long as the loop, the echo's ring left out");
+fn a_clip_at_beat_0_is_not_offered_and_the_tool_refuses_it() {
+    let song = song(STUDIO_120.bpm, vec![riser(AT_ZERO)]);
+    let mut app = open(&song, &[tone()]);
+    let before = saved(&mut app);
+    pick(&mut app, &song, 0, 0);
+    assert!(header_word(&mut app, SWELL).is_none(), "wanted no SWELL for a clip at beat 0, leaving no room before it");
+    unchanged_by(&mut app, &before, "{}", "starts at beat 0", "the picked clip at beat 0");
+    unchanged_by(&mut app, &before, r#"{"clip":"tracks/0/clips/0"}"#, "starts at beat 0", "a clip at beat 0 named by path");
 }
 
 #[test]
-fn the_new_swell_track_is_selected_with_its_clip_picked() {
-    let song = song(vec![held("lead"), held("pad")]);
-    let mut app = open(&song, Some(LOOP));
-    let (project, _) = swell_of(&mut app, &song, Some(LOOP));
-    let at = named(&project, FIRST);
-    assert_eq!(read_number(&mut app, "selectedTrack"), Some(at as f64), "wanted the swell track, tracks/{at}, selected");
-    let reply = call(&mut app, "read", r#"{"path":"selectedClips"}"#);
-    let picked: Vec<String> = json::parse(&reply.text).and_then(|value| value.as_array().map(|list| list.iter().filter_map(|item| item.as_str().map(String::from)).collect())).unwrap_or_default();
-    assert_eq!(picked, vec![format!("tracks/{at}/clips/0")], "wanted the swell's clip picked, got {}", reply.text);
+fn a_clip_whose_earlier_neighbour_reaches_its_start_is_not_offered_and_the_tool_refuses_it() {
+    let song = song(STUDIO_120.bpm, vec![audio_track(RISER, vec![reverb()], vec![clip_of(TONE, BEFORE, NEIGHBOUR), clip_of(TONE, RISE, TOUCHING)])]);
+    let mut app = open(&song, &[tone()]);
+    let before = saved(&mut app);
+    pick(&mut app, &song, 0, 1);
+    assert!(header_word(&mut app, SWELL).is_none(), "wanted no SWELL for a clip the one before it reaches, leaving no room before it");
+    unchanged_by(&mut app, &before, "{}", "has a clip before it reaching its start", "the picked clip with no room after its neighbour");
+    unchanged_by(&mut app, &before, r#"{"clip":"tracks/0/clips/1"}"#, "has a clip before it reaching its start", "that clip named by path");
 }
 
 #[test]
-fn a_second_swell_takes_the_next_free_number() {
-    let song = song(vec![held("lead")]);
-    let mut app = open(&song, Some(LOOP));
-    press_word(&mut app, SWELL);
-    let once = grown(&mut app, song.tracks.len());
-    press_word(&mut app, SWELL);
-    let twice = grown(&mut app, once.tracks.len());
-    let names: Vec<&str> = twice.tracks.iter().skip(song.tracks.len()).map(|track| track.name.as_str()).collect();
-    assert_eq!(names, vec![FIRST, SECOND], "wanted the second swell named {SECOND}, below the first");
-    assert!(twice.tracks.iter().skip(song.tracks.len()).all(|track| track.swell), "wanted both swells marked as waiting swells");
-}
-
-#[test]
-fn the_swell_is_rendered_without_the_masters_processing() {
-    let mut song = song(vec![held("lead")]);
-    song.master = Return { gain: MASTER_GAIN, rack: vec![utility(PROCESSING_DB)], ..Return::DEFAULT };
-    let mut app = open(&song, Some(LOOP));
-    let (_, wave) = swell_of(&mut app, &song, Some(LOOP));
-    let wanted = rendered(&unmastered(&song), LOOP);
-    let mastered = rendered(&song, LOOP);
-    assert!(mastered.pcm != wanted.pcm, "wanted the master's gain and rack to change the export, so the test can tell");
-    assert!(wave.pcm == wanted.pcm, "wanted the swell to hold exactly the loop exported with the master's gain and rack left out, {} frames against {}", wave.frames(), wanted.frames());
-}
-
-#[test]
-fn the_swell_is_rendered_without_any_send() {
-    let mut sends = [0.0; SEND_COUNT];
-    sends[0] = SEND_LEVEL;
-    sends[1] = SEND_LEVEL;
-    let mut song = song(vec![Track { sends, ..held("lead") }]);
-    song.sends[0] = Return { rack: vec![echo()], ..Return::DEFAULT };
-    song.sends[1] = Return { rack: vec![utility(PROCESSING_DB)], ..Return::DEFAULT };
-    let mut app = open(&song, Some(LOOP));
-    let (_, wave) = swell_of(&mut app, &song, Some(LOOP));
-    let wanted = rendered(&unsent(&song), LOOP);
-    assert!(rendered(&song, LOOP).pcm != wanted.pcm, "wanted the sends to change the export, so the test can tell");
-    assert!(wave.pcm == wanted.pcm, "wanted the swell to hold exactly the loop exported with every send at 0");
-}
-
-#[test]
-fn the_swell_is_rendered_without_the_processing_of_the_group_it_lands_in() {
-    let song = song(vec![held("lead"), group("band"), soloed(member("kick")), member("snare")]);
-    let mut app = open(&song, Some(LOOP));
-    let (project, wave) = swell_of(&mut app, &song, Some(LOOP));
-    let at = named(&project, FIRST);
-    assert!(at == 3 && project.tracks[at].inside, "wanted the swell just below the soloed member, inside its group, got tracks/{at} inside {}", project.tracks[at].inside);
-    let wanted = rendered(&ungrouped(&song, 1), LOOP);
-    assert!(rendered(&song, LOOP).pcm != wanted.pcm, "wanted the group's gain and rack to change the export, so the test can tell");
-    assert!(wave.pcm == wanted.pcm, "wanted the swell to hold exactly the loop exported with the group's fader, delay and rack left out, since it now plays through them");
-}
-
-#[test]
-fn a_swell_landing_outside_every_group_keeps_each_groups_processing() {
-    let song = song(vec![group("band"), member("kick"), member("snare")]);
-    let mut app = open(&song, Some(LOOP));
-    let (project, wave) = swell_of(&mut app, &song, Some(LOOP));
-    let at = named(&project, FIRST);
-    assert!(at == song.tracks.len() && !project.tracks[at].inside, "wanted the swell at the bottom, outside the group, with nothing soloed, got tracks/{at} inside {}", project.tracks[at].inside);
-    let wanted = rendered(&song, LOOP);
-    assert!(rendered(&ungrouped(&song, 0), LOOP).pcm != wanted.pcm, "wanted the group's processing to change the export, so the test can tell");
-    assert!(wave.pcm == wanted.pcm, "wanted the swell to keep the processing of a group it does not join");
-}
-
-#[test]
-fn a_swell_lands_where_a_bounce_lands_and_is_soloed_whenever_a_track_is() {
-    let cases: [(&str, Vec<Track>); 5] = [
-        ("nothing soloed", vec![held("lead"), held("other"), group("band"), member("kick"), member("snare")]),
-        ("a track outside groups soloed", vec![held("lead"), soloed(held("other")), group("band"), member("kick"), member("snare")]),
-        ("a group's member soloed", vec![held("lead"), held("other"), group("band"), soloed(member("kick")), member("snare")]),
-        ("a group soloed", vec![held("lead"), held("other"), soloed(group("band")), member("kick"), member("snare"), held("last")]),
-        ("two tracks soloed", vec![soloed(held("lead")), held("other"), group("band"), soloed(member("kick")), member("snare")]),
-    ];
-    for (what, tracks) in cases {
-        let song = song(tracks);
-        let any_solo = song.tracks.iter().any(|track| track.solo);
-        let mut bounced = open(&song, Some(LOOP));
-        press_word(&mut bounced, BOUNCE);
-        let bounced = grown(&mut bounced, song.tracks.len());
-        let bounce_at = named(&bounced, BOUNCED);
-        let mut app = open(&song, Some(LOOP));
-        press_word(&mut app, SWELL);
-        let swelled = grown(&mut app, song.tracks.len());
-        let at = named(&swelled, FIRST);
-        assert_eq!((at, swelled.tracks[at].inside), (bounce_at, bounced.tracks[bounce_at].inside), "wanted the swell to land where a bounce lands with {what}: tracks/{bounce_at}, inside a group {}", bounced.tracks[bounce_at].inside);
-        assert_eq!(swelled.tracks[at].solo, any_solo, "wanted the swell soloed exactly when a track was soloed, with {what}");
+fn a_midi_clip_sharing_its_track_is_not_offered_and_the_tool_refuses_it() {
+    let song = song(STUDIO_120.bpm, vec![ringing_lead(vec![notes(BEFORE, NOTE_SPAN), notes(RISE, LATER_NOTES)])]);
+    let mut app = open(&song, &[]);
+    let before = saved(&mut app);
+    for index in 0..2 {
+        pick(&mut app, &song, 0, index);
+        assert!(header_word(&mut app, SWELL).is_none(), "wanted no SWELL for {}, a MIDI clip sharing its track, which swell turns into audio", path(0, index));
+        unchanged_by(&mut app, &before, "{}", "is a MIDI track holding other clips", &format!("the picked MIDI clip {}", path(0, index)));
+        unchanged_by(&mut app, &before, &format!(r#"{{"clip":"{}"}}"#, path(0, index)), "is a MIDI track holding other clips", &format!("{} named by path", path(0, index)));
     }
 }
 
 #[test]
-fn swelling_a_time_selection_swells_exactly_the_selected_beats() {
-    let song = song(vec![held("lead"), Track::blank()]);
-    let mut app = open(&song, None);
-    sweep(&mut app, SWEEP, SECOND_LANE_Y);
-    let (Some(from), Some(until)) = (read_number(&mut app, "selectionStartBeat"), read_number(&mut app, "selectionEndBeat")) else {
-        panic!("wanted a time selection drawn by the sweep");
-    };
-    let span = ((from * f64::from(TICKS_PER_BEAT)).round() as i32, (until * f64::from(TICKS_PER_BEAT)).round() as i32);
-    let (project, wave) = swell_of(&mut app, &song, None);
-    let clip = &project.tracks[named(&project, FIRST)].clips[0];
-    assert_eq!((clip.start, clip.end()), span, "wanted the swell's clip over the selected beats {from} to {until}");
-    assert!(wave.pcm == rendered(&song, span).pcm, "wanted the swell to hold the selected beats rendered");
-}
-
-#[test]
-fn swell_is_one_undo_step_and_redoes() {
-    let song = song(vec![held("lead"), held("pad")]);
-    let mut app = open(&song, Some(LOOP));
+fn the_tool_refuses_no_single_pick_a_missing_track_or_clip_and_a_bad_path() {
+    let song = song(STUDIO_120.bpm, vec![audio_track(RISER, vec![reverb()], vec![clip_of(TONE, BEFORE, EARLIER), clip_of(TONE, RISE, ROOMY)])]);
+    let mut app = open(&song, &[tone()]);
     let before = saved(&mut app);
-    let (after, wave) = swell_of(&mut app, &song, Some(LOOP));
-    command(&mut app, 'z', false);
-    let undone = saved(&mut app);
-    assert_eq!(undone.project.tracks, before.project.tracks, "wanted one undo to take the whole swell away, track and clip, leaving the song as it was");
-    command(&mut app, 'z', true);
-    let redone = saved(&mut app);
-    assert_eq!(redone.project.tracks, after.tracks, "wanted one redo to bring the swell track back as it landed");
-    assert!(pooled(&redone, FIRST).pcm == wave.pcm, "wanted the redone swell to play the same wave");
+    unchanged_by(&mut app, &before, "{}", "one selected clip", "no clip picked and none named");
+    pick(&mut app, &song, 0, 0);
+    pick_too(&mut app, &song, 0, 1);
+    unchanged_by(&mut app, &before, "{}", "one selected clip", "two clips picked and none named");
+    unchanged_by(&mut app, &before, r#"{"clip":"tracks/3/clips/0"}"#, "There is no tracks/3", "a track past the last");
+    unchanged_by(&mut app, &before, r#"{"clip":"tracks/0/clips/2"}"#, "There is no tracks/0/clips/2", "a clip past the track's last");
+    unchanged_by(&mut app, &before, r#"{"clip":"Riser"}"#, "clip path", "a clip that is not a path");
+    unchanged_by(&mut app, &before, r#"{"clip":3}"#, "clip path", "a clip that is a number");
 }
 
 #[test]
-fn a_saved_song_keeps_the_swell_mark_and_its_wave_and_reopens_with_them() {
-    let song = song(vec![held("lead")]);
-    let mut app = open(&song, Some(LOOP));
-    let (project, wave) = swell_of(&mut app, &song, Some(LOOP));
-    let at = named(&project, FIRST);
-    let first = saved(&mut app);
-    let marked = first.document.get("tracks").and_then(Json::as_array).and_then(|tracks| tracks.get(at)).and_then(|track| track.get("swell")).and_then(Json::as_bool);
-    assert_eq!(marked, Some(true), "wanted the saved song to mark tracks/{at} with \"swell\": true");
-    let unmarked = first.document.get("tracks").and_then(Json::as_array).map(|tracks| tracks.iter().enumerate().filter(|(index, track)| *index != at && track.get("swell").is_some()).count());
-    assert_eq!(unmarked, Some(0), "wanted no other track saved with a swell key");
-    let mut reopened = open_text(&first.document.write());
-    let again = saved(&mut reopened);
-    assert!(again.project.tracks[at].swell, "wanted the reopened song's {FIRST} still a waiting swell");
-    assert_eq!(again.project.tracks, project.tracks, "wanted the reopened song to hold the same tracks");
-    assert!(pooled(&again, FIRST).pcm == wave.pcm, "wanted the reopened song to hold the swell's wave within it");
-}
-
-#[test]
-fn the_mcp_swell_tool_lands_what_the_button_lands() {
-    let song = song(vec![held("lead"), group("band"), soloed(member("kick"))]);
-    let mut pressed = open(&song, Some(LOOP));
-    let (by_button, button_wave) = swell_of(&mut pressed, &song, Some(LOOP));
-    let mut asked = open(&song, Some(LOOP));
-    let reply = call(&mut asked, "swell", "{}");
-    assert!(!reply.failed, "wanted swell taken with a loop set, got {}", reply.text);
-    grown(&mut asked, song.tracks.len());
-    let by_tool = saved(&mut asked);
-    assert_eq!(by_tool.project.tracks, by_button.tracks, "wanted the swell tool to land the same track, rack and clip as the SWELL button");
-    assert!(pooled(&by_tool, FIRST).pcm == button_wave.pcm, "wanted the swell tool to render the same wave as the SWELL button");
-}
-
-#[test]
-fn the_mcp_swell_tool_swells_the_beats_it_is_given_with_no_loop_set() {
-    let song = song(vec![held("lead")]);
-    let span = ((ASKED.0 * f64::from(TICKS_PER_BEAT)) as i32, (ASKED.1 * f64::from(TICKS_PER_BEAT)) as i32);
-    let mut app = open(&song, None);
-    let reply = call(&mut app, "swell", &format!(r#"{{"fromBeat":{},"untilBeat":{}}}"#, ASKED.0, ASKED.1));
-    assert!(!reply.failed, "wanted swell taken with fromBeat and untilBeat, got {}", reply.text);
-    grown(&mut app, song.tracks.len());
-    let landed = saved(&mut app);
-    let track = &landed.project.tracks[named(&landed.project, FIRST)];
-    assert_eq!(track.clips.iter().map(|clip| (clip.start, clip.end())).collect::<Vec<(i32, i32)>>(), vec![span], "wanted one clip over beats {} to {}", ASKED.0, ASKED.1);
-    assert!(track.swell && reverb_of(track) == Some((1.0, false, 0.0)), "wanted the tool's swell marked and holding one full-wet Reverb row at dry 0");
-    assert!(pooled(&landed, FIRST).pcm == rendered(&song, span).pcm, "wanted the tool's swell to hold beats {} to {} rendered", ASKED.0, ASKED.1);
-}
-
-#[test]
-fn the_mcp_swell_tool_is_refused_with_no_beats_given_and_no_loop_set() {
-    let song = song(vec![held("lead")]);
-    let mut app = open(&song, None);
-    let reply = call(&mut app, "swell", "{}");
-    assert!(reply.failed, "wanted swell refused with no loop, no selection and no beats, got {}", reply.text);
-    let after = saved(&mut app);
-    assert_eq!(after.project.tracks.len(), song.tracks.len(), "wanted no track added by a refused swell");
-}
-
-#[test]
-fn hovering_swell_names_the_span_and_says_what_it_does() {
-    let song = song(vec![held("lead")]);
-    let mut app = open(&song, Some(LOOP));
-    let cell = header_word(&mut app, SWELL).expect("wanted SWELL in the header with a loop set");
-    let (x, y) = centre(cell);
-    app.event(Event::Move { x, y });
-    let fills = painted(&mut app);
+fn hovering_swell_names_the_clips_length_and_says_what_it_does() {
+    let song = song(STUDIO_120.bpm, vec![riser(ROOMY)]);
+    let mut app = open(&song, &[tone()]);
+    pick(&mut app, &song, 0, 0);
+    let cell = header_word(&mut app, SWELL).expect("wanted SWELL in the header with a clip picked");
+    let fills = hovered(&mut app, cell);
     assert!(shown(&fills, SWELL, Tone::Ink50, READOUT_SCALE), "wanted the readout headed SWELL");
-    assert!(shown(&fills, LOOP_SPELLED, Tone::Ink75, READOUT_SCALE), "wanted the readout to name the loop's length, {LOOP_SPELLED}");
+    assert!(shown(&fills, ROOMY_SPELLED, Tone::Ink75, READOUT_SCALE), "wanted the readout to name the picked clip's length, {ROOMY_SPELLED}");
     let missing = unsaid(&fills, SWELL_DESC);
     assert!(missing.is_empty(), "wanted the readout to say: {SWELL_DESC}; words missing {missing:?}");
 }
 
-#[test]
-fn bounce_and_swell_hide_when_the_song_holds_64_tracks() {
-    let mut roomy = open(&crowded(MOST_TRACKS - 1), Some(LOOP));
-    assert!(header_word(&mut roomy, BOUNCE).is_some() && header_word(&mut roomy, SWELL).is_some(), "wanted BOUNCE and SWELL offered with a loop set and room for one more track");
-    let mut full = open(&crowded(MOST_TRACKS), Some(LOOP));
-    assert!(header_word(&mut full, BOUNCE).is_none(), "wanted BOUNCE hidden when the song already holds {MOST_TRACKS} tracks, as a bounce has nowhere to land");
-    assert!(header_word(&mut full, SWELL).is_none(), "wanted SWELL hidden when the song already holds {MOST_TRACKS} tracks, as a swell has nowhere to land");
+fn lands_on_the_clips_start(pace: Pace) {
+    let song = song(pace.bpm, vec![riser(ROOMY)]);
+    let waves = [tone()];
+    let mut app = open(&song, &waves);
+    let swelled = press_swell(&mut app, &song, 0, 0);
+    let start = ticks(ROOMY.0);
+    let (clip, wave) = swelled.swell(0, start);
+    assert_eq!(clip.end(), start, "wanted the swell at {} to end on its clip's start, beat {}", pace.named(), ROOMY.0);
+    let seconds = wave_seconds(&clip, pace.bpm);
+    assert!((seconds - wave.seconds()).abs() < ROUNDED, "wanted the swell's last sample on its clip's end at {}: the clip reaches {seconds} s into a wave {} s long", pace.named(), wave.seconds());
+    assert!(wave.pcm == backwards_tail(&song, &source(&waves), 0, 0), "wanted the swell at {} to be exactly the ring after beat {} turned back to front, cut on the frame the grid rule gives", pace.named(), ROOMY.1);
+    let on = pace.frame(start);
+    let heard = heard(&swelled.project, &swelled.waves, pace.rate, on + (PAST_START_SECONDS * pace.rate) as usize);
+    let last = last_sounding(&heard);
+    assert_eq!(last, Some(on - 1), "wanted the swell at {} heard up to the frame before beat {}'s, frame {}, and silent from frame {on}; its last sound was at frame {last:?}", pace.named(), ROOMY.0, on - 1);
 }
 
 #[test]
-fn the_mcp_swell_tool_is_refused_at_once_when_the_song_holds_64_tracks() {
-    let mut app = open(&crowded(MOST_TRACKS), Some(LOOP));
-    let looped = call(&mut app, "swell", "{}");
-    assert!(looped.failed, "wanted swell refused at once with {MOST_TRACKS} tracks, as the button is not offered, got {}", looped.text);
-    let asked = call(&mut app, "swell", &format!(r#"{{"fromBeat":{},"untilBeat":{}}}"#, ASKED.0, ASKED.1));
-    assert!(asked.failed, "wanted swell over given beats refused at once with {MOST_TRACKS} tracks, got {}", asked.text);
+fn the_swell_lands_its_last_sample_on_the_clips_start_at_128_bpm_and_44_1_khz() {
+    lands_on_the_clips_start(CD_128);
+}
+
+#[test]
+fn the_swell_lands_its_last_sample_on_the_clips_start_at_174_bpm_and_48_khz() {
+    lands_on_the_clips_start(STUDIO_174);
+}
+
+#[test]
+fn the_swell_lands_its_last_sample_on_the_clips_start_at_137_3_bpm_and_96_khz() {
+    lands_on_the_clips_start(HIGH_137);
+}
+
+#[test]
+fn swell_turns_the_reverbs_ring_after_the_clip_back_to_front_rendered_with_the_track_alone() {
+    let song = song(STUDIO_120.bpm, vec![held(LEAD), riser(ROOMY)]);
+    let waves = [tone()];
+    let mut app = open(&song, &waves);
+    let before = saved(&mut app);
+    let swelled = press_swell(&mut app, &song, 1, 0);
+    let (_, wave) = swelled.swell(1, ticks(ROOMY.0));
+    let wanted = backwards_tail(&song, &source(&waves), 1, 0);
+    let span = span_of(&song.tracks[1].clips[0]);
+    let mixed = bounce(&song, &source(&waves), span, Tail::Rings).expect("wanted the whole song rendered over the clip");
+    let lone = bounce(&alone(&song, 1, 0), &source(&waves), span, Tail::Rings).expect("wanted the track rendered alone over its clip");
+    assert!(mixed != lone, "wanted the lead heard under the clip and its ring, so the test can tell");
+    assert!(wanted.len() as f64 / 2.0 / EXPORT_RATE > LONGEST_RING_SECONDS, "wanted the reverb to ring past {LONGEST_RING_SECONDS} s after the clip, so the test can tell, got {} frames", wanted.len() / 2);
+    assert!(wave.pcm == wanted, "wanted the swell to be exactly what the reverb rings after the clip, rendered with the track alone, back to front: {} samples against {}", wave.pcm.len(), wanted.len());
+    assert_eq!(swelled.project.tracks[0], before.project.tracks[0], "wanted the lead left as it was");
+}
+
+fn echo_song() -> Project {
+    song(STUDIO_120.bpm, vec![audio_track(RISER, vec![echo()], vec![clip_of(ECHOED, RISE, ECHO_SPAN)])])
+}
+
+#[test]
+fn a_delays_echo_heard_after_the_clip_lands_as_long_before_it() {
+    let (song, waves) = (echo_song(), [echoed()]);
+    let mut app = open(&song, &waves);
+    let swelled = press_swell(&mut app, &song, 0, 0);
+    let (start, end) = (ticks(ECHO_SPAN.0), ticks(ECHO_SPAN.1));
+    let (_, wave) = swelled.swell(0, start);
+    assert!(wave.pcm == backwards_tail(&song, &source(&waves), 0, 0), "wanted the swell to be exactly the delay's output after the clip, back to front");
+    let clip_seconds = |at: i32| beats(at) * SECONDS_PER_MINUTE / STUDIO_120.bpm;
+    let after_end = clip_seconds(start) + CLICK_AT + ECHO_MS / 1000.0 - clip_seconds(end);
+    let wanted = ((clip_seconds(start) - after_end) * EXPORT_RATE).round() as usize;
+    let heard = heard(&swelled.project, &swelled.waves, EXPORT_RATE, STUDIO_120.frame(start));
+    let loudest = (0..heard[0].len()).max_by(|&a, &b| loudness(&heard, a).total_cmp(&loudness(&heard, b))).unwrap_or(0);
+    let slack = (CLICK_SLACK_SECONDS * EXPORT_RATE) as usize;
+    assert!(loudest.abs_diff(wanted) <= slack, "wanted the click's echo, heard {after_end} s after the clip's end, to sound {after_end} s before its start, at frame {wanted} within {slack}, heard it loudest at frame {loudest}");
+}
+
+#[test]
+fn none_of_the_clips_own_sound_survives_the_swell() {
+    let (song, waves) = (echo_song(), [echoed()]);
+    let mut app = open(&song, &waves);
+    let swelled = press_swell(&mut app, &song, 0, 0);
+    let (clip, wave) = swelled.swell(0, ticks(ECHO_SPAN.0));
+    assert_eq!(spans(&swelled.project.tracks[0]), vec![span_of(&clip)], "wanted the clip's body gone, the swell the track's one clip");
+    assert!(clip.file.as_ref().is_some_and(|file| file.name != ECHOED), "wanted the swell to play its own wave, not the clip's {ECHOED}");
+    let rang = rang_alone(&song, &source(&waves), 0, 0);
+    let cut = cut_frame(song.bpm, (ticks(ECHO_SPAN.0), ticks(ECHO_SPAN.1)));
+    let during = rang.pcm[..cut * rang.channels].iter().map(|sample| sample.unsigned_abs()).max().unwrap_or(0);
+    assert!(f64::from(during) / FULL_SCALE > TONE_LEVEL / 2.0, "wanted the tone's echo loud during the clip, so the test can tell, got a peak of {during}");
+    assert_eq!(wave.frames(), sounding_frames(&rang) - cut, "wanted the swell to hold only the frames rung from the clip's end, frame {cut} of the render, to its last sound");
+    assert!(wave.pcm == backwards_tail(&song, &source(&waves), 0, 0), "wanted the swell to be exactly the delay's output after the clip, back to front");
+    let peak = (0..wave.frames()).max_by_key(|&frame| (0..wave.channels).map(|channel| wave.pcm[frame * wave.channels + channel].unsigned_abs()).max()).unwrap_or(0);
+    let room = (CLICK_ROOM_SECONDS * EXPORT_RATE) as usize;
+    let floor = wav::quantized(SILENCE).unsigned_abs();
+    let stray = (0..wave.frames()).filter(|frame| frame.abs_diff(peak) > room).find(|&frame| (0..wave.channels).any(|channel| wave.pcm[frame * wave.channels + channel].unsigned_abs() > floor));
+    assert!(stray.is_none(), "wanted nothing in the swell but the click's echo, within {CLICK_ROOM_SECONDS} s of frame {peak}; the tone heard during the clip sounded at swell frame {stray:?}");
+}
+
+#[test]
+fn a_swell_with_room_before_it_keeps_its_whole_wave_with_a_5_ms_fade_in_and_no_grid_snap() {
+    let song = song(STUDIO_120.bpm, vec![riser(ROOMY)]);
+    let mut app = open(&song, &[tone()]);
+    let swelled = press_swell(&mut app, &song, 0, 0);
+    let (clip, wave) = swelled.swell(0, ticks(ROOMY.0));
+    let file = clip.file.clone().expect("wanted the swell clip to play a wave");
+    let tick = tick_seconds(STUDIO_120.bpm);
+    let reach = (wave.seconds() / tick).ceil() as i32;
+    assert!(clip.start > 0 && clip.end() == ticks(ROOMY.0), "wanted the swell after beat 0, ending on beat {}, got ticks {} to {}", ROOMY.0, clip.start, clip.end());
+    assert!(file.head <= 0.0 && file.head > -tick, "wanted the clip to start within one tick before the wave's first sample, so all of it plays, not snapped to a grid line; head {} s against a tick of {tick} s", file.head);
+    assert_eq!(clip.start, ticks(ROOMY.0) - reach, "wanted the clip {reach} ticks long, just enough for the {} s wave", wave.seconds());
+    assert_eq!(file.fades, rising(0.0), "wanted a straight 5 ms fade-in over the wave's first sound, and no fade-out");
+}
+
+#[test]
+fn a_swell_reaching_before_beat_0_is_cut_to_start_there_with_a_5_ms_fade_in() {
+    let song = song(STUDIO_120.bpm, vec![riser(CRAMPED)]);
+    let mut app = open(&song, &[tone()]);
+    let swelled = press_swell(&mut app, &song, 0, 0);
+    let (clip, wave) = swelled.swell(0, ticks(CRAMPED.0));
+    let file = clip.file.clone().expect("wanted the swell clip to play a wave");
+    let start_seconds = beat_seconds(CRAMPED.0, STUDIO_120.bpm);
+    assert!(wave.seconds() > start_seconds, "wanted the reverb's ring longer than the {start_seconds} s before the clip, so the test can tell, got {} s", wave.seconds());
+    assert_eq!(span_of(&clip), (0, ticks(CRAMPED.0)), "wanted the swell cut to start at beat 0 and end on beat {}", CRAMPED.0);
+    assert!((file.head - (wave.seconds() - start_seconds)).abs() < ROUNDED, "wanted the clip to play the wave's last {start_seconds} s, head {} s into {} s", file.head, wave.seconds());
+    assert!(faded_in_from(file.fades, file.head), "wanted a straight 5 ms fade-in from where the clip cuts in, {} s, and no fade-out, got {:?}", file.head, file.fades);
+    rises_in_a_straight_line(&swelled, 0, &clip, "cut at beat 0");
+}
+
+#[test]
+fn a_swell_reaching_back_past_the_clip_before_it_is_cut_at_that_clips_end_with_a_5_ms_fade_in() {
+    let song = song(STUDIO_120.bpm, vec![audio_track(RISER, vec![reverb()], vec![clip_of(TONE, BEFORE, NEIGHBOUR), clip_of(TONE, RISE, PRESSED)])]);
+    let waves = [tone()];
+    let mut app = open(&song, &waves);
+    let before = saved(&mut app);
+    let swelled = press_swell(&mut app, &song, 0, 1);
+    let (clip, wave) = swelled.swell(0, ticks(PRESSED.0));
+    let file = clip.file.clone().expect("wanted the swell clip to play a wave");
+    let room_seconds = beat_seconds(PRESSED.0 - NEIGHBOUR.1, STUDIO_120.bpm);
+    assert!(wave.seconds() > room_seconds, "wanted the reverb's ring longer than the {room_seconds} s between the clips, so the test can tell, got {} s", wave.seconds());
+    assert_eq!(spans(&swelled.project.tracks[0]), vec![span_of(&song.tracks[0].clips[0]), (ticks(NEIGHBOUR.1), ticks(PRESSED.0))], "wanted the clip before kept as it was and the swell cut to start where it ends, beat {}, ending on beat {}", NEIGHBOUR.1, PRESSED.0);
+    assert_eq!(swelled.project.tracks[0].clips[0], before.project.tracks[0].clips[0], "wanted the clip before untouched");
+    assert!((file.head - (wave.seconds() - room_seconds)).abs() < ROUNDED, "wanted the clip to play the wave's last {room_seconds} s, head {} s into {} s", file.head, wave.seconds());
+    assert!(faded_in_from(file.fades, file.head), "wanted a straight 5 ms fade-in from where the clip cuts in, {} s, and no fade-out, got {:?}", file.head, file.fades);
+    assert!(wave.pcm == backwards_tail(&song, &source(&waves), 0, 1), "wanted the swell to be the pressed clip's ring alone, back to front");
+    rises_in_a_straight_line(&swelled, 0, &clip, "cut at the clip before it");
+}
+
+#[test]
+fn swell_renders_the_clip_without_the_tracks_other_clips_and_keeps_them_in_place() {
+    let clips = vec![clip_of(TONE, BEFORE, NEIGHBOUR), clip_of(TONE, RISE, PRESSED), clip_of(TONE, AFTER, LATER)];
+    let song = song(STUDIO_120.bpm, vec![audio_track(RISER, vec![reverb()], clips)]);
+    let waves = [tone()];
+    let mut app = open(&song, &waves);
+    let before = saved(&mut app);
+    let swelled = press_swell(&mut app, &song, 0, 1);
+    let (_, wave) = swelled.swell(0, ticks(PRESSED.0));
+    let span = span_of(&song.tracks[0].clips[1]);
+    let mut together = alone(&song, 0, 1);
+    together.tracks[0].clips = song.tracks[0].clips.clone();
+    let together = turned(&rang(&together, &source(&waves), span), song.bpm, span);
+    let wanted = backwards_tail(&song, &source(&waves), 0, 1);
+    assert!(together != wanted, "wanted the other clips heard over the pressed clip's ring, so the test can tell");
+    assert!(wave.pcm == wanted, "wanted the swell rendered from the pressed clip alone, the track's other clips left out");
+    let kept: Vec<&Clip> = swelled.project.tracks[0].clips.iter().filter(|clip| clip.label != RISE).collect();
+    assert_eq!(kept, vec![&before.project.tracks[0].clips[0], &before.project.tracks[0].clips[2]], "wanted the clips before and after kept on the track as they were");
+}
+
+#[test]
+fn live_playback_of_a_swell_matches_its_export_sample_for_sample() {
+    let song = song(STUDIO_120.bpm, vec![riser(ROOMY)]);
+    let mut app = open(&song, &[tone()]);
+    let swelled = press_swell(&mut app, &song, 0, 0);
+    let span = (0, ticks(ROOMY.0 + EXPORT_PAST_BEATS));
+    let bytes = bounce(&swelled.project, &swelled.waves, span, Tail::Cut).expect("wanted the swelled song exported");
+    let file = bytes[HEADER..].as_chunks::<BYTES_PER_FRAME>().0;
+    let live = heard(&swelled.project, &swelled.waves, EXPORT_RATE, file.len());
+    let mut written = Wav::new(file.len());
+    written.append(&live[0], &live[1]);
+    let written = written.finish();
+    let parted: Vec<(usize, [u8; BYTES_PER_FRAME], [u8; BYTES_PER_FRAME])> = written[HEADER..].as_chunks::<BYTES_PER_FRAME>().0.iter().zip(file).enumerate().filter(|(_, (live, exported))| live != exported).map(|(frame, (live, exported))| (frame, *live, *exported)).collect();
+    let sounding = live.iter().flatten().any(|sample| sample.abs() > SILENCE);
+    assert!(sounding, "wanted the swell heard in the render");
+    assert!(parted.is_empty(), "wanted live playback of the swell to match its export, sample for sample; {} of {} frames apart, the first as (frame, live bytes, exported bytes) {:?}", parted.len(), file.len(), &parted[..parted.len().min(SHOWN)]);
+}
+
+#[test]
+fn swell_turns_a_midi_track_into_audio_with_its_rack_cleared_keeping_its_name_mix_and_mix_lanes() {
+    let mut sends = [0.0; SEND_COUNT];
+    sends[0] = SEND_LEVEL;
+    let lanes = vec![curve(Aim::Gain, 0.4, 0.9), curve(Aim::Send(0), 0.2, 0.6), curve(Aim::knob(CORE_ROW, "OSC 1", "LEVEL"), 0.3, 1.0)];
+    let lead = Track { brief: String::from(BRIEF), solo: true, mute: true, gain: TRACK_GAIN, delay_ms: TRACK_DELAY_MS, sends, automation: Automation { curves: lanes.clone(), lfos: Vec::new() }, ..ringing_lead(vec![notes(RISE, NOTE_SPAN)]) };
+    let mut song = song(STUDIO_120.bpm, vec![lead, held(OTHER)]);
+    song.sends[0] = Return { rack: vec![return_echo()], ..Return::DEFAULT };
+    let mut app = open(&song, &[]);
+    let before = saved(&mut app);
+    let swelled = press_swell(&mut app, &song, 0, 0);
+    let track = &swelled.project.tracks[0];
+    assert!(track.audio && !track.group, "wanted the swelled MIDI track turned into audio, got {}", track.kind());
+    assert!(track.rack.is_empty(), "wanted the rack cleared, its sound baked into the swell, got {:?}", track.rack);
+    assert_eq!((track.name.as_str(), track.brief.as_str()), (LEAD, BRIEF), "wanted the track's name and brief kept");
+    assert_eq!((track.solo, track.mute, track.gain, track.delay_ms, track.sends), (true, true, TRACK_GAIN, TRACK_DELAY_MS, sends), "wanted the track's solo, mute, gain, delay and sends kept");
+    let aims: Vec<Aim> = track.automation.curves.iter().map(|curve| curve.aim.clone()).collect();
+    assert_eq!(aims, vec![Aim::Gain, Aim::Send(0)], "wanted the gain and send lanes kept and the rack's lanes gone with it");
+    let (clip, wave) = swelled.swell(0, ticks(NOTE_SPAN.0));
+    assert_eq!(spans(track), vec![span_of(&clip)], "wanted the MIDI clip gone and the swell the track's one clip");
+    assert!(clip.notes.is_empty() && clip.label == RISE, "wanted the swell an audio clip keeping the clip's label {RISE}, got label {} with {} notes", clip.label, clip.notes.len());
+    assert_eq!(wave.name, format!("{LEAD} {SWELLED}"), "wanted the swell's wave named for its track");
+    assert_eq!((wave.channels, wave.rate, wave.path.as_deref()), (2, EXPORT_RATE, None), "wanted a stereo 48 kHz wave held in the song, with no file behind it");
+    let wanted = backwards_tail(&song, &[], 0, 0);
+    assert!(!wanted.is_empty() && wave.pcm == wanted, "wanted the swell rendered unmuted through the track's instrument, rack and rack lanes, without its fader, delay, sends or mix lanes, which it keeps: {} samples against {}", wave.pcm.len(), wanted.len());
+    assert_eq!(swelled.project.tracks[1], before.project.tracks[1], "wanted the other track left as it was");
+}
+
+#[test]
+fn the_swell_is_rendered_without_the_master_the_sends_or_its_groups_processing_and_stays_in_its_group() {
+    let mut sends = [0.0; SEND_COUNT];
+    sends[0] = SEND_LEVEL;
+    let tracks = vec![held(LEAD), group("band"), member(Track { sends, ..riser(ROOMY) }), member(held(OTHER))];
+    let mut song = song(STUDIO_120.bpm, tracks);
+    song.master = Return { gain: MASTER_GAIN, rack: vec![utility(PROCESSING_DB)], ..Return::DEFAULT };
+    song.sends[0] = Return { rack: vec![return_echo()], ..Return::DEFAULT };
+    let waves = [tone()];
+    let mut app = open(&song, &waves);
+    let before = saved(&mut app);
+    let swelled = press_swell(&mut app, &song, 2, 0);
+    let (_, wave) = swelled.swell(2, ticks(ROOMY.0));
+    let lone = alone(&song, 2, 0);
+    let span = span_of(&song.tracks[2].clips[0]);
+    let wanted = bounce(&lone, &source(&waves), span, Tail::Cut).expect("wanted the clip rendered alone");
+    let mut mastered = lone.clone();
+    mastered.master = song.master.clone();
+    let mut sent = lone.clone();
+    sent.tracks[2].sends = sends;
+    let mut grouped = lone.clone();
+    grouped.tracks[1] = Track { solo: false, ..song.tracks[1].clone() };
+    for (what, kept) in [("the master's gain and rack", mastered), ("the send", sent), ("the group's fader and rack", grouped)] {
+        let heard = bounce(&kept, &source(&waves), span, Tail::Cut).expect("wanted the clip rendered");
+        assert!(heard != wanted, "wanted {what} to change the clip's render, so the test can tell");
+    }
+    assert!(wave.pcm == backwards_tail(&song, &source(&waves), 2, 0), "wanted the swell rendered without the master, the send or the group's fader and rack, since it still plays through them");
+    let track = &swelled.project.tracks[2];
+    assert!(track.inside && swelled.project.group_of(2) == Some(1), "wanted the swelled track still inside its group at tracks/2");
+    assert_eq!(track.sends, sends, "wanted the track's send kept");
+    assert_eq!(swelled.project.master, before.project.master, "wanted the master left as it was");
+}
+
+#[test]
+fn the_swelled_track_is_selected_with_its_swell_clip_picked() {
+    let song = song(STUDIO_120.bpm, vec![held(LEAD), audio_track(RISER, vec![reverb()], vec![clip_of(TONE, BEFORE, NEIGHBOUR), clip_of(TONE, RISE, PRESSED)])]);
+    let mut app = open(&song, &[tone()]);
+    press_swell(&mut app, &song, 1, 1);
+    let reply = call(&mut app, "read", r#"{"path":"selectedTrack"}"#);
+    assert_eq!(json::parse(&reply.text).and_then(|value| value.as_f64()), Some(1.0), "wanted the swelled track, tracks/1, selected, got {}", reply.text);
+    assert_eq!(picked(&mut app), vec![path(1, 1)], "wanted the swell clip picked, after the clip before it");
+}
+
+#[test]
+fn swell_is_one_undo_step_and_redoes() {
+    let song = song(STUDIO_120.bpm, vec![held(LEAD), riser(ROOMY)]);
+    let mut app = open(&song, &[tone()]);
+    let before = saved(&mut app);
+    let after = press_swell(&mut app, &song, 1, 0);
+    let (_, wave) = after.swell(1, ticks(ROOMY.0));
+    command(&mut app, 'z', false);
+    let undone = saved(&mut app);
+    assert_eq!(undone.project.tracks, before.project.tracks, "wanted one undo to bring back the clip, its track's rack and kind, leaving the song as it was");
+    command(&mut app, 'z', true);
+    let redone = saved(&mut app);
+    assert_eq!(redone.project.tracks, after.project.tracks, "wanted one redo to swell it again as it was");
+    assert!(redone.swell(1, ticks(ROOMY.0)).1.pcm == wave.pcm, "wanted the redone swell to play the same wave");
+}
+
+#[test]
+fn a_saved_song_holds_the_swell_wave_and_reopens_sounding_the_same() {
+    let song = song(STUDIO_120.bpm, vec![riser(ROOMY)]);
+    let mut app = open(&song, &[tone()]);
+    let swelled = press_swell(&mut app, &song, 0, 0);
+    let (clip, wave) = swelled.swell(0, ticks(ROOMY.0));
+    assert_eq!(wave.path, None, "wanted the swell's wave held in the song, with no file behind it");
+    let pooled = swelled.document.get("waves").and_then(Json::as_array).map(|waves| waves.iter().filter_map(Wave::from_json).any(|kept| clip.file.as_ref().is_some_and(|file| file.name == kept.name) && kept.pcm == wave.pcm));
+    assert_eq!(pooled, Some(true), "wanted the swell's wave kept inside the saved song");
+    let mut reopened = open_text(&swelled.document.write());
+    let again = saved(&mut reopened);
+    assert_eq!(again.project.tracks, swelled.project.tracks, "wanted the reopened song to hold the swelled track as saved");
+    assert!(again.swell(0, ticks(ROOMY.0)).1.pcm == wave.pcm, "wanted the reopened song to play the same swell wave");
+    let span = (0, ticks(ROOMY.1));
+    let first = bounce(&swelled.project, &swelled.waves, span, Tail::Cut).expect("wanted the saved song exported");
+    let second = bounce(&again.project, &again.waves, span, Tail::Cut).expect("wanted the reopened song exported");
+    assert!(first == second, "wanted the reopened song to sound the same as the saved one, sample for sample");
+}
+
+#[test]
+fn the_mcp_swell_tool_lands_what_the_button_lands() {
+    let song = song(STUDIO_120.bpm, vec![held(LEAD), audio_track(RISER, vec![reverb()], vec![clip_of(TONE, BEFORE, NEIGHBOUR), clip_of(TONE, RISE, PRESSED)])]);
+    let waves = [tone()];
+    let mut pressed = open(&song, &waves);
+    let by_button = press_swell(&mut pressed, &song, 1, 1);
+    let (_, button_wave) = by_button.swell(1, ticks(PRESSED.0));
+    let mut picking = open(&song, &waves);
+    pick(&mut picking, &song, 1, 1);
+    let mut pathed = open(&song, &waves);
+    for (what, app, args) in [("the picked clip", &mut picking, "{}"), ("a clip path with nothing picked", &mut pathed, r#"{"clip":"tracks/1/clips/1"}"#)] {
+        let reply = asked(app, args);
+        assert!(!reply.failed, "wanted swell taken for {what}, got {}", reply.text);
+        assert_eq!(reply.text, "Swelling tracks/1/clips/1", "wanted the tool to name the clip it swells for {what}");
+        swelled_away(app, &song, 1, 1);
+        let by_tool = saved(app);
+        assert_eq!(by_tool.project.tracks, by_button.project.tracks, "wanted the swell tool given {what} to land the same tracks and clips as the SWELL button");
+        assert!(by_tool.swell(1, ticks(PRESSED.0)).1.pcm == button_wave.pcm, "wanted the swell tool given {what} to render the same wave as the SWELL button");
+    }
+}
+
+#[test]
+fn a_clip_that_rings_nothing_after_it_leaves_no_swell_and_says_silent() {
+    let song = song(STUDIO_120.bpm, vec![audio_track(DRY, Vec::new(), vec![clip_of(SHORT, RISE, ROOMY)]), held(LEAD)]);
+    let mut app = open(&song, &[short()]);
+    let before = saved(&mut app);
+    pick(&mut app, &song, 0, 0);
+    press_word(&mut app, SWELL);
+    let landed = swelled_away(&mut app, &song, 0, 0);
+    assert!(landed.tracks[0].clips.is_empty() && landed.tracks[0].audio, "wanted the clip's body gone and no swell in its place, as nothing rang after it, got clips at {:?}", spans(&landed.tracks[0]));
+    let fills = painted(&mut app);
+    assert!(shown(&fills, SWELL, Tone::Ink50, READOUT_SCALE), "wanted a notice headed SWELL");
+    assert!(shown(&fills, DRY, Tone::Ink75, READOUT_SCALE), "wanted the notice to name the track, {DRY}");
+    assert!(shown(&fills, SILENT_NOTICE, Tone::Ink100, VALUE_SCALE), "wanted the notice to say {SILENT_NOTICE}");
+    let after = saved(&mut app);
+    let names: Vec<&str> = after.waves.iter().map(|wave| wave.name.as_str()).collect();
+    assert!(!names.iter().any(|name| name.contains(SWELLED)), "wanted no swell wave kept for a swell that never rang, found {names:?}");
+    assert_eq!(after.project.tracks[1], before.project.tracks[1], "wanted the other track left as it was");
+}
+
+#[test]
+fn swell_is_offered_and_lands_in_a_song_holding_64_tracks() {
+    let song = crowded(MOST_TRACKS);
+    let mut app = open_looped(&song, &[tone()]);
+    pick(&mut app, &song, 0, 0);
+    assert!(header_word(&mut app, BOUNCE).is_none(), "wanted BOUNCE hidden with {MOST_TRACKS} tracks, as a bounce has nowhere to land");
+    assert!(header_word(&mut app, SWELL).is_some(), "wanted SWELL offered with {MOST_TRACKS} tracks, as it swells the clip in place");
+    press_word(&mut app, SWELL);
+    swelled_away(&mut app, &song, 0, 0);
+    let swelled = saved(&mut app);
+    assert_eq!(swelled.project.tracks.len(), MOST_TRACKS, "wanted no track added or taken away");
+    let (_, wave) = swelled.swell(0, ticks(ROOMY.0));
+    assert!(wave.frames() > 0, "wanted the swell landed on the clip's own track");
+}
+
+#[test]
+fn the_swell_wave_takes_a_fresh_name_leaving_a_wave_the_song_holds_untouched() {
+    let taken = format!("{RISER} {SWELLED}");
+    let song = song(STUDIO_120.bpm, vec![riser(ROOMY), audio_track(OTHER, Vec::new(), vec![clip_of(&taken, BEFORE, EARLIER)])]);
+    let mut app = open(&song, &[tone(), sine(&taken, SHORT_SECONDS)]);
+    let before = saved(&mut app);
+    let swelled = press_swell(&mut app, &song, 0, 0);
+    let (_, wave) = swelled.swell(0, ticks(ROOMY.0));
+    assert_eq!(wave.name, format!("{taken} 2"), "wanted the swell's wave given the next free name, as the song already holds a wave named {taken}");
+    assert!(swelled.wave(&taken).pcm == sine(&taken, SHORT_SECONDS).pcm, "wanted the song's own {taken} kept as it was");
+    assert_eq!(swelled.project.tracks[1], before.project.tracks[1], "wanted the other track still playing {taken}");
 }
