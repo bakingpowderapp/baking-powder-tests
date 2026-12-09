@@ -23,7 +23,8 @@ const MASTER_FIRST_GAIN: f64 = 0.25;
 const SEND_FIRST_GAIN: f64 = 0.5;
 const LATER_GAIN: f64 = 1.0;
 const SONG: &str = "Doubled Wet.json";
-const POLISH: &str = "Effects/Racks/Polish.json";
+const GROWL: &str = "Instruments/Basses/Growl.json";
+const GROWL_UTILITY_ROW: usize = 4;
 const DELAY_BAND: &str = "LOOP";
 const DELAY_KNOB: &str = "FEEDBACK";
 const CORE_BAND: &str = "FILTER";
@@ -119,7 +120,7 @@ fn command(app: &mut App, letter: char) {
 fn stocked(name: &str) -> App {
     let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name).join("Factory");
     let _ = std::fs::remove_dir_all(&root);
-    for (path, text) in PRESETS.into_iter().filter(|(path, _)| *path == POLISH) {
+    for (path, text) in PRESETS.into_iter().filter(|(path, _)| *path == GROWL) {
         let file = root.join(path);
         std::fs::create_dir_all(file.parent().expect("wanted a preset's folder")).unwrap_or_else(|error| panic!("wanted {}: {error}", file.display()));
         std::fs::write(&file, text).unwrap_or_else(|error| panic!("wanted {} written: {error}", file.display()));
@@ -263,13 +264,15 @@ fn an_agent_writing_a_doubled_lane_on_the_master_and_a_return_keeps_the_first() 
 #[test]
 fn a_preset_written_with_a_doubled_lane_beside_it_keeps_the_first() {
     let mut app = stocked("one_curve_per_lane_preset");
-    let curves = format!("[{},{}]", curve_json(MASTER_ROW, "wet", f64::from(DRAWN_TRAVEL)), curve_json(MASTER_ROW, "wet", f64::from(HIDDEN_TRAVEL)));
-    written_by_agent(&mut app, &format!(r#"{{"path":"master","value":{{"preset":"{POLISH}","curves":{curves}}}}}"#));
+    let curves = format!("[{},{}]", curve_json(GROWL_UTILITY_ROW, "wet", f64::from(DRAWN_TRAVEL)), curve_json(GROWL_UTILITY_ROW, "wet", f64::from(HIDDEN_TRAVEL)));
+    written_by_agent(&mut app, &format!(r#"{{"path":"tracks/{TRACK}","value":{{"preset":"{GROWL}","curves":{curves}}}}}"#));
     let landed = remembered(&mut app);
-    assert!(!landed.master.rack.is_empty(), "wanted {POLISH} landed on the master");
-    let kept: Vec<f64> = landed.master.automation.curves.iter().filter(|curve| curve.aim == Aim::Wet(MASTER_ROW) && curve.lfo.is_none()).map(|curve| curve.at(0.0)).collect();
-    assert_eq!(kept.len(), 1, "wanted the preset's first row to keep one wet curve, got {kept:?}");
-    assert!((kept[0] - f64::from(DRAWN_TRAVEL)).abs() < 1e-6, "wanted the first wet curve, at {DRAWN_TRAVEL}, kept beside the preset, got {kept:?}");
+    let rack = &landed.tracks[TRACK].rack;
+    let utility = rack.iter().position(|row| matches!(row, Row::Effect(slot) if slot.params.kind() == Kind::Utility)).unwrap_or_else(|| panic!("wanted {GROWL}'s utility landed on the track, got {rack:?}"));
+    let kept: Vec<(usize, f64)> = landed.tracks[TRACK].automation.curves.iter().filter(|curve| matches!(curve.aim, Aim::Wet(_)) && curve.lfo.is_none()).map(|curve| (curve.aim.row_or_top(), curve.at(0.0))).collect();
+    assert_eq!(kept.len(), 1, "wanted the preset's utility to keep one wet curve, got {kept:?}");
+    assert_eq!(kept[0].0, utility, "wanted the wet curve on the utility the preset landed, row {utility}, got {kept:?}");
+    assert!((kept[0].1 - f64::from(DRAWN_TRAVEL)).abs() < 1e-6, "wanted the first wet curve, at {DRAWN_TRAVEL}, kept beside the preset, got {kept:?}");
 }
 
 #[test]
@@ -292,7 +295,9 @@ fn rows_pasted_into_another_song_carry_one_curve_per_lane_the_first() {
     let mut app = resumed(&doubled_wet());
     command(&mut app, 'a');
     command(&mut app, 'c');
-    let opened = app.opened(String::from(SONG), Some(&written(&song(Vec::new()))), None);
+    let mut other = song(Vec::new());
+    other.tracks[TRACK].rack = vec![midi(Arp::DEFAULT), core(LEVEL)];
+    let opened = app.opened(String::from(SONG), Some(&written(&other)), None);
     assert_eq!(opened, Opened::Project, "wanted the second song to open, got {opened:?}");
     command(&mut app, 'a');
     command(&mut app, 'v');
