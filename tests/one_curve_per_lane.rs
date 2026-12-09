@@ -214,15 +214,15 @@ fn a_return_and_the_master_keep_only_the_first_curve_of_a_lane() {
 
 #[test]
 fn distinct_lanes_on_one_parameter_all_survive_and_only_true_copies_drop() {
-    let plain = wet(DRAWN_WET);
     let amount = on_field(wet(DRAWN_TRAVEL), LfoField::Amount);
     let centre = on_field(wet(DRAWN_TRAVEL), LfoField::Center);
     let other_row = flat(Aim::Wet(DELAY_ROW), DRAWN_TRAVEL);
-    let distinct = vec![plain.clone(), amount.clone(), centre.clone(), other_row.clone()];
-    let read = read_back(&song(distinct.clone()));
-    assert_eq!(read.tracks[TRACK].automation.curves.len(), 4, "wanted the plain wet lane, its LFO amount and centre lanes and the delay's wet lane all kept, got {:?}", read.tracks[TRACK].automation.curves);
-    let doubled = vec![plain, amount, on_field(wet(HIDDEN_TRAVEL), LfoField::Amount), centre, wet(HIDDEN_WET), other_row];
-    assert_eq!(read_back(&song(doubled)), read, "wanted only the later copies of the plain wet lane and its LFO amount lane dropped, every first kept");
+    let other_knob = flat(Aim::knob(DELAY_ROW, DELAY_BAND, DELAY_KNOB), DRAWN_TRAVEL);
+    let distinct = vec![amount.clone(), centre.clone(), other_row.clone(), other_knob.clone()];
+    let read = read_back(&song(distinct));
+    assert_eq!(read.tracks[TRACK].automation.curves.len(), 4, "wanted the reverb wet's LFO amount and centre lanes, the delay's wet lane and its feedback lane all kept, got {:?}", read.tracks[TRACK].automation.curves);
+    let doubled = vec![amount, on_field(wet(HIDDEN_TRAVEL), LfoField::Amount), centre, other_row, flat(Aim::Wet(DELAY_ROW), HIDDEN_TRAVEL), other_knob];
+    assert_eq!(read_back(&song(doubled)), read, "wanted only the later copies of the LFO amount lane and the delay's wet lane dropped, every first kept");
 }
 
 #[test]
