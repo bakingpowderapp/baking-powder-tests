@@ -20,7 +20,7 @@ const RAMP_BEATS: i32 = 2;
 const DECAY: (&str, &str) = ("SPACE", "DECAY");
 const FEEDBACK: (&str, &str) = ("LOOP", "FEEDBACK");
 const OSC_LEVEL: (&str, &str) = ("OSC 1", "LEVEL");
-const VELOCITY: (&str, &str) = ("MIDI", "VELOCITY");
+const SWING: (&str, &str) = ("ARP", "SWING");
 const GATE: (&str, &str) = ("ARP", "GATE");
 const SOFT: u8 = 64;
 const DECAY_SWING: f64 = 0.5;
@@ -71,9 +71,9 @@ fn two_tracks(lock: bool) -> Project {
     project.lock = lock;
     project.tracks.push(track(vec![soft_midi(), core(LEVEL), effect(Kind::Reverb)]));
     project.tracks.push(track(vec![midi(Arp::DEFAULT), core(LEVEL)]));
-    project.tracks[A].automation.curves = vec![ramp(Aim::Wet(REVERB)), flat(knob(MIDI_ROW, VELOCITY), OWN_TRAVEL)];
+    project.tracks[A].automation.curves = vec![ramp(Aim::Wet(REVERB)), flat(knob(MIDI_ROW, SWING), OWN_TRAVEL)];
     project.tracks[A].automation.lfos = vec![wave(knob(REVERB, DECAY), DECAY_SWING)];
-    project.tracks[B].automation.curves = vec![flat(knob(CORE_ROW, OSC_LEVEL), OWN_TRAVEL), flat(knob(MIDI_ROW, VELOCITY), WET_TO - OWN_TRAVEL)];
+    project.tracks[B].automation.curves = vec![flat(knob(CORE_ROW, OSC_LEVEL), OWN_TRAVEL), flat(knob(MIDI_ROW, SWING), WET_TO - OWN_TRAVEL)];
     project.tracks[B].automation.lfos = vec![wave(knob(MIDI_ROW, GATE), GATE_SWING)];
     project
 }
@@ -290,7 +290,7 @@ fn pasting_a_midi_row_over_row_zero_swaps_its_lanes_for_the_copied_ones() {
     let pasted = remembered(&mut app);
     assert_eq!(pasted.tracks[B].rack.first(), Some(&soft_midi()), "wanted track A's soft MIDI row pasted over track B's row 0");
     assert_eq!(pasted.tracks[B].rack.len(), before.tracks[B].rack.len(), "wanted row 0 replaced, no row added");
-    assert_eq!(row_lanes(&pasted, B, MIDI_ROW), row_lanes(&before, A, MIDI_ROW), "wanted row 0 to hold exactly the copied MIDI row's lanes, its own velocity curve and gate LFO gone");
+    assert_eq!(row_lanes(&pasted, B, MIDI_ROW), row_lanes(&before, A, MIDI_ROW), "wanted row 0 to hold exactly the copied MIDI row's lanes, its own swing curve and gate LFO gone");
 }
 
 #[test]
