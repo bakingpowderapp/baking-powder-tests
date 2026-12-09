@@ -26,7 +26,7 @@ fn song() -> Project {
 }
 
 fn recipe(project: &Project) -> vision::Recipe {
-    vision::recipe(project, None, &[], |_| true).expect("a reversed row makes a recipe")
+    vision::recipe(project, None, &[], |_, _| true).expect("a reversed row makes a recipe")
 }
 
 fn energy(samples: &[f32]) -> f32 {
@@ -34,7 +34,7 @@ fn energy(samples: &[f32]) -> f32 {
 }
 
 fn play_through(project: &Project, frames: usize) -> Vec<f32> {
-    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, Seer::Inline);
+    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
     audio.sync(project, None, &[], &[]);
     audio.play(0.0);
     let mut out = Vec::with_capacity(frames);
@@ -87,7 +87,7 @@ fn only_what_feeds_the_reversed_row_is_in_its_recipe() {
 
     let mut off = base.clone();
     off.tracks[0].rack[REVERSED] = delay(1.0, 0.0);
-    assert!(vision::recipe(&off, None, &[], |_| true).is_none(), "reverse at zero should need no render");
+    assert!(vision::recipe(&off, None, &[], |_, _| true).is_none(), "reverse at zero should need no render");
 
     let mut bypassed = base.clone();
     if let Row::Effect(slot) = &mut bypassed.tracks[0].rack[REVERSED] {
@@ -197,7 +197,7 @@ fn a_reversed_return_hears_the_tracks_that_send_to_it_but_not_the_master_rack() 
 
 #[test]
 fn the_seer_lays_the_echo_before_the_note() {
-    let rendered = Seer::Inline.dispatch(Some(recipe(&song())), SAMPLE_RATE);
+    let rendered = support::inline().dispatch(Some(recipe(&song())), SAMPLE_RATE);
     assert_eq!(rendered.len(), 1, "an inline seer answers at once with the one reversed row");
     let rendered = &rendered[0];
     assert_eq!((rendered.host, rendered.index), (Host::Track(0), REVERSED));

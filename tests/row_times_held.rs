@@ -1,5 +1,4 @@
 use bp::arp::{Arp, MidiRow};
-use bp::audio::vision::Seer;
 use bp::audio::{Audio, Renderer};
 use bp::core::Params;
 use bp::core::params::{Envelope, Osc};
@@ -46,7 +45,7 @@ impl Session {
         project.tracks.truncate(1);
         project.tracks[0].rack = rack;
         project.seed();
-        let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, Seer::Inline);
+        let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
         renderer.patient();
         renderer.start_workers(0, || None);
         audio.sync(&project, None, &[], &[]);

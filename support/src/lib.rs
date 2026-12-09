@@ -3,7 +3,7 @@ pub mod roll;
 use bp::app::{App, Request};
 use bp::arp::{Arp, MidiRow};
 use bp::audio::vision::Seer;
-use bp::audio::{self, Audio, Export, Tail};
+use bp::audio::{self, Analyses, Audio, Export, Tail, Watch};
 use bp::core::Params;
 use bp::draw::{Fill, Rect, Tone};
 use bp::face::{CELL, FRAME, H, PITCH, W};
@@ -91,11 +91,15 @@ pub fn call(app: &mut App, tool: &str, args: &str) -> Reply {
 }
 
 pub fn bounce(project: &Project, waves: &[Arc<Wave>], span: (i32, i32), tail: Tail) -> Option<Vec<u8>> {
-    Export::start(project, waves, span, tail)?.take()
+    Export::start(project, waves, Analyses::default(), span, tail)?.take()
+}
+
+pub fn inline() -> Seer {
+    Seer::Inline { seen: (0.0, 0.0), watch: Watch::default(), known: Analyses::default() }
 }
 
 pub fn song_render(project: &Project, frames: usize) -> [Vec<f32>; 2] {
-    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, Seer::Inline);
+    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, inline());
     renderer.patient();
     renderer.start_workers(0, || None);
     audio.sync(project, None, &[], &[]);

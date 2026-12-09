@@ -1,4 +1,3 @@
-use bp::audio::vision::Seer;
 use bp::audio::{Audio, Renderer, Tail};
 use bp::project::{Clip, Project, TICKS_PER_BEAT, Track};
 use bp::wav::{Wav, Wave};
@@ -133,7 +132,7 @@ struct Player {
 
 impl Player {
     fn new(project: &Project, pace: Pace, range: Option<(f64, f64)>, from: f64) -> Player {
-        let (mut audio, mut renderer) = Audio::open(pace.rate, MAX_FRAMES, Seer::Inline);
+        let (mut audio, mut renderer) = Audio::open(pace.rate, MAX_FRAMES, support::inline());
         renderer.patient();
         audio.sync(project, None, &[], &waves());
         audio.set_loop(range);

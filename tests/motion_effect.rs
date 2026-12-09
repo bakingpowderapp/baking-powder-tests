@@ -1,6 +1,5 @@
 use bp::arp::{Arp, Articulation};
 use bp::audio::Audio;
-use bp::audio::vision::Seer;
 use bp::core::Params;
 use bp::core::params::Osc;
 use bp::fx::params::{FreakSlope, MOTION_BANDS, Motion};
@@ -53,7 +52,7 @@ fn song(rows: &[Row]) -> Project {
 }
 
 fn heard(project: &Project) -> Heard {
-    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, Seer::Inline);
+    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
     renderer.patient();
     audio.sync(project, None, &[], &[]);
     audio.play(0.0);

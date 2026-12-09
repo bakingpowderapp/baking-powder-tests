@@ -1,5 +1,4 @@
 use bp::arp::Arp;
-use bp::audio::vision::Seer;
 use bp::audio::{Audio, Renderer};
 use bp::face::{Face, Faced};
 use bp::fx::{Kind, Params, Slot};
@@ -56,7 +55,7 @@ fn keyed(source: f64) -> Project {
 }
 
 fn open(project: &Project) -> (Audio, Renderer) {
-    let (mut audio, renderer) = Audio::open(SAMPLE_RATE, BLOCK, Seer::Inline);
+    let (mut audio, renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
     audio.sync(project, None, &[], &[]);
     for (track, midi) in NOTES {
         audio.note_on(track, midi, VELOCITY);

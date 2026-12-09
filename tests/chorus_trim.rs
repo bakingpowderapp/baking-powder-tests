@@ -1,7 +1,6 @@
 use bp::app::{App, Event, Request};
 use bp::arp::Arp;
 use bp::audio::Audio;
-use bp::audio::vision::Seer;
 use bp::browser::{Found, Item};
 use bp::core::Params as CoreParams;
 use bp::core::params::Envelope;
@@ -47,7 +46,7 @@ fn rendered(rack: Vec<Row>) -> Vec<f32> {
     let mut project = Project::new();
     project.tracks.truncate(1);
     project.tracks[0].rack = [midi(Arp::DEFAULT), Row::Core(core_layer(1.0, click()))].into_iter().chain(rack).collect();
-    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, Seer::Inline);
+    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
     renderer.patient();
     renderer.start_workers(0, || None);
     audio.sync(&project, None, &[], &[]);

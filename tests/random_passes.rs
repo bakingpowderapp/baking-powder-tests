@@ -1,5 +1,4 @@
 use bp::arp::{Arp, Articulation, Style};
-use bp::audio::vision::Seer;
 use bp::audio::{Audio, Renderer};
 use bp::core::Params as Patch;
 use bp::core::params::Envelope;
@@ -44,7 +43,7 @@ fn scattered_line() -> Project {
 }
 
 fn open(project: &Project) -> (Audio, Renderer) {
-    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, Seer::Inline);
+    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
     renderer.patient();
     renderer.start_workers(0, || None);
     audio.sync(project, None, &[], &[]);

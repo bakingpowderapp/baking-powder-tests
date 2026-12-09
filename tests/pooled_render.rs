@@ -1,6 +1,5 @@
 use bp::arp::{Arp, Articulation};
 use bp::audio::Audio;
-use bp::audio::vision::Seer;
 use bp::core::{FilterMode, Params};
 use bp::fx::params::{Freak, FreakSlope, Lookahead, MotionMode};
 use bp::fx::params::freak::Order;
@@ -186,7 +185,7 @@ fn tap(audio: &Audio, block: usize) {
 
 fn render_told(project: &Project, block: usize, helpers: usize, range: Option<(f64, f64)>, beats: f64, tell: impl Fn(&Audio, usize)) -> Take {
     let frames = (beats * FRAMES_PER_BEAT) as usize;
-    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, block, Seer::Inline);
+    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, block, support::inline());
     renderer.patient();
     renderer.start_workers(helpers, || None);
     audio.sync(project, None, &[], &[hits()]);

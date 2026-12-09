@@ -1,6 +1,5 @@
 use bp::arp::Arp;
 use bp::audio::Audio;
-use bp::audio::vision::Seer;
 use bp::core::Params;
 use bp::core::params::{Envelope, Lfo, Modulator, Shape, Target};
 use bp::face::{CELL, Faced, PITCH, READOUT_ROWS, View};
@@ -22,7 +21,7 @@ fn run(patch: Params) -> Vec<Vec<f32>> {
     let mut project = Project::new();
     project.tracks.truncate(1);
     project.tracks[0].rack = vec![midi(Arp::DEFAULT), Row::Core(core_layer(0.5, patch))];
-    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, Seer::Inline);
+    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
     audio.sync(&project, None, &[], &[]);
     audio.note_on(0, 60, VELOCITY);
     audio.play(0.0);

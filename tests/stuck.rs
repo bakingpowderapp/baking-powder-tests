@@ -1,6 +1,5 @@
 use bp::arp::{Arp, Articulation};
 use bp::audio::Audio;
-use bp::audio::vision::Seer;
 use bp::core::Params;
 use bp::project::{Clip, Note, Project, Row, VELOCITY, ticks};
 use std::num::NonZeroUsize;
@@ -37,7 +36,7 @@ fn project() -> Project {
 }
 
 fn peaks_around_stop(project: &Project, blocks: usize, seek: Option<f64>) -> (f32, f32) {
-    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, Seer::Inline);
+    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
     audio.sync(project, None, &[], &[]);
     audio.set_loop(Some((0.0, LOOP_BEATS)));
     audio.play(0.0);

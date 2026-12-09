@@ -1,6 +1,5 @@
 use bp::arp::Arp;
 use bp::audio::Audio;
-use bp::audio::vision::Seer;
 use bp::core::Params;
 use bp::division::Division;
 use bp::project::{Project, Row};
@@ -24,7 +23,7 @@ fn percussive_arp() -> Project {
 }
 
 fn onsets_while_holding(project: &Project, block: usize) -> Vec<usize> {
-    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, block, Seer::Inline);
+    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, block, support::inline());
     audio.sync(project, None, &[], &[]);
     audio.note_on(0, 60, 127);
     let (mut l, mut r) = (vec![0.0; block], vec![0.0; block]);

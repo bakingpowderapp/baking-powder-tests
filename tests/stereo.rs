@@ -1,6 +1,5 @@
 use bp::arp::Arp;
 use bp::audio::Audio;
-use bp::audio::vision::Seer;
 use bp::fx::{Kind, Params, Slot};
 use bp::project::{Project, Row};
 use support::{AUDIBLE, BLOCK, BLOCKS, SAMPLE_RATE, core, first_difference, midi, peak};
@@ -11,7 +10,7 @@ const INAUDIBLE: f32 = 1e-4;
 fn run(edits: &[(usize, Vec<Row>)]) -> (Vec<Vec<f32>>, Vec<Vec<f32>>) {
     let mut project = Project::new();
     project.tracks.truncate(1);
-    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, Seer::Inline);
+    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
     audio.sync(&project, None, &[], &[]);
     audio.note_on(0, 60, 127);
     audio.play(0.0);

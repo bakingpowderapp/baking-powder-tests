@@ -1,6 +1,5 @@
 use bp::arp::Arp;
 use bp::audio::{Audio, CoreSolo};
-use bp::audio::vision::Seer;
 use bp::fx::Kind;
 use bp::project::{Project, Row, VELOCITY};
 use support::{AUDIBLE, BLOCK, BLOCKS, BOTH, CORE_ROW, LEVEL, SAMPLE_RATE, core, first_difference, half_wet, midi, peak};
@@ -16,7 +15,7 @@ fn two_tracks(first: Vec<Row>) -> Project {
 }
 
 fn run(project: &Project, solos: &[Option<CoreSolo>]) -> (Vec<Vec<f32>>, Vec<Vec<f32>>) {
-    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, Seer::Inline);
+    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
     audio.sync(project, None, solos, &[]);
     for &(track, midi) in &BOTH {
         audio.note_on(track, midi, VELOCITY);

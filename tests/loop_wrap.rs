@@ -1,6 +1,5 @@
 use bp::arp::{Arp, Articulation};
 use bp::audio::Audio;
-use bp::audio::vision::Seer;
 use bp::core::Params;
 use bp::project::{Clip, Note, Project, Row, TICKS_PER_BEAT, VELOCITY};
 use support::{AUDIBLE, BLOCK, FRAMES_PER_BEAT, SAMPLE_RATE, SILENT, core_layer, midi};
@@ -33,7 +32,7 @@ fn peak_between(out: &[f32], beats: (f64, f64)) -> f32 {
 
 #[test]
 fn a_note_across_the_loop_end_is_released_at_the_wrap() {
-    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, Seer::Inline);
+    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
     audio.sync(&project(), None, &[], &[]);
     audio.set_loop(Some((0.0, LOOP_BEATS)));
     audio.play(0.0);

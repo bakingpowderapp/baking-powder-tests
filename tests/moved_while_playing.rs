@@ -1,6 +1,5 @@
 use bp::arp::{Arp, Articulation};
 use bp::audio::{Audio, Renderer};
-use bp::audio::vision::Seer;
 use bp::core::Params;
 use bp::core::params::Envelope;
 use bp::project::{Clip, Note, Project, Row, TICKS_PER_BEAT, VELOCITY};
@@ -42,7 +41,7 @@ fn render(renderer: &mut Renderer, frames: usize) -> Vec<f32> {
 }
 
 fn play(first: &[(u8, f32)], then: &[(u8, f32)]) -> (Vec<f32>, Vec<f32>) {
-    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, Seer::Inline);
+    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
     audio.sync(&project(first), None, &[], &[]);
     audio.play(0.0);
     let before = render(&mut renderer, beat_frame(1));

@@ -1,6 +1,5 @@
 use bp::arp::{Arp, Articulation};
 use bp::audio::Audio;
-use bp::audio::vision::Seer;
 use bp::core::Params as CoreParams;
 use bp::core::params::Envelope;
 use bp::fx::params::{Delay, DelayMode, Reverb};
@@ -46,7 +45,7 @@ fn rendered(effect: Row) -> Vec<f32> {
     let mut project = Project::new();
     project.tracks.truncate(1);
     project.tracks[0].rack = vec![midi(Arp::DEFAULT), Row::Core(core_layer(1.0, sine())), effect];
-    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, Seer::Inline);
+    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
     renderer.patient();
     renderer.start_workers(0, || None);
     audio.sync(&project, None, &[], &[]);
@@ -123,7 +122,7 @@ fn played(effect: Row) -> Vec<Stereo> {
     project.tracks[0].rack = vec![midi(Arp::DEFAULT), Row::Core(core_layer(1.0, sine())), effect];
     let notes = vec![Note { pitch: KEY, start: NOTE_BEAT, length: NOTE_BEATS, velocity: VELOCITY, articulation: Articulation::PLAIN }];
     project.tracks[0].clips = vec![Clip { start: 0, length: SONG_BEATS * TICKS_PER_BEAT, label: String::new(), notes, file: None }];
-    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, Seer::Inline);
+    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
     renderer.patient();
     renderer.start_workers(0, || None);
     audio.sync(&project, None, &[], &[]);

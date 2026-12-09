@@ -1,6 +1,5 @@
 use bp::arp::{Arp, Articulation};
 use bp::audio::{Audio, Renderer};
-use bp::audio::vision::Seer;
 use bp::core::Params;
 use bp::project::{Clip, Note, Project, Row, TICKS_PER_BAR, VELOCITY};
 use support::{FRAMES_PER_BEAT, SAMPLE_RATE, SILENT, core_layer, midi};
@@ -57,7 +56,7 @@ fn spans(samples: &[f32]) -> Vec<(usize, usize)> {
 }
 
 fn held_length(hold: usize, block: usize) -> usize {
-    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, block, Seer::Inline);
+    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, block, support::inline());
     audio.sync(&project(false), None, &[], &[]);
     audio.note_on(0, PITCH, VELOCITY);
     let mut out = Vec::new();
@@ -70,7 +69,7 @@ fn held_length(hold: usize, block: usize) -> usize {
 }
 
 fn song_span(block: usize) -> (usize, usize) {
-    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, block, Seer::Inline);
+    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, block, support::inline());
     audio.sync(&project(true), None, &[], &[]);
     audio.play(0.0);
     let mut out = Vec::new();

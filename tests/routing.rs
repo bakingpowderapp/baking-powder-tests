@@ -1,6 +1,5 @@
 use bp::arp::Arp;
 use bp::audio::Audio;
-use bp::audio::vision::Seer;
 use bp::core::Params;
 use bp::fx::Kind;
 use bp::project::{Project, Row, VELOCITY};
@@ -22,7 +21,7 @@ fn quiet() -> Project {
 }
 
 fn run(mut project: Project, held: &[(usize, u8)], solo: Option<usize>, edits: &[(usize, Edit)]) -> (Vec<Vec<f32>>, Vec<Vec<f32>>) {
-    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, Seer::Inline);
+    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
     audio.sync(&project, solo, &[], &[]);
     for &(track, midi) in held {
         audio.note_on(track, midi, VELOCITY);

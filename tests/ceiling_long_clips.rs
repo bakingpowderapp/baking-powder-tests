@@ -1,5 +1,4 @@
 use bp::app::{App, Event};
-use bp::audio::vision::Seer;
 use bp::audio::{Audio, Renderer};
 use bp::draw::{Fill, Rect, Tone};
 use bp::face::FRAME;
@@ -185,7 +184,7 @@ fn drag_top(live: &mut Live, view: View, to: f64) -> Vec<String> {
 }
 
 fn reference(project: &Project) -> Reference {
-    let (mut audio, renderer) = Audio::open(SAMPLE_RATE, BLOCK, Seer::Inline);
+    let (mut audio, renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
     audio.sync(project, None, &[], &[vocal()]);
     audio.play(0.0);
     Reference { _audio: audio, renderer }

@@ -2,7 +2,6 @@ use bp::app::{App, Event};
 use bp::arp::Arp;
 use bp::keyboard::Key;
 use bp::audio::Audio;
-use bp::audio::vision::Seer;
 use bp::fx::{Kind, Params, Slot};
 use bp::project::{Project, Row, Track, VELOCITY};
 use support::{AUDIBLE, BLOCK, BLOCKS, HEIGHT, LEVEL, SAMPLE_RATE, SILENT, WIDTH, core, core_layer, peak, remembered, struck};
@@ -88,7 +87,7 @@ fn silenced(project: &Project, tracks: &[usize]) -> Project {
 }
 
 fn run(project: &Project) -> Vec<Vec<f32>> {
-    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, Seer::Inline);
+    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
     audio.sync(project, None, &[], &[]);
     let sounding = project.tracks.iter().enumerate().filter(|(_, track)| !track.group).map(|(track, _)| track);
     for (track, midi) in sounding.zip(MIDI) {

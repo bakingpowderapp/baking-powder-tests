@@ -1,6 +1,5 @@
 use bp::arp::Arp;
 use bp::audio::Audio;
-use bp::audio::vision::Seer;
 use bp::core::Params;
 use bp::fx::{Kind, Slot};
 use bp::project::{Aim, Clip, Curve, Node, Project, Row, TICKS_PER_BEAT};
@@ -26,7 +25,7 @@ fn project(rack: Vec<Row>, curves: Vec<Curve>) -> Project {
 }
 
 fn play(project: &Project) -> Vec<f32> {
-    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, Seer::Inline);
+    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
     audio.sync(project, None, &[], &[]);
     audio.play(0.0);
     let total = (BAR_BEATS * FRAMES_PER_BEAT) as usize;

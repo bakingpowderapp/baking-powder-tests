@@ -1,5 +1,4 @@
 use bp::arp::{Arp, Articulation};
-use bp::audio::vision::Seer;
 use bp::audio::{Audio, Renderer, Tail};
 use bp::core::Params;
 use bp::fx::params::{Freak, FreakSlope};
@@ -101,7 +100,7 @@ struct Player {
 
 impl Player {
     fn new(project: &Project, from: f64, range: Option<(f64, f64)>) -> Player {
-        let (mut audio, mut renderer) = Audio::open(RATE, MAX_FRAMES, Seer::Inline);
+        let (mut audio, mut renderer) = Audio::open(RATE, MAX_FRAMES, support::inline());
         renderer.patient();
         audio.sync(project, None, &[], &waves());
         audio.set_loop(range);

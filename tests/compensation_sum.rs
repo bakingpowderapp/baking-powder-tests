@@ -1,6 +1,5 @@
 use bp::arp::{Arp, Articulation};
 use bp::audio::Audio;
-use bp::audio::vision::Seer;
 use bp::core::Params;
 use bp::fx::params::{Freak, FreakSlope};
 use bp::fx::{self, Kind, Slot};
@@ -79,7 +78,7 @@ fn all_seventy_one() -> Project {
 }
 
 fn render(project: &Project, waves: &[Arc<Wave>]) -> (Vec<f32>, usize) {
-    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, Seer::Inline);
+    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
     audio.sync(project, None, &[], waves);
     let output = audio.timing().output;
     audio.play(0.0);

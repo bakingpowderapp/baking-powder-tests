@@ -1,5 +1,4 @@
 use bp::arp::{Arp, Articulation};
-use bp::audio::vision::Seer;
 use bp::audio::{Audio, Renderer};
 use bp::core::Params;
 use bp::division::Division;
@@ -143,7 +142,7 @@ fn the_render_path_never_touches_the_heap() {
     project.tracks[0].automation.lfos.push(LaneLfo { amount: 0.5, sync: false, rate_hz: 2.0, ..LaneLfo::blank(Aim::knob(CORE_ROW, "OSC 1", "LEVEL")) });
     project.tracks[0].automation.lfos.push(LaneLfo { amount: 0.5, shape: LfoShape::Random, clock: LfoClock::Note, ..LaneLfo::blank(Aim::knob(CORE_ROW, "OSC 2", "LEVEL")) });
     project.metronome = true;
-    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, Seer::Inline);
+    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
     audio.sync(&project, None, &[], &[]);
     audio.set_loop(Some((0.0, 4.0)));
     audio.note_on(1, 48, 127);
@@ -166,7 +165,7 @@ fn no_kind_of_row_touches_the_heap_on_the_render_path() {
         let mut project = Project::new();
         project.tracks[0].rack = [midi(Arp::DEFAULT), core(1.0)].into_iter().chain(rows).collect();
         project.tracks[0].clips.push(Clip::chord(0, String::new(), &CHORD));
-        let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, Seer::Inline);
+        let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
         audio.sync(&project, None, &[], &[]);
         audio.set_loop(Some((0.0, LOOP_BEATS)));
         audio.play(0.0);
@@ -188,7 +187,7 @@ fn no_kind_of_row_touches_the_heap_on_the_render_path() {
 #[test]
 fn the_render_path_never_touches_the_heap_with_rings_at_rest_or_across_a_plan_swap() {
     let wave = pulses();
-    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, Seer::Inline);
+    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
     audio.sync(&latent(SHORT_MS), None, &[], std::slice::from_ref(&wave));
     assert_eq!((audio.timing().tracks[1].latency, audio.timing().tracks[2].latency, audio.timing().output), (SHORT, LINEAR, LINEAR), "wanted the limiter at {SHORT}, the linear-phase split at {LINEAR} and the output at {LINEAR}");
     audio.set_loop(Some((0.0, LOOP_BEATS)));
@@ -217,7 +216,7 @@ fn editing_the_project_as_it_plays_never_touches_the_heap_on_the_render_path() {
     let mut project = Project::new();
     project.tracks[0].rack = vec![midi(Arp::DEFAULT), Row::Core(Layer::DEFAULT), effect(Kind::Delay)];
     project.tracks[0].clips.push(Clip::chord(0, String::new(), &[60, 64, 67]));
-    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, Seer::Inline);
+    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
     audio.sync(&project, None, &[], &[]);
     audio.set_loop(Some((0.0, 4.0)));
     audio.note_on(1, 48, VELOCITY);

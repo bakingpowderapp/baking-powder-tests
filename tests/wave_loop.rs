@@ -1,6 +1,5 @@
 use bp::app::{App, Event, Request};
 use bp::audio::{Audio, Renderer};
-use bp::audio::vision::Seer;
 use bp::draw::{Fill, Rect, Tone};
 use bp::face::{CELL, FRAME, PITCH};
 use bp::grid::PLAYHEAD_W;
@@ -130,7 +129,7 @@ fn check(onsets: &[usize], slack: usize) {
 #[test]
 fn a_loop_shorter_than_a_beat_wraps() {
     let wave = Arc::new(Wave::parse(String::from(NAME), String::from(PATH), &burst()).expect("wanted the burst file to read"));
-    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, Seer::Inline);
+    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
     audio.sync(&project(), None, &[], &[wave]);
     audio.set_loop(Some(LOOP));
     audio.play(LOOP.0);

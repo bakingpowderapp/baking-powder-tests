@@ -1,7 +1,6 @@
 use bp::app::App;
 use bp::arp::{Arp, Articulation, Style};
 use bp::audio::{self, Audio};
-use bp::audio::vision::Seer;
 use bp::core::Params;
 use bp::core::params::{Envelope, Osc};
 use bp::division::Division;
@@ -258,7 +257,7 @@ impl Playback {
         if self.looped.is_none() && self.start == 0.0 {
             return song_render(project, self.frames());
         }
-        let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, Seer::Inline);
+        let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
         renderer.patient();
         renderer.start_workers(0, || None);
         audio.sync(project, None, &[], &[]);

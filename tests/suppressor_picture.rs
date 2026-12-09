@@ -1,5 +1,4 @@
 use bp::arp::Arp;
-use bp::audio::vision::Seer;
 use bp::audio::{Audio, Renderer};
 use bp::core::Params;
 use bp::fx::params::Suppressor;
@@ -38,7 +37,7 @@ fn played() -> (Audio, Renderer) {
     let mut project = Project::new();
     project.tracks.truncate(1);
     project.tracks[TRACK].rack = vec![midi(Arp::DEFAULT), sine_core(), suppressing()];
-    let (mut audio, renderer) = Audio::open(SAMPLE_RATE, BLOCK, Seer::Inline);
+    let (mut audio, renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
     audio.sync(&project, None, &[], &[]);
     audio.aim(Scope::Insert, Host::Track(TRACK).insert(ROW));
     audio.note_on(TRACK, MIDDLE_C, VELOCITY);

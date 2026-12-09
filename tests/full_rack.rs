@@ -1,6 +1,5 @@
 use bp::arp::Arp;
 use bp::audio::Audio;
-use bp::audio::vision::Seer;
 use bp::fx::{Kind, Slot};
 use bp::project::{Layer, Project, RACK_ROWS, Row};
 use support::{AUDIBLE, BLOCK, BLOCKS, CORE_ROW, SAMPLE_RATE, first_difference, midi, peak};
@@ -13,7 +12,7 @@ const WET: f64 = 0.1;
 fn run(edits: &[(usize, Vec<Row>)]) -> Vec<Vec<f32>> {
     let mut project = Project::new();
     project.tracks.truncate(1);
-    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, Seer::Inline);
+    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
     audio.sync(&project, None, &[], &[]);
     audio.note_on(0, 60, 127);
     audio.play(0.0);

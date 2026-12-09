@@ -2,7 +2,6 @@ use bp::app::{App, Event};
 use bp::arp::Arp;
 use bp::keyboard::Key;
 use bp::audio::{Audio, Renderer};
-use bp::audio::vision::Seer;
 use bp::draw::Tone;
 use bp::fx::params::Utility;
 use bp::fx::{Kind, Params, Slot};
@@ -66,7 +65,7 @@ fn ungrouped() -> Project {
 }
 
 fn open(project: &Project, send_solo: Option<usize>, notes: &[(usize, u8)]) -> (Audio, Renderer) {
-    let (mut audio, renderer) = Audio::open(SAMPLE_RATE, BLOCK, Seer::Inline);
+    let (mut audio, renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
     audio.sync(project, send_solo, &[], &[]);
     for &(track, midi) in notes {
         audio.note_on(track, midi, VELOCITY);

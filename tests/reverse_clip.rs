@@ -1,6 +1,5 @@
 use bp::app::{App, Event, Request};
 use bp::audio::Audio;
-use bp::audio::vision::Seer;
 use bp::draw::{Fill, Rect, Tone};
 use bp::face::{CELL, FRAME, PITCH};
 use bp::grid::PLAYHEAD_W;
@@ -107,7 +106,7 @@ fn reverse_cell(body: Rect) -> Rect {
 }
 
 fn render(project: &Project, waves: &[Arc<Wave>]) -> Vec<f32> {
-    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, Seer::Inline);
+    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
     audio.sync(project, None, &[], waves);
     audio.play(0.0);
     let (mut l, mut r) = (vec![0.0; BLOCK], vec![0.0; BLOCK]);

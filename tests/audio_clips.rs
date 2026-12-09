@@ -1,6 +1,5 @@
 use bp::arp::Arp;
 use bp::audio::{Audio, Tail};
-use bp::audio::vision::Seer;
 use bp::fx::{Kind, Slot};
 use bp::json::{self, Json};
 use bp::project::{Clip, File, Layer, Project, Row, TICKS_PER_BEAT, Track, joined};
@@ -59,7 +58,7 @@ fn project(clips: Vec<Clip>) -> Project {
 }
 
 fn render(project: &Project, waves: &[Arc<Wave>], from: f64, frames: usize) -> Vec<f32> {
-    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, Seer::Inline);
+    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
     audio.sync(project, None, &[], waves);
     audio.play(from);
     let (mut l, mut r) = (vec![0.0; BLOCK], vec![0.0; BLOCK]);
@@ -180,7 +179,7 @@ fn effects_the_fader_mute_and_a_solo_elsewhere_act_after_the_pour() {
 #[test]
 fn stopping_fades_the_file_out_within_a_block_then_stays_silent() {
     let waves = [wave(PATH, RATE, &held(2.0, RATE, HALF))];
-    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, Seer::Inline);
+    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
     audio.sync(&project(vec![clip(0, 8)]), None, &[], &waves);
     audio.play(0.0);
     let (mut l, mut r) = (vec![0.0; BLOCK], vec![0.0; BLOCK]);

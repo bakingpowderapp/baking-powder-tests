@@ -1,4 +1,3 @@
-use bp::audio::vision::Seer;
 use bp::audio::{Audio, Renderer, Tail};
 use bp::fx::params::{Delay, DelayMode, Freak, FreakSlope, Lookahead};
 use bp::fx::{Kind, Params, Slot};
@@ -137,7 +136,7 @@ struct Session {
 
 impl Session {
     fn open(project: &Project, waves: &[Arc<Wave>]) -> Session {
-        let (mut audio, renderer) = Audio::open(SAMPLE_RATE, BLOCK, Seer::Inline);
+        let (mut audio, renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
         audio.sync(project, None, &[], waves);
         Session { audio, renderer, waves: waves.to_vec(), out: Vec::new() }
     }

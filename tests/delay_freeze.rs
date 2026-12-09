@@ -1,6 +1,5 @@
 use bp::arp::{Arp, Articulation};
 use bp::audio::Audio;
-use bp::audio::vision::Seer;
 use bp::core::Params as CoreParams;
 use bp::core::params::Envelope;
 use bp::face::Faced;
@@ -64,7 +63,7 @@ fn lane() -> Curve {
 }
 
 fn play(by_lane: bool) -> Vec<f32> {
-    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, Seer::Inline);
+    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
     renderer.patient();
     renderer.start_workers(0, || None);
     let mut project = song();

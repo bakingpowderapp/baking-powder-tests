@@ -116,7 +116,7 @@ fn block(renderer: &mut Renderer) -> Vec<f32> {
 }
 
 fn changed(first: &Project, at: usize, then: &Project, alone: Option<usize>) -> Vec<Vec<f32>> {
-    let (mut audio, mut renderer) = opened(first, alone, Seer::Inline);
+    let (mut audio, mut renderer) = opened(first, alone, support::inline());
     audio.play(0.0);
     (0..BLOCKS)
         .map(|index| {
@@ -133,7 +133,7 @@ fn live(project: &Project, alone: Option<usize>) -> Vec<Vec<f32>> {
 }
 
 fn restarted(first: &Project, then: &Project, alone: Option<usize>) -> Vec<Vec<f32>> {
-    let (mut audio, mut renderer) = opened(first, alone, Seer::Inline);
+    let (mut audio, mut renderer) = opened(first, alone, support::inline());
     audio.play(0.0);
     (0..BLOCKS)
         .map(|index| {
@@ -290,7 +290,7 @@ fn a_member_silenced_by_a_solo_sends_nothing() {
 fn a_muted_track_played_live_while_stopped_sends_nothing() {
     let silent = muted(&two(Vec::new()), SENDER);
     let render = |project: &Project| -> Vec<Vec<f32>> {
-        let (audio, mut renderer) = opened(project, Some(SEND_A), Seer::Inline);
+        let (audio, mut renderer) = opened(project, Some(SEND_A), support::inline());
         audio.note_on(SENDER, LIVE_PITCH, VELOCITY);
         (0..BLOCKS).map(|_| block(&mut renderer)).collect()
     };

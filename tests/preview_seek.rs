@@ -1,6 +1,5 @@
 use bp::app::{App, Event, Request};
 use bp::arp::Arp;
-use bp::audio::vision::Seer;
 use bp::audio::{Audio, Cue, Renderer};
 use bp::browser::{Found, Item};
 use bp::draw::{Fill, Rect, Tone};
@@ -65,7 +64,7 @@ fn blocks(renderer: &mut Renderer, count: usize) -> [Vec<f32>; 2] {
 }
 
 fn song_under(seeks: [Option<f64>; 2]) -> ([Vec<f32>; 2], Vec<f64>) {
-    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, Seer::Inline);
+    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
     renderer.patient();
     renderer.start_workers(0, || None);
     audio.sync(&song(), None, &[], &[]);
@@ -148,7 +147,7 @@ fn shown_at(app: &mut App, (x, y): (i32, i32)) -> bool {
 
 #[test]
 fn a_seek_plays_the_preview_on_from_the_place_asked_forwards_or_back_through_a_crossfade() {
-    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, MAX_FRAMES, Seer::Inline);
+    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, MAX_FRAMES, support::inline());
     audio.sync(&Project::new(), None, &[], &[]);
     audio.preview(Some(looped(&ramp())));
     let [played, _] = blocks(&mut renderer, 4);
@@ -170,7 +169,7 @@ fn a_seek_in_the_preview_leaves_the_song_exactly_as_it_plays_without_one() {
 
 #[test]
 fn a_preview_in_time_with_the_song_jumps_by_whole_beats_while_it_plays_and_to_the_place_asked_when_parked() {
-    let (mut parked, mut renderer) = Audio::open(SAMPLE_RATE, MAX_FRAMES, Seer::Inline);
+    let (mut parked, mut renderer) = Audio::open(SAMPLE_RATE, MAX_FRAMES, support::inline());
     parked.sync(&song(), None, &[], &[]);
     let cue = in_time(&mut parked);
     parked.preview(Some(cue));
@@ -179,7 +178,7 @@ fn a_preview_in_time_with_the_song_jumps_by_whole_beats_while_it_plays_and_to_th
     blocks(&mut renderer, 1);
     let landed = place(&parked) - BLOCK as f64;
     assert!((landed - 0.7 * LOOP_FRAMES as f64).abs() < 1e-6, "wanted a parked song to let the preview land exactly 0.7 of the way through, at frame {}, got frame {landed}", 0.7 * LOOP_FRAMES as f64);
-    let (mut playing, mut renderer) = Audio::open(SAMPLE_RATE, MAX_FRAMES, Seer::Inline);
+    let (mut playing, mut renderer) = Audio::open(SAMPLE_RATE, MAX_FRAMES, support::inline());
     playing.sync(&song(), None, &[], &[]);
     playing.play(0.0);
     blocks(&mut renderer, 1);

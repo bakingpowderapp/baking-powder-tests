@@ -1,6 +1,5 @@
 use bp::arp::{Arp, Articulation};
 use bp::audio::Audio;
-use bp::audio::vision::Seer;
 use bp::core::Params as CoreParams;
 use bp::core::params::Envelope;
 use bp::fx::params::{Delay, DelayMode, Reverb};
@@ -31,7 +30,7 @@ fn chained(ahead: Row) -> Project {
 }
 
 fn play_through(project: &Project) -> Vec<f32> {
-    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, Seer::Inline);
+    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
     audio.sync(project, None, &[], &[]);
     audio.play(0.0);
     let frames = (SECONDS * SAMPLE_RATE) as usize;

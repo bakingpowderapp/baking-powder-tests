@@ -1,6 +1,5 @@
 use bp::arp::Arp;
 use bp::audio::Audio;
-use bp::audio::vision::Seer;
 use bp::core::Params as Patch;
 use bp::fx::params::Utility;
 use bp::fx::{Kind, Params, Slot};
@@ -33,7 +32,7 @@ fn project() -> Project {
 }
 
 fn held(sizes: impl Iterator<Item = usize>) -> [Vec<f32>; 2] {
-    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, MAX_FRAMES, Seer::Inline);
+    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, MAX_FRAMES, support::inline());
     audio.sync(&project(), None, &[], &[]);
     for midi in CHORD {
         audio.note_on(0, midi, VELOCITY);

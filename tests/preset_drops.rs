@@ -1,7 +1,6 @@
 use bp::app::{App, Event, Opened, Request};
 use bp::arp::Arp;
 use bp::audio::Audio;
-use bp::audio::vision::Seer;
 use bp::browser::{Found, Item};
 use bp::draw::Rect;
 use bp::face::{self, CELL, FRAME, PITCH, W};
@@ -123,7 +122,7 @@ fn all_racks(project: &Project) -> Vec<Vec<Row>> {
 }
 
 fn heard(project: &Project) -> f32 {
-    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, Seer::Inline);
+    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
     audio.sync(project, None, &[], &[]);
     audio.note_on(0, 60, VELOCITY);
     audio.play(0.0);

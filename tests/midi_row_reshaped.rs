@@ -1,5 +1,4 @@
 use bp::arp::{Arp, Articulation};
-use bp::audio::vision::Seer;
 use bp::audio::{Audio, Renderer};
 use bp::core::Params;
 use bp::core::params::Envelope;
@@ -45,7 +44,7 @@ fn render(renderer: &mut Renderer, frames: usize) -> Vec<f32> {
 }
 
 fn reshaped(first: Vec<Row>, then: Vec<Row>) -> (Vec<f32>, Vec<f32>) {
-    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, Seer::Inline);
+    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
     renderer.patient();
     renderer.start_workers(0, || None);
     audio.sync(&project(first), None, &[], &[]);

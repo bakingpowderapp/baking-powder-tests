@@ -1,5 +1,4 @@
 use bp::audio::Tail;
-use bp::audio::vision::Seer;
 use bp::audio::{Audio, Renderer};
 use bp::fx::{Kind, Params, Slot};
 use bp::project::{Clip, Project, Row, TICKS_PER_BEAT, Timing, Track};
@@ -108,7 +107,7 @@ fn the_plan_clamps_the_dry_track_at_the_cap_and_counts_the_excess() {
 fn a_path_past_the_cap_plays_late_by_the_excess_the_plan_reports() {
     let waves = [click()];
     let project = project();
-    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, Seer::Inline);
+    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
     audio.sync(&project, None, &[], &waves);
     let timing = audio.timing();
     let (dry_at, group_at) = (AT + timing.tracks[DRY].to_master, AT + timing.output);

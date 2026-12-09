@@ -1,6 +1,5 @@
 use bp::app::{App, Event};
 use bp::arp::Arp;
-use bp::audio::vision::Seer;
 use bp::audio::{Audio, Renderer};
 use bp::draw::{Fill, Rect, Tone};
 use bp::face::LABEL_SCALE;
@@ -100,7 +99,7 @@ fn saved(project: &Project) -> Project {
 }
 
 fn heard(project: &Project, wave: &Arc<Wave>) -> (Timing, Vec<usize>) {
-    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, Seer::Inline);
+    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
     audio.sync(project, None, &[], std::slice::from_ref(wave));
     audio.play(0.0);
     let mut onsets = Onsets::default();

@@ -1,5 +1,4 @@
 use bp::audio::Audio;
-use bp::audio::vision::Seer;
 use bp::fx::params::{Freak, FreakSlope, Lookahead};
 use bp::fx::{self, Kind, Slot};
 use bp::project::{Clip, Project, Row, TICKS_PER_BEAT, Timing, Track};
@@ -123,7 +122,7 @@ fn audio_project(tracks: Vec<Track>) -> Project {
 }
 
 fn render(project: &Project) -> (Vec<f32>, usize) {
-    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, Seer::Inline);
+    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
     audio.sync(project, None, &[], &waves());
     let output = audio.timing().output;
     audio.play(0.0);

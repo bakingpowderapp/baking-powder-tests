@@ -1,6 +1,5 @@
 use bp::app::{App, Event, Opened};
 use bp::arp::Arp;
-use bp::audio::vision::Seer;
 use bp::audio::{Audio, Renderer};
 use bp::face::{Face, Faced};
 use bp::fx::{Kind, Slot};
@@ -38,7 +37,7 @@ fn song(source: Option<usize>, pre: bool) -> Project {
 }
 
 fn open(project: &Project, notes: &[(usize, u8)]) -> (Audio, Renderer) {
-    let (mut audio, renderer) = Audio::open(SAMPLE_RATE, BLOCK, Seer::Inline);
+    let (mut audio, renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
     audio.sync(project, None, &[], &[]);
     for &(track, midi) in notes {
         audio.note_on(track, midi, VELOCITY);

@@ -1,6 +1,5 @@
 use bp::arp::{Arp, Articulation};
 use bp::audio::Audio;
-use bp::audio::vision::Seer;
 use bp::core::Params;
 use bp::division::Division;
 use bp::face::Drawn;
@@ -44,7 +43,7 @@ fn project(latent: bool) -> Project {
 }
 
 fn render(project: &Project) -> (Vec<f32>, usize) {
-    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, Seer::Inline);
+    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
     audio.sync(project, None, &[], &[]);
     let output = audio.timing().output;
     audio.play(0.0);

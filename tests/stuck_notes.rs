@@ -1,5 +1,4 @@
 use bp::arp::Arp;
-use bp::audio::vision::Seer;
 use bp::audio::{Audio, Renderer};
 use bp::project::{Clip, Project};
 use support::{BLOCK, LEVEL, SAMPLE_RATE, core, midi, peak_of};
@@ -38,7 +37,7 @@ fn rendered(renderer: &mut Renderer, seconds: f64) -> Vec<f32> {
 
 #[test]
 fn stop_silences_a_song_holding_more_notes_than_an_old_table_could_track() {
-    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, Seer::Inline);
+    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
     audio.sync(&dense(), None, &[], &[]);
     audio.play(0.0);
     let sounding = rendered(&mut renderer, SOUNDING_SECONDS);

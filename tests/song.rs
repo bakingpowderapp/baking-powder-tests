@@ -1,6 +1,5 @@
 use bp::arp::{Arp, Articulation};
 use bp::audio::Audio;
-use bp::audio::vision::Seer;
 use bp::core::Params;
 use bp::project::{Clip, Note, Project, Row, TICKS_PER_BAR, VELOCITY};
 use support::{BLOCK, FRAMES_PER_BEAT, Onsets, SAMPLE_RATE, WITHIN, beat_frame, core_layer, midi};
@@ -26,7 +25,7 @@ fn project(notes: bool, metronome: bool) -> Project {
 }
 
 fn play(project: &Project) -> (Vec<usize>, u16) {
-    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, Seer::Inline);
+    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
     audio.sync(project, None, &[], &[]);
     audio.set_loop(Some((0.0, LOOP_BEATS as f64)));
     audio.play(0.0);

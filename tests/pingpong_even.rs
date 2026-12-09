@@ -1,6 +1,5 @@
 use bp::arp::Arp;
 use bp::audio::Audio;
-use bp::audio::vision::Seer;
 use bp::core::Params as CoreParams;
 use bp::core::params::Envelope;
 use bp::fx::params::{Delay, DelayMode, Filter};
@@ -35,7 +34,7 @@ fn rendered() -> (Vec<f32>, Vec<f32>) {
     let mut project = Project::new();
     project.tracks.truncate(1);
     project.tracks[0].rack = vec![midi(Arp::DEFAULT), Row::Core(core_layer(1.0, low_sine())), even_ping_pong()];
-    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, Seer::Inline);
+    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
     renderer.patient();
     renderer.start_workers(0, || None);
     audio.sync(&project, None, &[], &[]);

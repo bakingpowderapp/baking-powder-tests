@@ -1,5 +1,4 @@
 use bp::arp::{Arp, Articulation};
-use bp::audio::vision::Seer;
 use bp::audio::{Audio, Renderer};
 use bp::core::Params;
 use bp::division::Division;
@@ -281,7 +280,7 @@ struct Take {
 
 impl Take {
     fn new(project: Project, rate: i128, held: bool, range: Option<(i128, i128)>) -> Take {
-        let (mut audio, mut renderer) = Audio::open(rate as f64, MAX_FRAMES, Seer::Inline);
+        let (mut audio, mut renderer) = Audio::open(rate as f64, MAX_FRAMES, support::inline());
         renderer.patient();
         let waves = [burst()];
         audio.sync(&project, None, &[], &waves);

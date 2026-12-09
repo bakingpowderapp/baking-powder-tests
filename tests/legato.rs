@@ -1,6 +1,5 @@
 use bp::arp::{Arp, Articulation};
 use bp::audio::Audio;
-use bp::audio::vision::Seer;
 use bp::core::Params;
 use bp::project::{Clip, Note, Project, Row, TICKS_PER_BEAT, VELOCITY};
 use support::{SAMPLE_RATE, core_layer, midi, peak_of};
@@ -27,7 +26,7 @@ fn project(bpm: f64) -> Project {
 }
 
 fn play(project: &Project, block: usize) -> Vec<f32> {
-    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, block, Seer::Inline);
+    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, block, support::inline());
     audio.sync(project, None, &[], &[]);
     audio.play(0.0);
     let total = ((NOTES as f64 + 0.25) * SAMPLE_RATE * 60.0 / project.bpm) as usize;

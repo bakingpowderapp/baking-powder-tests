@@ -1,5 +1,4 @@
 use bp::audio::Audio;
-use bp::audio::vision::Seer;
 use bp::project::{Clip, Project, TICKS_PER_BEAT, Track};
 use bp::wav::Wave;
 use std::sync::Arc;
@@ -29,7 +28,7 @@ fn project() -> Project {
 #[test]
 fn a_clip_cut_by_a_wrap_one_frame_before_the_blocks_end_crosses_without_a_tick() {
     let held = Arc::new(Wave::sound(String::from(NAME), SAMPLE_RATE, 1, vec![QUARTER; WAVE_SECONDS * SAMPLE_RATE as usize]));
-    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, Seer::Inline);
+    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
     audio.sync(&project(), None, &[], &[held]);
     audio.set_loop(Some((0.0, WRAP as f64 / FRAMES_PER_BEAT)));
     audio.play(0.0);

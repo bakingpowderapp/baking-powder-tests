@@ -1,5 +1,4 @@
 use bp::app::{App, Opened, Request};
-use bp::audio::vision::Seer;
 use bp::audio::{self, Audio};
 use bp::json::{self, Json};
 use bp::project::{Clip, DEFAULT_BPM, Fade, Fades, Project, Slope, TICKS_PER_BEAT, Track};
@@ -16,8 +15,8 @@ const LONGER_BEATS: i32 = 12;
 const HELD: i16 = 16_384;
 const LEVEL: f32 = 0.5;
 const CLOSE: f32 = 0.01;
-const RISE: Fade = Fade { from: 0.5, to: 1.0, bend: 0.0 };
-const FALL: Fade = Fade { from: 2.0, to: 3.0, bend: 0.0 };
+const RISE: Fade = Fade { from: 0.5, to: 1.0, bend: 0.0, floor: 0.0 };
+const FALL: Fade = Fade { from: 2.0, to: 3.0, bend: 0.0, floor: 0.0 };
 const BOTH: Fades = Fades { rise: Some(RISE), fall: Some(FALL) };
 const BEFORE_THE_RISE: f64 = 0.25;
 const HALFWAY_UP: f64 = 0.75;
@@ -49,7 +48,7 @@ fn project(clip: Clip) -> Project {
 }
 
 fn heard(fades: Fades) -> Vec<f32> {
-    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, Seer::Inline);
+    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
     audio.sync(&project(faded(fades)), None, &[], &[Arc::new(tone())]);
     audio.play(0.0);
     let (mut l, mut r) = (vec![0.0; BLOCK], vec![0.0; BLOCK]);
@@ -143,12 +142,12 @@ fn a_rise_and_a_fall_shape_the_clips_level_in_the_files_seconds() {
 
 #[test]
 fn a_bend_bows_either_fade_and_one_under_five_milliseconds_plays_over_five() {
-    let over = |bend: f32| Fade { from: 1.0, to: 2.0, bend };
+    let over = |bend: f32| Fade { from: 1.0, to: 2.0, bend, floor: 0.0 };
     for slope in Slope::BOTH {
         assert_eq!(over(0.0).gain(slope, 1.5), 0.5, "wanted a straight {} half way at its middle", slope.key());
         assert!(over(0.5).gain(slope, 1.5) > 0.5 && over(-0.5).gain(slope, 1.5) < 0.5, "wanted a {} bent up to sit above its straight line and one bent down below it", slope.key());
     }
-    let at_once = Fade { from: 1.0, to: 1.0, bend: 0.0 };
+    let at_once = Fade { from: 1.0, to: 1.0, bend: 0.0, floor: 0.0 };
     assert_eq!(at_once.ends(Slope::Rise), (0.995, 1.0), "wanted a rise with no length to play over the 5 ms before its end");
     assert_eq!(at_once.ends(Slope::Fall), (1.0, 1.005), "wanted a fall with no length to play over the 5 ms after its start");
 }
@@ -157,11 +156,11 @@ fn a_bend_bows_either_fade_and_one_under_five_milliseconds_plays_over_five() {
 fn the_two_fades_never_cross_and_may_meet() {
     let rise_then_fall = |fall: Fade| Fades::NONE.with(Slope::Rise, Some(RISE)).with(Slope::Fall, Some(fall)).fall;
     let fall_then_rise = |rise: Fade| Fades::NONE.with(Slope::Fall, Some(FALL)).with(Slope::Rise, Some(rise)).rise;
-    assert_eq!(fall_then_rise(Fade { from: 0.5, to: 2.5, bend: 0.0 }), Some(Fade { from: 0.5, to: FALL.from, bend: 0.0 }), "wanted a rise set past the fall's start to end there");
-    assert_eq!(fall_then_rise(Fade { from: 2.5, to: 2.75, bend: 0.0 }), Some(Fade { from: FALL.from, to: FALL.from, bend: 0.0 }), "wanted a rise set wholly past the fall's start to wait at it");
-    assert_eq!(rise_then_fall(Fade { from: 0.75, to: 3.0, bend: 0.0 }), Some(Fade { from: RISE.to, to: 3.0, bend: 0.0 }), "wanted a fall set before the rise's end to start there");
-    assert_eq!(rise_then_fall(Fade { from: 0.1, to: 0.2, bend: 0.0 }), Some(Fade { from: RISE.to, to: RISE.to, bend: 0.0 }), "wanted a fall set wholly before the rise's end to wait at it");
-    let met = Fade { from: RISE.to, to: 3.0, bend: 0.0 };
+    assert_eq!(fall_then_rise(Fade { from: 0.5, to: 2.5, bend: 0.0, floor: 0.0 }), Some(Fade { from: 0.5, to: FALL.from, bend: 0.0, floor: 0.0 }), "wanted a rise set past the fall's start to end there");
+    assert_eq!(fall_then_rise(Fade { from: 2.5, to: 2.75, bend: 0.0, floor: 0.0 }), Some(Fade { from: FALL.from, to: FALL.from, bend: 0.0, floor: 0.0 }), "wanted a rise set wholly past the fall's start to wait at it");
+    assert_eq!(rise_then_fall(Fade { from: 0.75, to: 3.0, bend: 0.0, floor: 0.0 }), Some(Fade { from: RISE.to, to: 3.0, bend: 0.0, floor: 0.0 }), "wanted a fall set before the rise's end to start there");
+    assert_eq!(rise_then_fall(Fade { from: 0.1, to: 0.2, bend: 0.0, floor: 0.0 }), Some(Fade { from: RISE.to, to: RISE.to, bend: 0.0, floor: 0.0 }), "wanted a fall set wholly before the rise's end to wait at it");
+    let met = Fade { from: RISE.to, to: 3.0, bend: 0.0, floor: 0.0 };
     assert_eq!(rise_then_fall(met), Some(met), "wanted a fall that starts where the rise ends kept as set, the two meeting");
     assert_eq!(Fades::NONE.with(Slope::Rise, Some(RISE)).with(Slope::Fall, Some(FALL)), BOTH, "wanted two fades that lie apart kept as set");
 }
@@ -185,7 +184,7 @@ fn a_wave_saves_its_fades_as_fade_in_and_fade_out_and_reads_them_back() {
 fn two_fades_read_crossing_in_one_wave_part_where_the_rise_ends() {
     let text = format!(r#"{{"kind":"project","tracks":[{{"kind":"audio","clips":[{{"startBeat":0,"lengthBeats":{BEATS},"wave":{{"name":"{NAME}","fadeIn":{},"fadeOut":{}}}}}]}}]}}"#, fade(0.0, 2.0), fade(1.0, 3.0));
     let read = Project::from_json(&json::parse(&text).expect("wanted the song to parse")).expect("wanted the song to open");
-    assert_eq!(fades_of(&read), Fades { rise: Some(Fade { from: 0.0, to: 2.0, bend: 0.0 }), fall: Some(Fade { from: 2.0, to: 3.0, bend: 0.0 }) }, "wanted the fall to give way and start where the rise ends");
+    assert_eq!(fades_of(&read), Fades { rise: Some(Fade { from: 0.0, to: 2.0, bend: 0.0, floor: 0.0 }), fall: Some(Fade { from: 2.0, to: 3.0, bend: 0.0, floor: 0.0 }) }, "wanted the fall to give way and start where the rise ends");
 }
 
 fn seconds_of(ticks: i32) -> f64 {

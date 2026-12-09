@@ -2,7 +2,6 @@ use bp::app::{App, Event, Request};
 use bp::arp::Articulation;
 use bp::keyboard::Key;
 use bp::audio::Audio;
-use bp::audio::vision::Seer;
 use bp::draw::{Fill, Rect, Tone};
 use bp::grid;
 use bp::json;
@@ -64,7 +63,7 @@ fn noted_starts(track: &Track) -> Vec<i32> {
 }
 
 fn play(project: &Project, beats: f64) -> Vec<f32> {
-    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, Seer::Inline);
+    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
     audio.sync(project, None, &[], &[]);
     audio.play(0.0);
     let total = (beats * FRAMES_PER_BEAT) as usize;

@@ -1,5 +1,4 @@
 use bp::arp::{Arp, Articulation};
-use bp::audio::vision::Seer;
 use bp::audio::{Audio, Tail};
 use bp::core::Params;
 use bp::project::{Clip, Note, Project, Row, TICKS_PER_BEAT, VELOCITY};
@@ -41,7 +40,7 @@ fn frames(beats: f64) -> usize {
 }
 
 fn play(range: Option<(f64, f64)>, from: f64, total: usize) -> (Vec<f32>, u16) {
-    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, Seer::Inline);
+    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
     audio.sync(&project(), None, &[], &[]);
     audio.set_loop(range);
     audio.play(from);

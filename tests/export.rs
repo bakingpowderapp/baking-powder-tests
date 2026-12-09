@@ -1,6 +1,6 @@
 use bp::app::{App, Event, Request};
 use bp::arp::{Arp, Articulation};
-use bp::audio::{Export, Tail};
+use bp::audio::{Analyses, Export, Tail};
 use bp::core::Params;
 use bp::draw::Tone;
 use bp::fx::{Kind, Slot};
@@ -167,7 +167,7 @@ fn the_ring_out_counts_a_tail_under_sixty_decibels_as_silence() {
 fn a_background_export_counts_up_and_delivers_the_inline_bytes() {
     let project = looped();
     let inline = support::bounce(&project, &[], LOOP, Tail::Cut).expect("wanted the loop to export");
-    let mut export = Export::start(&project, &[], LOOP, Tail::Cut).expect("wanted the background export to start");
+    let mut export = Export::start(&project, &[], Analyses::default(), LOOP, Tail::Cut).expect("wanted the background export to start");
     settled(&export);
     let progress = export.progress();
     assert_eq!(progress, 1.0, "wanted the finished export at full progress, got {progress}");
@@ -178,7 +178,7 @@ fn a_background_export_counts_up_and_delivers_the_inline_bytes() {
 
 #[test]
 fn a_cancelled_export_delivers_nothing() {
-    let mut export = Export::start(&looped(), &[], TWO_MINUTES, Tail::Cut).expect("wanted the background export to start");
+    let mut export = Export::start(&looped(), &[], Analyses::default(), TWO_MINUTES, Tail::Cut).expect("wanted the background export to start");
     export.cancel();
     settled(&export);
     let progress = export.progress();

@@ -1,6 +1,5 @@
 use bp::arp::{Arp, Articulation};
 use bp::audio::Audio;
-use bp::audio::vision::Seer;
 use bp::core::Params as CoreParams;
 use bp::core::params::Envelope;
 use bp::fx::params::Space;
@@ -86,7 +85,7 @@ fn travel(space: Space, band: &str, name: &str) -> f32 {
 }
 
 fn render(first: &Project, then: Option<&Project>, beats: usize) -> Vec<[f32; 2]> {
-    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, Seer::Inline);
+    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
     renderer.patient();
     renderer.start_workers(0, || None);
     audio.sync(first, None, &[], &[]);

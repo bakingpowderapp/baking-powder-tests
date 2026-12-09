@@ -1,5 +1,4 @@
 use bp::arp::Arp;
-use bp::audio::vision::Seer;
 use bp::audio::{Audio, Renderer};
 use bp::project::{Aim, Node, Project, TRACKS, VELOCITY};
 use support::{AUDIBLE, BLOCK, LEVEL, SAMPLE_RATE, core, midi, peak};
@@ -22,7 +21,7 @@ fn full() -> Project {
 }
 
 fn open(project: &Project) -> (Audio, Renderer) {
-    let (mut audio, renderer) = Audio::open(SAMPLE_RATE, BLOCK, Seer::Inline);
+    let (mut audio, renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
     audio.sync(project, None, &[], &[]);
     (audio, renderer)
 }

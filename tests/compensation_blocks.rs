@@ -1,4 +1,3 @@
-use bp::audio::vision::Seer;
 use bp::audio::Audio;
 use bp::fx::params::{Freak, FreakSlope};
 use bp::fx::{Kind, Params, Slot};
@@ -62,7 +61,7 @@ fn project(racks: &[Vec<Row>]) -> Project {
 }
 
 fn render(project: &Project, waves: &[Arc<Wave>], rate: f64, size: usize, range: Option<(f64, f64)>, frames: usize) -> Vec<f32> {
-    let (mut audio, mut renderer) = Audio::open(rate, size, Seer::Inline);
+    let (mut audio, mut renderer) = Audio::open(rate, size, support::inline());
     audio.sync(project, None, &[], waves);
     audio.set_loop(range);
     audio.play(0.0);

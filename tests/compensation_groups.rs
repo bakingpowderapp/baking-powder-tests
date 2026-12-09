@@ -1,5 +1,4 @@
 use bp::audio::Audio;
-use bp::audio::vision::Seer;
 use bp::fx::params::{Freak, FreakSlope};
 use bp::fx::{self, Kind, Slot};
 use bp::project::{Clip, Project, Row, TICKS_PER_BEAT, Track};
@@ -64,7 +63,7 @@ fn grouped(group_rack: Vec<Row>, members: Vec<Track>, outside: Vec<Track>) -> Pr
 }
 
 fn render(project: &Project, waves: &[Arc<Wave>]) -> (Vec<f32>, usize) {
-    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, Seer::Inline);
+    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
     audio.sync(project, None, &[], waves);
     let output = audio.timing().output;
     audio.play(0.0);

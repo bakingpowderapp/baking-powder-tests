@@ -1,5 +1,4 @@
 use bp::arp::{Arp, Join, Lane, Pattern};
-use bp::audio::vision::Seer;
 use bp::audio::{Audio, Renderer};
 use bp::core::Params;
 use bp::division::Division;
@@ -72,7 +71,7 @@ fn render(renderer: &mut Renderer, out: &mut Vec<f32>, total: usize) {
 }
 
 fn heard(arp: Arp, playing: bool, total: usize) -> Vec<f32> {
-    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, Seer::Inline);
+    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
     audio.sync(&project(arp), None, &[], &[]);
     audio.note_on(0, MIDI, VELOCITY);
     if playing {
@@ -108,7 +107,7 @@ fn spans(samples: &[f32]) -> Vec<(usize, usize)> {
 }
 
 fn sounding(hold: usize) -> usize {
-    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, Seer::Inline);
+    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
     audio.sync(&project(Arp::DEFAULT), None, &[], &[]);
     audio.note_on(0, MIDI, VELOCITY);
     let mut out = Vec::new();

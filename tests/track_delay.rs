@@ -1,5 +1,4 @@
 use bp::app::App;
-use bp::audio::vision::Seer;
 use bp::audio::{Audio, Renderer, Tail};
 use bp::fx::params::{Freak, FreakSlope, Lookahead};
 use bp::fx::{Kind, Params, Slot};
@@ -217,7 +216,7 @@ fn song() -> usize {
 }
 
 fn live(project: &Project, waves: &[Arc<Wave>]) -> (Vec<f32>, Timing) {
-    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, Seer::Inline);
+    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
     audio.sync(project, None, &[], waves);
     let timing = audio.timing().clone();
     audio.play(0.0);

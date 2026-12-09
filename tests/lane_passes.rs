@@ -1,5 +1,4 @@
 use bp::arp::Arp;
-use bp::audio::vision::Seer;
 use bp::audio::{Audio, Renderer};
 use bp::core::Params;
 use bp::core::params::Envelope;
@@ -35,7 +34,7 @@ fn project() -> Project {
 }
 
 fn open() -> (Audio, Renderer) {
-    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, MAX_FRAMES, Seer::Inline);
+    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, MAX_FRAMES, support::inline());
     renderer.patient();
     renderer.start_workers(0, || None);
     audio.sync(&project(), None, &[], &[]);

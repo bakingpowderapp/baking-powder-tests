@@ -1,5 +1,4 @@
 use bp::arp::{self, Arp, Articulation, Join, Lane, Pattern, Step, Style};
-use bp::audio::vision::Seer;
 use bp::audio::{Audio, Renderer};
 use bp::core::Params;
 use bp::core::params::{Envelope, Modulation, Osc};
@@ -207,7 +206,7 @@ struct Session {
 
 impl Session {
     fn open(project: &Project) -> Session {
-        let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, Seer::Inline);
+        let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
         renderer.patient();
         renderer.start_workers(0, || None);
         audio.sync(project, None, &[], &[]);

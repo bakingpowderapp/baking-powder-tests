@@ -1,7 +1,6 @@
 use bp::app::App;
 use bp::arp::Articulation;
 use bp::audio::Audio;
-use bp::audio::vision::Seer;
 use bp::factory::PRESETS;
 use bp::fx::{Kind, Slot};
 use bp::json::{self, Json};
@@ -100,7 +99,7 @@ fn kept_differently(reply: &str) -> Vec<&str> {
 
 fn played(project: &Project, waves: &[Arc<Wave>]) -> [Vec<f32>; 2] {
     let length = frames(HEARD_SECONDS);
-    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, Seer::Inline);
+    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
     renderer.patient();
     audio.sync(project, None, &[], waves);
     audio.play(0.0);

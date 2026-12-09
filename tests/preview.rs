@@ -1,6 +1,5 @@
 use bp::app::{App, Event, Request};
 use bp::audio::{Audio, Cue};
-use bp::audio::vision::Seer;
 use bp::browser::{Found, Item};
 use bp::draw::{Fill, Rect};
 use bp::face::{CELL, PITCH};
@@ -61,7 +60,7 @@ fn last_sound(samples: &[f32]) -> Option<usize> {
 
 #[test]
 fn an_audition_plays_the_file_at_once_with_the_transport_parked_and_comes_round_at_its_end() {
-    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, MAX_FRAMES, Seer::Inline);
+    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, MAX_FRAMES, support::inline());
     audio.sync(&Project::new(), None, &[], &[]);
     audio.preview(Some(cue(KICK, HALF, KICK_SECONDS)));
     let out = blocks(&mut renderer, 120);
@@ -77,7 +76,7 @@ fn an_audition_plays_the_file_at_once_with_the_transport_parked_and_comes_round_
 
 #[test]
 fn a_second_audition_takes_over_within_a_block_and_none_fades_out() {
-    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, MAX_FRAMES, Seer::Inline);
+    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, MAX_FRAMES, support::inline());
     audio.sync(&Project::new(), None, &[], &[]);
     audio.preview(Some(cue(KICK, HALF, 2.0)));
     blocks(&mut renderer, 4);

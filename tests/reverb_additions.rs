@@ -1,6 +1,5 @@
 use bp::arp::Arp;
 use bp::audio::Audio;
-use bp::audio::vision::Seer;
 use bp::core::Params as CoreParams;
 use bp::core::params::Envelope;
 use bp::fx::params::{Age, EarlyPattern, Filter, Reverb, Tank, Utility};
@@ -130,7 +129,7 @@ fn project(patch: CoreParams, rows: Vec<Row>) -> Project {
 }
 
 fn open(project: &Project) -> (Audio, bp::audio::Renderer) {
-    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, Seer::Inline);
+    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
     renderer.patient();
     renderer.start_workers(0, || None);
     audio.sync(project, None, &[], &[]);

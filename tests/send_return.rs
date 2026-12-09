@@ -1,6 +1,5 @@
 use bp::arp::Arp;
 use bp::audio::Audio;
-use bp::audio::vision::Seer;
 use bp::core::Params;
 use bp::fx::{Kind, Slot};
 use bp::project::{Project, Row, VELOCITY};
@@ -15,7 +14,7 @@ fn quiet() -> Project {
 }
 
 fn run(project: Project, solo: Option<usize>) -> Vec<Vec<f32>> {
-    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, Seer::Inline);
+    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
     audio.sync(&project, solo, &[], &[]);
     audio.note_on(0, 60, VELOCITY);
     audio.play(0.0);

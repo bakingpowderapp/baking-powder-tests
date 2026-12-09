@@ -122,6 +122,7 @@ fn tail_name(tail: Tail) -> &'static str {
     match tail {
         Tail::Cut => "cut",
         Tail::Rings => "rings",
+        Tail::Swell => "swell",
     }
 }
 

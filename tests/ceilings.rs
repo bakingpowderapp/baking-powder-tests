@@ -1,5 +1,4 @@
 use bp::app::{App, Event, Opened, Request};
-use bp::audio::vision::Seer;
 use bp::audio::{self, Audio, Tail};
 use bp::draw::{Fill, Rect, Tone};
 use bp::face::{CELL, FRAME, PITCH};
@@ -31,7 +30,7 @@ const BOX: Ceiling = Ceiling { from: 1.0, to: 2.0, level: -6.0 };
 const LOWER: Ceiling = Ceiling { from: 1.5, to: 2.5, level: -12.0 };
 const CLIP_DB: f64 = 1.0;
 const LIFTED: Span = Span { from: 1.4, to: 1.6, level: 3.0 };
-const RISE: Fade = Fade { from: 0.25, to: 1.5, bend: 0.0 };
+const RISE: Fade = Fade { from: 0.25, to: 1.5, bend: 0.0, floor: 0.0 };
 const INSIDE: [f64; 3] = [1.25, 1.5, 1.75];
 const OUTSIDE: [f64; 2] = [0.5, 2.5];
 const LOUD_OUTSIDE: f64 = 2.5;
@@ -125,7 +124,7 @@ fn song(file: File) -> Project {
 }
 
 fn heard_for(project: &Project, waves: &[Arc<Wave>], rate: f64, sizes: &[usize], frames: usize) -> [Vec<f32>; 2] {
-    let (mut audio, mut renderer) = Audio::open(rate, MAX_FRAMES, Seer::Inline);
+    let (mut audio, mut renderer) = Audio::open(rate, MAX_FRAMES, support::inline());
     renderer.patient();
     audio.sync(project, None, &[], waves);
     audio.play(0.0);

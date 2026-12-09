@@ -1,6 +1,5 @@
 use bp::arp::Arp;
 use bp::audio::{Audio, Renderer};
-use bp::audio::vision::Seer;
 use bp::fx::params::motion::MotionBand;
 use bp::fx::params::{MotionMode, Phaser, Utility};
 use bp::fx::{Kind, Params, Slot};
@@ -102,7 +101,7 @@ fn chain_edits() -> [(usize, Edit); 5] {
 }
 
 fn run(mut project: Project, place: Place, edits: &[(usize, Edit)], replay: Option<usize>) -> (Blocks, Blocks) {
-    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, Seer::Inline);
+    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
     audio.sync(&project, None, &[], &[]);
     audio.note_on(0, 60, VELOCITY);
     audio.play(0.0);
@@ -190,7 +189,7 @@ fn a_full_master_rack_is_heard_whole() {
 fn the_master_rack_reports_its_gauges() {
     let mut project = quiet();
     project.master.rack = vec![squashing()];
-    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, Seer::Inline);
+    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
     audio.sync(&project, None, &[], &[]);
     audio.note_on(0, 60, VELOCITY);
     audio.play(0.0);
@@ -207,7 +206,7 @@ fn installing_a_project_replaces_the_master_rack() {
     hushed.master.rack = vec![utility(|utility| utility.gain_db = HUSH_DB)];
     let open = quiet();
     let levels = [(hushed.clone(), open.clone()), (open, hushed)].map(|(before, after)| {
-        let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, Seer::Inline);
+        let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
         audio.sync(&before, None, &[], &[]);
         audio.note_on(0, 60, VELOCITY);
         audio.play(0.0);

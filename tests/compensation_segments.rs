@@ -1,5 +1,4 @@
 use bp::arp::{Arp, Articulation};
-use bp::audio::vision::Seer;
 use bp::audio::{Audio, Renderer};
 use bp::core::Params as CoreParams;
 use bp::division::Division;
@@ -86,7 +85,7 @@ struct Session {
 
 impl Session {
     fn playing(project: &Project, waves: &[Arc<Wave>], range: Option<(f64, f64)>) -> Session {
-        let (mut audio, renderer) = Audio::open(SAMPLE_RATE, BLOCK, Seer::Inline);
+        let (mut audio, renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
         audio.sync(project, None, &[], waves);
         audio.set_loop(range);
         audio.play(0.0);

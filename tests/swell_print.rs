@@ -1,6 +1,5 @@
 use bp::app::{App, Event, Opened, Request};
 use bp::arp::{Arp, Articulation, Transport};
-use bp::audio::vision::Seer;
 use bp::audio::{Audio, Tail};
 use bp::core::Params as CoreParams;
 use bp::draw::{DrawList, Fill, Rect, Tone};
@@ -359,7 +358,7 @@ fn source(waves: &[Wave]) -> Vec<Arc<Wave>> {
 }
 
 fn heard(project: &Project, waves: &[Arc<Wave>], rate: f64, frames: usize) -> [Vec<f32>; 2] {
-    let (mut audio, mut renderer) = Audio::open(rate, MAX_FRAMES, Seer::Inline);
+    let (mut audio, mut renderer) = Audio::open(rate, MAX_FRAMES, support::inline());
     renderer.patient();
     audio.sync(project, None, &[], waves);
     audio.play(0.0);

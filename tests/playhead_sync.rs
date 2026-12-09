@@ -1,7 +1,6 @@
 use bp::app::{App, Event};
 use bp::keyboard::Key;
 use bp::audio::{Audio, Renderer};
-use bp::audio::vision::Seer;
 use bp::draw::{Fill, Rect, Tone};
 use bp::grid::{BEAT_W, PLAYHEAD_W};
 use bp::project::Project;
@@ -22,7 +21,7 @@ fn project() -> Project {
 }
 
 fn open() -> (Audio, Renderer) {
-    let (mut audio, renderer) = Audio::open(SAMPLE_RATE, MAX_FRAMES, Seer::Inline);
+    let (mut audio, renderer) = Audio::open(SAMPLE_RATE, MAX_FRAMES, support::inline());
     audio.sync(&project(), None, &[], &[]);
     (audio, renderer)
 }

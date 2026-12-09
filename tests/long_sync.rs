@@ -1,5 +1,4 @@
 use bp::arp::{Arp, Articulation};
-use bp::audio::vision::Seer;
 use bp::audio::{Audio, Renderer, Tail};
 use bp::core::Params;
 use bp::division::Division;
@@ -83,7 +82,7 @@ struct Player {
 
 impl Player {
     fn new(project: &Project, pace: Pace, waves: &[Arc<Wave>]) -> Player {
-        let (mut audio, mut renderer) = Audio::open(pace.rate, MAX_FRAMES, Seer::Inline);
+        let (mut audio, mut renderer) = Audio::open(pace.rate, MAX_FRAMES, support::inline());
         renderer.patient();
         audio.sync(project, None, &[], waves);
         Player { audio, renderer, left: vec![0.0; MAX_FRAMES], right: vec![0.0; MAX_FRAMES] }

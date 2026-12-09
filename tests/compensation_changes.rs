@@ -1,4 +1,3 @@
-use bp::audio::vision::Seer;
 use bp::audio::{Audio, Renderer};
 use bp::fx::params::{Freak, FreakSlope};
 use bp::fx::{Kind, Params, Slot};
@@ -88,7 +87,7 @@ struct Played {
 }
 
 fn play_across(first: &Project, second: &Project, waves: &[Arc<Wave>], change: usize) -> Played {
-    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, Seer::Inline);
+    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
     audio.sync(first, None, &[], waves);
     let lo_before = audio.timing().output;
     audio.play(0.0);

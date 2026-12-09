@@ -185,7 +185,7 @@ fn project() -> Project {
     take.inside = true;
     take.mute = true;
     take.rack = audible;
-    let file = File { name: String::from("kick.wav"), head: 0.1, offset: -0.05, tail: 0.2, pitch: -2.0, fine: 15.0, level: -3.0, spans: vec![Span { from: 0.0, to: 0.5, level: -6.0 }], ceilings: Vec::new(), fades: Fades { rise: Some(Fade { from: 0.0, to: 0.02, bend: 0.5 }), fall: Some(Fade { from: 0.3, to: 0.4, bend: -0.25 }) }, tempo: 128.0, warp: true, gap: Loop::Forward, envelope: 40.0 };
+    let file = File { name: String::from("kick.wav"), head: 0.1, offset: -0.05, tail: 0.2, pitch: -2.0, fine: 15.0, level: -3.0, spans: vec![Span { from: 0.0, to: 0.5, level: -6.0 }], ceilings: Vec::new(), fades: Fades { rise: Some(Fade { from: 0.0, to: 0.02, bend: 0.5, floor: 0.0 }), fall: Some(Fade { from: 0.3, to: 0.4, bend: -0.25, floor: 0.0 }) }, tempo: 128.0, warp: true, gap: Loop::Forward, envelope: 40.0 };
     take.clips.push(Clip { start: 8 * TICKS_PER_BEAT, length: TICKS_PER_BAR, label: String::from("take"), notes: Vec::new(), file: Some(file) });
     let mut pad = Track::blank();
     pad.name = String::from("MIDI 2");

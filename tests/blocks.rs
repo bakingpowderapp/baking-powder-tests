@@ -1,6 +1,5 @@
 use bp::arp::{Arp, Articulation, Style};
 use bp::audio::Audio;
-use bp::audio::vision::Seer;
 use bp::core::Params;
 use bp::division::Division;
 use bp::project::{Clip, Note, Project, Row, TICKS_PER_BAR, VELOCITY};
@@ -37,7 +36,7 @@ fn generator() -> Project {
 }
 
 fn render(project: &Project, held: &[u8], playing: bool, seconds: f64, sizes: impl Iterator<Item = usize>) -> Vec<f32> {
-    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, MAX_FRAMES, Seer::Inline);
+    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, MAX_FRAMES, support::inline());
     audio.sync(project, None, &[], &[]);
     for &midi in held {
         audio.note_on(0, midi, VELOCITY);

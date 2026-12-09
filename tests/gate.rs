@@ -1,6 +1,5 @@
 use bp::arp::Arp;
 use bp::audio::{Audio, Renderer};
-use bp::audio::vision::Seer;
 use bp::core::Params;
 use bp::division::Division;
 use bp::project::{DEFAULT_BPM, Project, Row, VELOCITY};
@@ -56,7 +55,7 @@ fn spans(samples: &[f32]) -> Vec<(usize, usize)> {
 }
 
 fn held_length(bpm: f64, hold: usize, block: usize) -> usize {
-    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, block, Seer::Inline);
+    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, block, support::inline());
     audio.sync(&project(bpm, Arp::DEFAULT), None, &[], &[]);
     audio.note_on(0, MIDI, VELOCITY);
     let mut out = Vec::new();
@@ -69,7 +68,7 @@ fn held_length(bpm: f64, hold: usize, block: usize) -> usize {
 }
 
 fn arp_lengths(bpm: f64, arp: Arp, block: usize) -> Vec<usize> {
-    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, block, Seer::Inline);
+    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, block, support::inline());
     audio.sync(&project(bpm, arp), None, &[], &[]);
     audio.note_on(0, MIDI, VELOCITY);
     let mut out = Vec::new();

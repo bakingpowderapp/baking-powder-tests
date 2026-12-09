@@ -2,7 +2,6 @@ use bp::face::{Faced, Param};
 use bp::app::{App, Event, Request};
 use bp::arp::{Arp, Articulation, Join, Lane, MidiRow, Step};
 use bp::audio::Audio;
-use bp::audio::vision::Seer;
 use bp::core::Params;
 use bp::division::Division;
 use bp::factory::PRESETS;
@@ -146,7 +145,7 @@ fn near(got: &[f64], wanted: &[f64]) -> bool {
 }
 
 fn run(project: &Project) -> Vec<Vec<f32>> {
-    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, Seer::Inline);
+    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
     audio.sync(project, None, &[], &[]);
     audio.play(0.0);
     let (mut l, mut r) = (vec![0.0; BLOCK], vec![0.0; BLOCK]);

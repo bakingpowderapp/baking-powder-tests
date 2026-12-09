@@ -1,4 +1,3 @@
-use bp::audio::vision::Seer;
 use bp::audio::{Audio, Renderer};
 use bp::fx::params::{Freak, FreakSlope};
 use bp::fx::{Kind, Params, Slot};
@@ -88,7 +87,7 @@ fn a_seek_while_playing_plays_out_the_last_lo_frames_then_the_new_position_align
     let mut at = beat_clicks();
     at.extend([LAST_BEFORE, LANDING, LANDING + SOON_AFTER]);
     let waves = [clicks(&at)];
-    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, Seer::Inline);
+    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
     audio.sync(&project(), None, &[], &waves);
     let lo = audio.timing().output;
     assert_eq!(lo, LIN, "wanted the LIN Freak to make the output latency {LIN}, got {lo}");
@@ -109,7 +108,7 @@ fn a_seek_while_playing_plays_out_the_last_lo_frames_then_the_new_position_align
 #[test]
 fn a_loop_shorter_than_lo_wraps_seamlessly_with_both_tracks_coinciding() {
     let waves = [clicks(&beat_clicks())];
-    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, Seer::Inline);
+    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
     audio.sync(&project(), None, &[], &waves);
     let lo = audio.timing().output;
     assert!(LOOP_FRAMES < lo, "wanted a loop of {LOOP_FRAMES} frames shorter than the output latency, got a latency of {lo}");
@@ -131,7 +130,7 @@ fn a_loop_shorter_than_lo_wraps_seamlessly_with_both_tracks_coinciding() {
 #[test]
 fn play_from_stop_resets_the_lines_so_the_first_lo_frames_are_silent() {
     let waves = [clicks(&beat_clicks())];
-    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, Seer::Inline);
+    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
     audio.sync(&project(), None, &[], &waves);
     let lo = audio.timing().output;
     audio.play(0.0);

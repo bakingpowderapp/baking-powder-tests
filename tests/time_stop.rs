@@ -1,5 +1,4 @@
 use bp::arp::{Arp, Articulation};
-use bp::audio::vision::Seer;
 use bp::audio::{Audio, Renderer};
 use bp::core::Params as Patch;
 use bp::core::params::Envelope;
@@ -52,7 +51,7 @@ fn steepest(out: &[f32]) -> f32 {
 
 #[test]
 fn a_long_stop_slows_the_tone_without_a_jump() {
-    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, Seer::Inline);
+    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
     renderer.patient();
     renderer.start_workers(0, || None);
     audio.sync(&project(true), None, &[], &[]);

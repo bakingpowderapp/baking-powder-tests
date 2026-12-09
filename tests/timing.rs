@@ -1,6 +1,5 @@
 use bp::arp::Arp;
 use bp::audio::Audio;
-use bp::audio::vision::Seer;
 use bp::core::Params;
 use bp::division::Division;
 use bp::project::{Project, Row};
@@ -8,7 +7,7 @@ use support::{BLOCK, FRAMES_PER_BEAT, Onsets, SAMPLE_RATE, WITHIN, beat_frame, c
 
 const BEATS: usize = 240;
 fn play(project: &Project, held: Option<u8>) -> Vec<usize> {
-    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, Seer::Inline);
+    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
     audio.sync(project, None, &[], &[]);
     if let Some(midi) = held {
         audio.note_on(0, midi, 127);
