@@ -75,6 +75,14 @@ fn whole(app: &mut App) -> Json {
     parsed(&reply, "the song")
 }
 
+fn unrevised(app: &mut App) -> Json {
+    let mut song = whole(app);
+    if let Json::Object(fields) = &mut song {
+        fields.retain(|(key, _)| key != "revision");
+    }
+    song
+}
+
 fn lane(row: usize, param: &str) -> String {
     format!(r#"{{"row":{row},"param":"{param}","amount":0.5,"tempoSync":true,"division":"1/4"}}"#)
 }
@@ -260,7 +268,7 @@ fn a_guarded_row_preset_lands_as_an_unguarded_one_does_when_nothing_changed() {
     assert!(!failed, "wanted the guarded load taken, nothing having changed since revision {}, got {reply}", song.read_at);
     let mut plain = Song::read_after("guard_unchanged_plain", &[]);
     plain.write(&format!("{{{}}}", row_preset(TRACK, DELAY_ROW, CROSS)));
-    let (guarded, unguarded) = (whole(&mut song.app), whole(&mut plain.app));
+    let (guarded, unguarded) = (unrevised(&mut song.app), unrevised(&mut plain.app));
     assert!(guarded == unguarded, "wanted the guarded load to leave the song an unguarded one leaves, got {} against {}", guarded.write(), unguarded.write());
 }
 

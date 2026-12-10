@@ -112,7 +112,7 @@ fn row_is_refused_without_its_track_at_a_row_that_is_no_core_and_effects_without
     let root = folder("listen_core_refused");
     let mut app = both(&root);
     let trackless = refused(&mut app, &format!(r#"{{"row":{CORE_ROW}}}"#));
-    assert!(trackless.contains("pass track with it"), "wanted row without track refused, got {trackless}");
+    assert!(trackless.contains("pass track, one track, with it"), "wanted row without track refused, got {trackless}");
     let delay = refused(&mut app, &format!(r#"{{"track":0,"row":{DELAY_ROW}}}"#));
     assert!(delay.contains(&format!("tracks/0/rack/{DELAY_ROW} is not a Core row")), "wanted the delay's row refused, got {delay}");
     let effects = refused(&mut app, r#"{"track":0,"effects":true}"#);
