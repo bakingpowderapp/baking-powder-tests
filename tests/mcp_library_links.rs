@@ -29,7 +29,7 @@ const LINKED_TWICE_DEEP: [&str; 4] = ["folder Library", "folder Mirror", "wave o
 const OWN_AND_LINKED: usize = 2;
 const PLAIN_FILES: [usize; 2] = [3, 2];
 const PLAIN_DEEP: [&str; 5] = ["folder Drums", "wave own.wav", "folder Drums/Toms", "wave Drums/kick.wav", "wave Drums/Toms/tom.wav"];
-const PLAIN_KICKS: [&str; 2] = ["wave root/Drums/kick.wav", "wave Drums/kick.wav"];
+const PLAIN_KICKS: [&str; 2] = ["wave Drums/kick.wav", "wave root/Drums/kick.wav"];
 const WAVE_AND_ITS_LINK: [&str; 2] = ["wave alias.wav", "wave own.wav"];
 
 struct Disk {
@@ -163,7 +163,7 @@ fn folders_without_links_are_counted_listed_and_searched_as_before() {
     let listed = entries(&mut app, DEEP);
     assert_eq!(listed, PLAIN_DEEP, "wanted every folder gone into and every wave listed, shallowest first, got {listed:?}");
     let found = entries(&mut app, KICKS);
-    assert_eq!(found, PLAIN_KICKS, "wanted the kick found under both browser folders that hold it, got {found:?}");
+    assert_eq!(found, PLAIN_KICKS, "wanted the kick found under both browser folders that hold it, shallowest first, got {found:?}");
 }
 
 #[test]
