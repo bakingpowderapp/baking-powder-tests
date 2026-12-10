@@ -4,7 +4,7 @@ use bp::draw::{Fill, Rect, Tone};
 use bp::face::{CELL, FRAME, PITCH};
 use bp::json::{self, Json};
 use bp::keyboard::Key;
-use bp::mcp::Call;
+use bp::mcp::{Call, Pulse};
 use bp::project::{Clip, Note, Project, TICKS_PER_BAR, TICKS_PER_BEAT, Track, VELOCITY};
 use bp::wav::Wave;
 use std::f64::consts::TAU;
@@ -123,7 +123,7 @@ fn launched() -> App {
 fn listened(app: &mut App) -> String {
     let (listen, waiting) = Call::new("listen", args(WHOLE_SONG));
     app.deliver(listen);
-    let answer = std::thread::spawn(move || waiting.reply(PATIENCE));
+    let answer = std::thread::spawn(move || waiting.reply(PATIENCE, &Pulse::default()));
     while !answer.is_finished() {
         app.tick(TICK);
         std::thread::sleep(PAUSE);
@@ -155,7 +155,7 @@ fn a_write_held_by_a_drag_is_refused_when_another_song_is_opened_and_never_lands
     opened(&mut app, SECOND, &file);
     release(&mut app, at);
     app.tick(TICK);
-    let reply = waiting.reply(Duration::ZERO);
+    let reply = waiting.reply(Duration::ZERO, &Pulse::default());
     let tempo = tempo(&mut app);
     assert!(reply.failed && reply.text.contains(REPLACED), "wanted the waiting write refused and its client told the project was replaced, got {:?} with the opened song's tempo at {tempo}", reply.text);
     assert_eq!(tempo, SECOND_BPM, "wanted the opened song's tempo as its file holds it");
@@ -174,7 +174,7 @@ fn a_read_waiting_behind_that_write_is_answered_from_the_song_that_was_opened() 
     opened(&mut app, SECOND, &slower_song());
     release(&mut app, at);
     app.tick(TICK);
-    let reply = reading.reply(Duration::ZERO);
+    let reply = reading.reply(Duration::ZERO, &Pulse::default());
     assert!(!reply.failed, "wanted the read behind the refused write answered, not refused with it, got {}", reply.text);
     assert_eq!(json::parse(&reply.text).and_then(|tempo| tempo.as_f64()), Some(SECOND_BPM), "wanted the read answered from the opened song, its tempo as its file holds it, got {}", reply.text);
 }
@@ -188,7 +188,7 @@ fn a_save_held_by_a_drag_is_refused_when_another_song_is_opened_and_writes_no_fi
     opened(&mut app, SECOND, &slower_song());
     release(&mut app, at);
     app.tick(TICK);
-    let reply = waiting.reply(Duration::ZERO);
+    let reply = waiting.reply(Duration::ZERO, &Pulse::default());
     let written: Vec<String> = app.take_requests().into_iter().filter_map(|request| if let Request::Write { path, .. } = request { Some(path) } else { None }).collect();
     assert!(reply.failed && reply.text.contains(REPLACED), "wanted the waiting save refused and its client told the project was replaced, got {:?} with files written at {written:?}", reply.text);
     assert!(written.is_empty(), "wanted no file written for a save asked of the song that was left, got {written:?}");
@@ -214,7 +214,7 @@ fn a_listen_asked_twice_of_an_unchanged_song_is_answered_the_same_with_no_second
     let first = listened(&mut app);
     let (listen, waiting) = Call::new("listen", args(WHOLE_SONG));
     app.deliver(listen);
-    let again = waiting.reply(Duration::ZERO);
+    let again = waiting.reply(Duration::ZERO, &Pulse::default());
     assert!(!again.failed, "wanted the repeat answered at once from what the first listen kept, got {}", again.text);
     assert_eq!(again.text, first, "wanted the repeat told what the first listen was told");
 }

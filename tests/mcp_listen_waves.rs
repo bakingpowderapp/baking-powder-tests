@@ -1,6 +1,6 @@
 use bp::app::{App, Opened, Request};
 use bp::json::{self, Json};
-use bp::mcp::{Call, Reply};
+use bp::mcp::{Call, Pulse, Reply};
 use bp::project::{Clip, Project, TICKS_PER_BEAT, Track};
 use bp::wav::Wave;
 use std::f64::consts::TAU;
@@ -61,7 +61,7 @@ fn open(app: &mut App, path: &str, text: &str) {
 fn asked(app: &mut App) -> JoinHandle<Reply> {
     let (listen, waiting) = Call::new("listen", json::parse(FIRST_BEAT).expect("wanted the arguments to parse"));
     app.deliver(listen);
-    std::thread::spawn(move || waiting.reply(PATIENCE))
+    std::thread::spawn(move || waiting.reply(PATIENCE, &Pulse::default()))
 }
 
 fn answered(app: &mut App, answer: JoinHandle<Reply>) -> Reply {

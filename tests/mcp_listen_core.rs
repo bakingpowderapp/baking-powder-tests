@@ -2,7 +2,7 @@ use bp::app::{App, Request};
 use bp::arp::Arp;
 use bp::fx::Kind;
 use bp::json::{self, Json};
-use bp::mcp::{Call, Reply};
+use bp::mcp::{Call, Pulse, Reply};
 use bp::project::{Clip, Project, Row};
 use std::path::Path;
 use std::time::Duration;
@@ -32,7 +32,7 @@ fn open(root: &str, rack: Vec<Row>) -> App {
     let mut app = App::new();
     assert!(app.resume(&session), "wanted the session to resume");
     app.draw(WIDTH, HEIGHT);
-    app.add_folder(String::from(root));
+    app.folder_picked(Some(String::from(root)));
     app.take_requests();
     app
 }
@@ -44,7 +44,7 @@ fn both(root: &str) -> App {
 fn listened(app: &mut App, args: &str) -> (Reply, Vec<Vec<u8>>) {
     let (listen, waiting) = Call::new("listen", json::parse(args).unwrap_or_else(|| panic!("wanted {args} to parse")));
     app.deliver(listen);
-    let answer = std::thread::spawn(move || waiting.reply(PATIENCE));
+    let answer = std::thread::spawn(move || waiting.reply(PATIENCE, &Pulse::default()));
     let mut files = Vec::new();
     while !answer.is_finished() {
         app.tick(TICK);

@@ -64,7 +64,7 @@ impl Shell {
     }
 
     fn browse(&mut self, folder: &str) {
-        self.app.add_folder(String::from(folder));
+        self.app.folder_picked(Some(String::from(folder)));
         let asked = self.gather();
         assert!(asked.is_empty(), "wanted {folder} added to the browser with nothing read or scanned, got {asked:?}");
     }

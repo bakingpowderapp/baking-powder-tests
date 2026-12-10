@@ -93,7 +93,7 @@ fn opened(root: Option<&str>, fades: Fades) -> App {
     let mut app = App::new();
     app.draw(WIDTH, HEIGHT);
     if let Some(root) = root {
-        app.add_folder(String::from(root));
+        app.folder_picked(Some(String::from(root)));
     }
     let opened = app.opened(String::from(SONG), Some(&document.write()), None);
     assert_eq!(opened, Opened::Project, "wanted the song of one held tone to open, got {opened:?}");

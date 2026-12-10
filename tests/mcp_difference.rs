@@ -1,6 +1,6 @@
 use bp::app::{App, Opened, Request};
 use bp::json::{self, Json};
-use bp::mcp::{Call, Reply};
+use bp::mcp::{Call, Pulse, Reply};
 use bp::project::{Clip, DEFAULT_BPM, Project, TICKS_PER_BEAT, Track};
 use bp::wav::Wave;
 use std::f64::consts::TAU;
@@ -59,7 +59,7 @@ fn folder(name: &str) -> String {
 fn struck(root: &str) -> App {
     let mut app = App::new();
     app.draw(WIDTH, HEIGHT);
-    app.add_folder(String::from(root));
+    app.folder_picked(Some(String::from(root)));
     let opened = app.opened(String::from(SONG), Some(&song()), None);
     assert_eq!(opened, Opened::Project, "wanted the song of two strikes to open, got {opened:?}");
     app.take_requests();
@@ -69,7 +69,7 @@ fn struck(root: &str) -> App {
 fn listened(app: &mut App, args: &str) -> (Reply, Vec<(String, Vec<u8>)>) {
     let (listen, waiting) = Call::new("listen", json::parse(args).unwrap_or_else(|| panic!("wanted {args} to parse")));
     app.deliver(listen);
-    let answer = std::thread::spawn(move || waiting.reply(PATIENCE));
+    let answer = std::thread::spawn(move || waiting.reply(PATIENCE, &Pulse::default()));
     let mut files = Vec::new();
     while !answer.is_finished() {
         app.tick(TICK);

@@ -45,7 +45,7 @@ impl Shell {
 
     fn browsing() -> Shell {
         let mut shell = Shell::new();
-        shell.app.add_folder(String::from(LIBRARY));
+        shell.app.folder_picked(Some(String::from(LIBRARY)));
         shell.app.listed(LIBRARY, library());
         shell.asked();
         shell

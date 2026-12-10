@@ -1,4 +1,4 @@
-use bp::app::{App, Event, Request};
+use bp::app::{App, Dropped, Event, Request};
 use bp::arp::Arp;
 use bp::keyboard::Key;
 use bp::browser::{Found, Item};
@@ -145,7 +145,7 @@ fn a_dropped_folder_shows_the_browser_and_is_remembered() {
     let mut app = App::new();
     app.resume(&format!("{{\"project\":{}}}", Project::new().to_json().write()));
     app.take_requests();
-    app.add_folder(String::from(ROOT));
+    assert_eq!(app.dropped(String::from(ROOT), bp::browser::Kind::Folder, 0, 0), Dropped::Kept, "wanted the dropped folder kept");
     let requests = app.take_requests();
     assert_eq!(requests.first(), Some(&list(ROOT)), "wanted the dropped folder listed at once, got {requests:?}");
     let session = requests.iter().rev().find_map(|request| if let Request::Remember { json } = request { json::parse(json) } else { None }).expect("wanted the session remembered after the drop");

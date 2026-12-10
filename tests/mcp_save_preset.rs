@@ -37,7 +37,7 @@ fn open(root: &str) -> App {
     let session = format!("{{\"project\":{},\"palette\":false,\"keyboard\":false}}", song().to_json().write());
     let mut app = App::new();
     assert!(app.resume(&session), "wanted the session to resume");
-    app.add_folder(String::from(root));
+    app.folder_picked(Some(String::from(root)));
     app.take_requests();
     app
 }

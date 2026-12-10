@@ -1,6 +1,6 @@
 use bp::app::App;
 use bp::json::{self, Json};
-use bp::mcp::Call;
+use bp::mcp::{Call, Pulse};
 use bp::project::Project;
 use std::time::Duration;
 use support::call;
@@ -20,7 +20,7 @@ fn open() -> App {
 fn listened(app: &mut App, args: &str) -> Json {
     let (listen, waiting) = Call::new("listen", json::parse(args).expect("wanted the arguments to parse"));
     app.deliver(listen);
-    let answer = std::thread::spawn(move || waiting.reply(PATIENCE));
+    let answer = std::thread::spawn(move || waiting.reply(PATIENCE, &Pulse::default()));
     while !answer.is_finished() {
         app.tick(TICK);
         std::thread::sleep(PAUSE);

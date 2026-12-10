@@ -5,7 +5,7 @@ use bp::audio::{Audio, Renderer, Tail};
 use bp::fx::params::{Delay, DelayMode};
 use bp::fx::{self, Kind, Params, Slot};
 use bp::json::{self, Json};
-use bp::mcp::{Call, Reply};
+use bp::mcp::{Call, Pulse, Reply};
 use bp::project::{Clip, Project, Row, TICKS_PER_BAR, Track, VELOCITY};
 use std::time::Duration;
 use support::{AUDIBLE, BLOCK, HEIGHT, LEVEL, SAMPLE_RATE, SEND, WIDTH, bounce, core, first_difference, midi, peak};
@@ -170,7 +170,7 @@ fn sends_something(heard: &Project, without: &Project, what: &str) {
 fn listened(app: &mut App, args: &str) -> Json {
     let (listen, waiting) = Call::new("listen", json::parse(args).unwrap_or_else(|| panic!("wanted {args} to parse")));
     app.deliver(listen);
-    let answer = std::thread::spawn(move || waiting.reply(PATIENCE));
+    let answer = std::thread::spawn(move || waiting.reply(PATIENCE, &Pulse::default()));
     while !answer.is_finished() {
         app.tick(TICK);
         for request in app.take_requests() {

@@ -1,11 +1,12 @@
 use bp::app::{App, Opened, Request};
 use bp::json::{self, Json};
-use bp::mcp::{self, Call, Reply};
+use bp::mcp::{self, Call, Pulse, Reply};
 use bp::project::{Clip, DEFAULT_BPM, Project, TICKS_PER_BEAT, Track};
 use bp::wav::Wave;
 use std::f64::consts::TAU;
 use std::io::{Read, Write};
 use std::net::TcpStream;
+use std::sync::Arc;
 use std::time::Duration;
 use support::{HEIGHT, SAMPLE_RATE, WIDTH, call};
 
@@ -72,7 +73,7 @@ fn struck(root: Option<&str>) -> App {
     let mut app = App::new();
     app.draw(WIDTH, HEIGHT);
     if let Some(root) = root {
-        app.add_folder(String::from(root));
+        app.folder_picked(Some(String::from(root)));
     }
     let opened = app.opened(String::from(SONG), Some(&song()), None);
     assert_eq!(opened, Opened::Project, "wanted the song of two strikes to open, got {opened:?}");
@@ -94,7 +95,7 @@ fn tick(app: &mut App, files: &mut Vec<String>) {
 fn listened(app: &mut App, args: &str) -> (Reply, Vec<String>) {
     let (listen, waiting) = Call::new("listen", json::parse(args).unwrap_or_else(|| panic!("wanted {args} to parse")));
     app.deliver(listen);
-    let answer = std::thread::spawn(move || waiting.reply(PATIENCE));
+    let answer = std::thread::spawn(move || waiting.reply(PATIENCE, &Pulse::default()));
     let mut files = Vec::new();
     while !answer.is_finished() {
         tick(app, &mut files);
@@ -212,7 +213,7 @@ fn preview_holds_the_render_alongside_against_path_and_difference() {
 #[test]
 fn the_reply_carries_the_preview_as_an_audio_content_block() {
     let mut app = struck(None);
-    let (server, calls) = PORTS.clone().find_map(|port| mcp::listen(port, false)).expect("wanted a free port for the MCP server");
+    let (server, calls) = PORTS.clone().find_map(|port| mcp::listen(port, false, Arc::default(), Arc::default())).expect("wanted a free port for the MCP server");
     let port = server.port();
     let body = r#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"listen","arguments":{"preview":true}}}"#;
     let asked = std::thread::spawn(move || {

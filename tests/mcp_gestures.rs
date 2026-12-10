@@ -4,7 +4,7 @@ use bp::draw::{Fill, Rect, Tone};
 use bp::face::{CELL, FRAME, PITCH};
 use bp::json::{self, Json};
 use bp::keyboard::Key;
-use bp::mcp::Call;
+use bp::mcp::{Call, Pulse};
 use bp::project::{Clip, DEFAULT_BPM, Note, Project, TICKS_PER_BAR, VELOCITY};
 use std::time::Duration;
 use support::{clip_block, painted};
@@ -109,8 +109,8 @@ fn a_write_that_arrives_during_a_drag_lands_after_it_and_answers_its_client() {
     assert_eq!(remembered_bpm(&mut app), DEFAULT_BPM, "wanted the tempo untouched at the drag's end, the write still waiting");
     let (read, reading) = Call::new("read", args(r#"{"path":"tracks/0/clips/0/notes"}"#));
     assert!(app.deliver(read), "wanted the held write and the read served once the drag ended");
-    assert!(waiting.reply(Duration::ZERO).text.starts_with("Written at bpm"), "wanted the held write answered to its client");
-    assert!(!reading.reply(Duration::ZERO).failed, "wanted the read behind it answered too");
+    assert!(waiting.reply(Duration::ZERO, &Pulse::default()).text.starts_with("Written at bpm"), "wanted the held write answered to its client");
+    assert!(!reading.reply(Duration::ZERO, &Pulse::default()).failed, "wanted the read behind it answered too");
     assert_eq!(remembered_bpm(&mut app), 100.0, "wanted the tempo written once the drag ended");
 }
 
@@ -120,11 +120,11 @@ fn a_write_whose_client_gave_up_never_lands_and_leaves_no_undo_step() {
     let at = dragging(&mut app);
     let (write, waiting) = Call::new("write", args(TEMPO));
     assert!(!app.deliver(write), "wanted the write held while the drag is in progress");
-    assert!(waiting.reply(Duration::from_millis(1)).failed, "wanted the client's patience to run out while the drag holds the write");
+    assert!(waiting.reply(Duration::from_millis(1), &Pulse::default()).failed, "wanted the client's patience to run out while the drag holds the write");
     release(&mut app, at);
     let (read, reading) = Call::new("read", args(r#"{"path":"bpm"}"#));
     assert!(app.deliver(read), "wanted the read served after the drag");
-    let tempo = reading.reply(Duration::ZERO).text;
+    let tempo = reading.reply(Duration::ZERO, &Pulse::default()).text;
     assert!(tempo.contains("120"), "wanted the tempo still at its default after the given-up write was dropped, got {tempo}");
     assert_eq!(remembered_bpm(&mut app), DEFAULT_BPM, "wanted no write from a client that gave up");
     app.event(Event::Key { key: Key::Char('z'), shift: false, command: true, repeat: false });
