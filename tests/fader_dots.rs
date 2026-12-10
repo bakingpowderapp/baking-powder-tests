@@ -11,6 +11,7 @@ const TALL: i32 = 1200;
 const RAIL: i32 = 45;
 const TILE: i32 = 120;
 const BORDER: i32 = 8;
+const MASTER_DOT_INSET: i32 = DOT_INSET + 1;
 const VOL_W: i32 = 28;
 const CELL_H: i32 = 28;
 const SENDS_SHOWN: i32 = 4;
@@ -115,7 +116,7 @@ fn lit(app: &mut App, slot: usize) -> bool {
 }
 
 fn master_dot_x() -> i32 {
-    WIDTH - BORDER - DOT_INSET - DOT
+    WIDTH - BORDER - MASTER_DOT_INSET - DOT
 }
 
 fn panel_lit(app: &mut App) -> bool {
