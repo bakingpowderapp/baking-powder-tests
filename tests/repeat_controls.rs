@@ -103,10 +103,13 @@ fn dice_runs_from_nothing_to_everything() {
 }
 
 #[test]
-fn a_row_at_rest_saves_only_its_kind() {
+fn a_row_at_rest_saves_its_lists_and_dice_and_leaves_the_slot_out() {
     let saved = Slot::new(Kind::Repeat).to_json();
-    let kept: Vec<&str> = KEYS.into_iter().filter(|key| saved.get(key).is_some()).collect();
-    assert!(kept.is_empty(), "wanted a Repeat at rest to leave every control out of the song, got {kept:?} in {}", saved.write());
+    let word = |key: &str| saved.get(key).and_then(Json::as_str);
+    assert_eq!((word("every"), word("length"), word("rate"), word("style")), (Some("1/1"), Some("1/4"), Some("1/16"), Some("stutter")), "wanted a Repeat at rest saved with its lists by name, got {}", saved.write());
+    assert_eq!(saved.get("dice").and_then(Json::as_f64), Some(0.0), "wanted the dice saved at rest, got {}", saved.write());
+    assert!(saved.get("position").is_none(), "wanted the last slot left out of the song, got {}", saved.write());
+    assert!(opened(&saved.write()) == Repeat::DEFAULT, "wanted the saved row to open at rest");
 }
 
 #[test]
@@ -137,12 +140,13 @@ fn a_row_holding_only_the_old_controls_opens_at_rest() {
 }
 
 #[test]
-fn only_position_and_dice_take_a_lane() {
+fn every_control_takes_a_lane() {
     let paths: Vec<&str> = Kind::Repeat.knobs().iter().map(|knob| knob.path.as_str()).collect();
-    assert_eq!(paths, ["position", "dice"], "wanted lanes on position and dice alone");
+    assert_eq!(paths, ["position", "dice", "every", "length", "rate", "style"], "wanted a lane offered on each of the six controls under its song key");
     let slot = Slot::new(Kind::Repeat);
     let armable: Vec<(&str, &str)> = (0..CELLS).filter_map(|cell| slot.armable(cell)).collect();
-    assert_eq!(armable, [(BAND, "POSITION"), (BAND, "DICE")], "wanted POSITION and DICE the only controls a lane can be armed on");
+    let wanted: Vec<(&str, &str)> = CONTROLS.iter().map(|name| (BAND, *name)).collect();
+    assert_eq!(armable, wanted, "wanted every control on the face armable for a lane");
 }
 
 #[test]

@@ -53,7 +53,7 @@ fn assigned(repeat: Repeat, value: f64) -> (usize, f64) {
 
 fn typed(repeat: Repeat, text: &str) -> (usize, f64) {
     let mut slot = row(repeat);
-    let mut face = Face::new();
+    let mut face = Face::new().keyed();
     face.pick(cell(&slot));
     let mut letters = text.chars();
     assert!(slot.begin(&mut face, letters.next()), "wanted typing to open an entry on the POSITION cell");

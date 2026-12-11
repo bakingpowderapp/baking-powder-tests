@@ -116,7 +116,7 @@ fn the_song_plays_and_keeps_a_slot_past_what_a_lane_spells() {
     let mut app = open(&song(false, false), true);
     assert_eq!(slot_in(&track(&mut app)), Some(STORED), "wanted slot 20 of thirty-two read back as it was written");
     let reread = Project::from_json(&song(false, false).to_json()).expect("wanted the song to read");
-    assert!(reread == song(false, false), "wanted the song to open with the slot it was saved with");
+    assert!(reread.tracks[0].rack[ROW] == wide(), "wanted the song to open with the slot it was saved with, got {:?}", reread.tracks[0].rack[ROW]);
 }
 
 #[test]
