@@ -23,7 +23,6 @@ fn reverb(decay_s: f64) -> Row {
     if let fx::Params::Reverb(p) = &mut slot.params {
         p.decay_s = decay_s;
         p.pre_delay_ms = 0.0;
-        p.early_level = 0.0;
         p.size = SMALL_SIZE;
     }
     Row::Effect(slot)

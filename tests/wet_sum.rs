@@ -2,7 +2,7 @@ use bp::arp::{Arp, Articulation};
 use bp::audio::Audio;
 use bp::core::Params as CoreParams;
 use bp::core::params::Envelope;
-use bp::fx::params::{Delay, DelayMode, Reverb};
+use bp::fx::params::{Delay, DelayMode};
 use bp::fx::{Kind, Params, Slot};
 use bp::project::{Clip, Note, Project, Row, TICKS_PER_BEAT, VELOCITY};
 use support::{AUDIBLE, BLOCK, SAMPLE_RATE, core_layer, frames, midi, peak_of, worst_delta};
@@ -22,7 +22,6 @@ const SONG_SECONDS: usize = 4;
 const SONG_BEATS: i32 = 8;
 const NOTE_BEAT: f32 = 4.0;
 const NOTE_BEATS: f32 = 2.0;
-const REVERB_DECAY_S: f64 = 0.6;
 type Stereo = [f32; 2];
 
 fn sine() -> CoreParams {
@@ -30,10 +29,6 @@ fn sine() -> CoreParams {
     patch.osc1.levels = [0.0, 0.0, 0.0, 1.0];
     patch.amp = Envelope { attack_ms: 1.0, decay_ms: 1.0, sustain: 1.0, release_ms: 1.0, ..Envelope::DEFAULT };
     patch
-}
-
-fn reverb(wet: f64, sum: bool) -> Row {
-    Row::Effect(Slot { wet, params: Params::Reverb(Reverb { dry: f64::from(u8::from(sum)), ..Reverb::DEFAULT }), ..Slot::new(Kind::Reverb) })
 }
 
 fn delay(wet: f64, sum: bool, trim_db: f64) -> Row {
@@ -82,14 +77,6 @@ fn rms_db(samples: &[f32], from: f64, to: f64) -> f64 {
 }
 
 #[test]
-fn the_reverb_with_sum_keeps_the_dry_at_full() {
-    let summed = rendered(reverb(WET, true));
-    let faded = rendered(reverb(WET, false));
-    let dry = rendered(reverb(0.0, false));
-    expect_sum_adds_the_dry_back(&summed, &faded, &dry, "reverb");
-}
-
-#[test]
 fn the_delay_with_sum_keeps_the_dry_at_full() {
     let summed = rendered(delay(WET, true, 0.0));
     let faded = rendered(delay(WET, false, 0.0));
@@ -107,13 +94,9 @@ fn the_delay_trim_reaches_twelve_decibels() {
     assert!((lift - TRIM_DB).abs() < TRIM_TOLERANCE_DB, "wanted a trim of {TRIM_DB} dB to lift the echoes by {TRIM_DB} dB, got {lift:+.2} dB");
 }
 
-fn reversing(kind: Kind, wet: f64, sum: bool) -> Row {
-    let params = match kind {
-        Kind::Delay => Params::Delay(Delay { mode: DelayMode::Clean, time_l_ms: ECHO_MS, time_r_ms: ECHO_MS, feedback: 0.0, forward: 0.0, reverse: 1.0, dry: f64::from(u8::from(sum)), ..Delay::DEFAULT }),
-        Kind::Reverb => Params::Reverb(Reverb { decay_s: REVERB_DECAY_S, mod_depth: 0.0, forward: 0.0, reverse: 1.0, dry: f64::from(u8::from(sum)), ..Reverb::DEFAULT }),
-        _ => unreachable!(),
-    };
-    Row::Effect(Slot { wet, params, ..Slot::new(kind) })
+fn reversing(wet: f64, sum: bool) -> Row {
+    let params = Delay { mode: DelayMode::Clean, time_l_ms: ECHO_MS, time_r_ms: ECHO_MS, feedback: 0.0, forward: 0.0, reverse: 1.0, dry: f64::from(u8::from(sum)), ..Delay::DEFAULT };
+    Row::Effect(Slot { wet, params: Params::Delay(params), ..Slot::new(Kind::Delay) })
 }
 
 fn played(effect: Row) -> Vec<Stereo> {
@@ -138,22 +121,13 @@ fn played(effect: Row) -> Vec<Stereo> {
     out
 }
 
-fn expect_reverse_adds_the_dry_once(kind: Kind) {
-    let summed = played(reversing(kind, 1.0, true));
-    let alone = played(reversing(kind, 1.0, false));
-    let dry = played(reversing(kind, 0.0, false));
-    let peak = dry.iter().flatten().fold(0.0f32, |peak, sample| peak.max(sample.abs()));
-    assert!(peak > AUDIBLE, "wanted the dry {kind:?} render to sound, got a peak of {peak}");
-    let worst = summed.iter().zip(&alone).zip(&dry).flat_map(|((s, a), d)| (0..2).map(move |channel| ((s[channel] - a[channel]) - d[channel]).abs())).fold(0.0f32, f32::max) / peak;
-    assert!(worst < TOLERANCE, "wanted SUM on a {kind:?} playing in reverse to add the dry once over its reversed tail, got a worst gap of {worst} of the dry peak");
-}
-
 #[test]
 fn the_delay_with_sum_and_reverse_adds_the_dry_once() {
-    expect_reverse_adds_the_dry_once(Kind::Delay);
-}
-
-#[test]
-fn the_reverb_with_sum_and_reverse_adds_the_dry_once() {
-    expect_reverse_adds_the_dry_once(Kind::Reverb);
+    let summed = played(reversing(1.0, true));
+    let alone = played(reversing(1.0, false));
+    let dry = played(reversing(0.0, false));
+    let peak = dry.iter().flatten().fold(0.0f32, |peak, sample| peak.max(sample.abs()));
+    assert!(peak > AUDIBLE, "wanted the dry Delay render to sound, got a peak of {peak}");
+    let worst = summed.iter().zip(&alone).zip(&dry).flat_map(|((s, a), d)| (0..2).map(move |channel| ((s[channel] - a[channel]) - d[channel]).abs())).fold(0.0f32, f32::max) / peak;
+    assert!(worst < TOLERANCE, "wanted SUM on a Delay playing in reverse to add the dry once over its reversed tail, got a worst gap of {worst} of the dry peak");
 }

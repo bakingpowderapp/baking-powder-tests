@@ -1,5 +1,5 @@
 use bp::face::Faced;
-use bp::fx::params::{Curve, Eq, EqBand, Freak, Reverb, Shape, Utility};
+use bp::fx::params::{Curve, Eq, EqBand, Freak, Shape, Utility};
 use bp::fx::{Beat, Clock, Effect, Kind, Params, Slot};
 use std::f64::consts::TAU;
 use support::{SAMPLE_RATE, peak_of, worst_delta};
@@ -47,10 +47,6 @@ const OVERFLOWING: f32 = 1e6;
 const RETURNED_WITHIN: f32 = 1e-3;
 const ECHO_SECONDS: f64 = 4.5;
 const LONG_LINES: [(&str, &str, f64); 5] = [("TIME", "LEFT SYNC", 0.0), ("TIME", "RIGHT SYNC", 0.0), ("TIME", "LEFT TIME", WILD), ("TIME", "RIGHT TIME", WILD), ("LOOP", "FEEDBACK", 0.0)];
-const SMALLEST_PLATE: f64 = 0.1;
-const BUILDS: [f64; 4] = [0.25, 0.5, 0.75, 1.0];
-const RUNAWAY_SECONDS: f64 = 2.0;
-const TEN_TIMES_FULL_SCALE: f32 = 10.0;
 
 type Stereo = [Vec<f32>; 2];
 
@@ -404,16 +400,6 @@ fn a_delay_restarted_in_silence_drops_echoes_still_on_their_way() {
     assert!(later(false) > HUSH, "wanted the long lines' echo to arrive when nothing restarts the Delay");
     let peak = later(true);
     assert!(peak <= HUSH, "a Delay restarted in silence still let out an echo from before, peak {peak:e}");
-}
-
-#[test]
-fn a_small_plate_never_runs_away_as_build_comes_up() {
-    let (input, key) = (passage(RUNAWAY_SECONDS), kicks(RUNAWAY_SECONDS));
-    for build in BUILDS {
-        let slot = Slot { params: Params::Reverb(Reverb { size: SMALLEST_PLATE, build, ..Reverb::DEFAULT }), ..Slot::new(Kind::Reverb) };
-        let peak = loudest(&play(&slot, &input, &key, &UNIFORM), 0);
-        assert!(peak < TEN_TIMES_FULL_SCALE, "the smallest plate with BUILD at {build} peaks at {peak:e} from a passage that stays under full scale");
-    }
 }
 
 #[test]

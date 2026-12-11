@@ -165,7 +165,7 @@ fn echoed() -> Wave {
 }
 
 fn reverb() -> Row {
-    Row::Effect(Slot { wet: 1.0, params: Params::Reverb(Reverb { dry: 0.0, ..Reverb::DEFAULT }), ..Slot::new(Kind::Reverb) })
+    Row::Effect(Slot { wet: 1.0, params: Params::Reverb(Reverb::DEFAULT), ..Slot::new(Kind::Reverb) })
 }
 
 fn echo() -> Row {

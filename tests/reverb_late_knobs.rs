@@ -35,44 +35,45 @@ struct Change {
     change: fn(&mut Reverb),
 }
 
-const PLATE_LANES: [Lane; 5] = [
+const PLATE_LANES: [Lane; 9] = [
     Lane { band: "SPACE", name: "DECAY", moved: |r| r.decay_s = 0.4 },
     Lane { band: "SPACE", name: "PRE-DELAY", moved: |r| r.pre_delay_ms = 200.0 },
     Lane { band: "SPACE", name: "SIZE", moved: |r| r.size = 0.3 },
     Lane { band: "SPACE", name: "WIDTH", moved: |r| r.width = 0.0 },
-    Lane { band: "FILTER", name: "DAMPING", moved: |r| r.damping_hz = 1200.0 },
+    Lane { band: "DAMPING", name: "HIGH DAMP", moved: |r| r.damping_hz = 1200.0 },
+    Lane { band: "DAMPING", name: "LOW DAMP", moved: |r| r.low_damp_hz = 1200.0 },
+    Lane { band: "IN", name: "LOW CUT", moved: |r| r.low_cut.hz = 1200.0 },
+    Lane { band: "IN", name: "HIGH CUT", moved: |r| r.high_cut.hz = 1200.0 },
+    Lane { band: "IN", name: "GAIN", moved: |r| r.gain_db = -12.0 },
 ];
 
-const HALL_LANES: [Lane; 3] = [
+const HALL_LANES: [Lane; 4] = [
     Lane { band: "SPACE", name: "DECAY", moved: |r| r.decay_s = 0.4 },
     Lane { band: "SPACE", name: "SIZE", moved: |r| r.size = 0.3 },
-    Lane { band: "FILTER", name: "DAMPING", moved: |r| r.damping_hz = 1200.0 },
+    Lane { band: "DAMPING", name: "HIGH DAMP", moved: |r| r.damping_hz = 1200.0 },
+    Lane { band: "DAMPING", name: "LOW DAMP", moved: |r| r.low_damp_hz = 1200.0 },
 ];
 
 const DECAYS: [Change; 5] = [
     Change { what: "the decay", setup: |_| {}, change: |r| r.decay_s = 0.5 },
-    Change { what: "the low decay", setup: |_| {}, change: |r| r.low_decay = 0.25 },
-    Change { what: "the high decay", setup: |r| r.high_crossover_hz = 1500.0, change: |r| r.high_decay = 0.25 },
-    Change { what: "the low crossover", setup: |r| r.low_decay = 0.25, change: |r| r.low_crossover_hz = 1500.0 },
-    Change { what: "the high crossover", setup: |r| r.high_decay = 0.25, change: |r| r.high_crossover_hz = 1000.0 },
+    Change { what: "the low damp", setup: |_| {}, change: |r| r.low_damp_hz = 500.0 },
+    Change { what: "the high damp", setup: |_| {}, change: |r| r.damping_hz = 1500.0 },
+    Change { what: "a low damp moved", setup: |r| r.low_damp_hz = 200.0, change: |r| r.low_damp_hz = 1500.0 },
+    Change { what: "a high damp moved", setup: |r| r.damping_hz = 4000.0, change: |r| r.damping_hz = 1000.0 },
 ];
 
-const TAILS: [Change; 4] = [
+const TAILS: [Change; 2] = [
     Change { what: "the diffusion", setup: |_| {}, change: |r| r.diffusion = 0.0 },
     Change { what: "the damping", setup: |_| {}, change: |r| r.damping_hz = 1200.0 },
-    Change { what: "the dispersion", setup: |_| {}, change: |r| r.disperse = 1.0 },
-    Change { what: "the tail fall", setup: |r| (r.fade_after_s, r.fade_db_per_s) = (0.1, Reverb::MIN_FADE_DB_PER_S), change: |r| r.fade_db_per_s = Reverb::MAX_FADE_DB_PER_S },
 ];
 
-const TONES: [Change; 3] = [
-    Change { what: "the low cut", setup: |_| {}, change: |r| r.filter1.hz = 900.0 },
-    Change { what: "the high cut", setup: |_| {}, change: |r| r.filter2.hz = 2500.0 },
+const TONES: [Change; 6] = [
+    Change { what: "the low cut", setup: |_| {}, change: |r| r.low_cut.hz = 900.0 },
+    Change { what: "the high cut", setup: |_| {}, change: |r| r.high_cut.hz = 2500.0 },
     Change { what: "a tap's side", setup: |r| r.tap1_level = 1.0, change: |r| r.tap1_side = 1.0 },
-];
-
-const DUCKS: [Change; 2] = [
-    Change { what: "the duck threshold", setup: |r| r.ducking = 1.0, change: |r| r.threshold_db = 0.0 },
-    Change { what: "the duck release", setup: |r| r.ducking = 1.0, change: |r| r.duck_release_ms = 2000.0 },
+    Change { what: "the taps' low cut", setup: |r| r.tap1_level = 1.0, change: |r| r.tap_low_cut_hz = 900.0 },
+    Change { what: "the taps' high cut", setup: |r| r.tap1_level = 1.0, change: |r| r.tap_high_cut_hz = 2500.0 },
+    Change { what: "the taps' gain", setup: |r| r.tap1_level = 1.0, change: |r| r.tap_gain_db = -12.0 },
 ];
 
 fn plate() -> Reverb {
@@ -252,9 +253,4 @@ fn a_tail_setting_synced_after_the_hall_settles_is_followed() {
 #[test]
 fn a_tone_synced_after_the_plate_settles_is_followed() {
     followed(plate(), &TONES);
-}
-
-#[test]
-fn a_duck_setting_synced_after_the_plate_settles_is_followed() {
-    followed(plate(), &DUCKS);
 }

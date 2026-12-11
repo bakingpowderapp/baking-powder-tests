@@ -2,7 +2,7 @@ use bp::arp::Arp;
 use bp::audio::Audio;
 use bp::core::Params as CoreParams;
 use bp::core::params::Envelope;
-use bp::fx::params::{Filter, Reverb};
+use bp::fx::params::Reverb;
 use bp::fx::{Kind, Params, Slot};
 use bp::project::{Project, Row, VELOCITY};
 use support::{AUDIBLE, BLOCK, SAMPLE_RATE, core_layer, frames, midi, peak_of};
@@ -11,7 +11,8 @@ const LOW_KEY: u8 = 36;
 const HIGH_KEY: u8 = 108;
 const DECAY_S: f64 = 1.0;
 const SIZE: f64 = 0.25;
-const CROSSOVER_HZ: f64 = 300.0;
+const LOW_DAMP_HZ: f64 = 300.0;
+const HIGHER_LOW_DAMP_HZ: f64 = 1200.0;
 const SOFT_MS: f64 = 50.0;
 const NOTE_SECONDS: f64 = 0.2;
 const RENDER_SECONDS: f64 = 1.6;
@@ -19,6 +20,7 @@ const STEP_SECONDS: f64 = 0.1;
 const LATE: (f64, f64) = (0.4, 1.4);
 const EARLY: (f64, f64) = (0.3, 0.7);
 const FULL_RATE: f64 = 60.0;
+const OFF_HZ: f64 = Reverb::DEFAULT.low_damp_hz;
 const RATE_TOLERANCE: f64 = 0.4;
 const ALIKE: f64 = 0.3;
 const HALVED_AT_LEAST: f64 = 1.5;
@@ -35,8 +37,8 @@ fn sine() -> CoreParams {
     patch
 }
 
-fn hall(decay_s: f64, low_decay: f64, freeze: bool) -> Row {
-    let params = Reverb { decay_s, size: SIZE, low_decay, low_crossover_hz: CROSSOVER_HZ, damping_hz: 20_000.0, filter1: Filter { hz: Filter::MIN_HZ, ..Filter::LOW_CUT }, filter2: Filter { hz: Filter::MAX_HZ, ..Filter::HIGH_CUT }, pre_delay_ms: 0.0, mod_depth: 0.0, freeze, ..Reverb::DEFAULT };
+fn hall(decay_s: f64, low_damp_hz: f64, freeze: bool) -> Row {
+    let params = Reverb { decay_s, size: SIZE, low_damp_hz, pre_delay_ms: 0.0, mod_depth: 0.0, freeze, ..Reverb::DEFAULT };
     Row::Effect(Slot { wet: 1.0, params: Params::Reverb(params), ..Slot::new(Kind::Reverb) })
 }
 
@@ -65,8 +67,8 @@ fn render_to(renderer: &mut bp::audio::Renderer, out: &mut Vec<f32>, seconds: f6
     }
 }
 
-fn tail(key: u8, low_decay: f64) -> Vec<f32> {
-    let (audio, mut renderer) = open(&project(hall(DECAY_S, low_decay, false)));
+fn tail(key: u8, low_damp_hz: f64) -> Vec<f32> {
+    let (audio, mut renderer) = open(&project(hall(DECAY_S, low_damp_hz, false)));
     audio.note_on(0, key, VELOCITY);
     let mut out = Vec::new();
     render_to(&mut renderer, &mut out, NOTE_SECONDS);
@@ -94,43 +96,35 @@ fn expect_rate(got: f64, wanted: f64, what: &str) {
 }
 
 #[test]
-fn at_times_one_the_bass_and_the_top_decay_alike() {
-    let low = rate(&tail(LOW_KEY, 1.0), LATE);
-    let high = rate(&tail(HIGH_KEY, 1.0), LATE);
+fn with_low_damp_off_the_bass_and_the_top_decay_alike() {
+    let low = rate(&tail(LOW_KEY, OFF_HZ), LATE);
+    let high = rate(&tail(HIGH_KEY, OFF_HZ), LATE);
     expect_rate(high, FULL_RATE, "a 4 kHz tail at a decay of 1 s");
-    assert!((low - high).abs() < ALIKE * high, "wanted a 65 Hz tail to fall as fast as the 4 kHz one at times 1, got {low:.1} against {high:.1} dB a second");
+    assert!((low - high).abs() < ALIKE * high, "wanted a 65 Hz tail to fall as fast as the 4 kHz one with LOW DAMP off, got {low:.1} against {high:.1} dB a second");
 }
 
 #[test]
-fn at_times_four_the_bass_rings_four_times_as_long() {
-    let low = rate(&tail(LOW_KEY, 4.0), LATE);
-    let high = rate(&tail(HIGH_KEY, 4.0), LATE);
-    expect_rate(high, FULL_RATE, "a 4 kHz tail with the bass at times 4");
-    expect_rate(low, FULL_RATE / 4.0, "a 65 Hz tail with the bass at times 4");
-}
-
-#[test]
-fn under_one_the_bass_dies_faster_and_the_top_keeps_its_time() {
-    let whole = rate(&tail(LOW_KEY, 1.0), LATE);
-    let halved = rate(&tail(LOW_KEY, 0.5), LATE);
-    assert!(halved > HALVED_AT_LEAST * whole, "wanted a 65 Hz tail with the bass at times 0.5 to fall at least {HALVED_AT_LEAST} times as fast as at times 1, got {halved:.1} against {whole:.1} dB a second");
-    let quartered = rate(&tail(LOW_KEY, 0.25), EARLY);
-    assert!(quartered > QUARTERED_AT_LEAST * whole, "wanted a 65 Hz tail with the bass at a quarter to fall at least {QUARTERED_AT_LEAST} times as fast as at times 1 over its first half second, got {quartered:.1} against {whole:.1} dB a second");
-    for times in [0.5, 0.25] {
-        expect_rate(rate(&tail(HIGH_KEY, times), LATE), FULL_RATE, &format!("a 4 kHz tail with the bass at times {times}"));
+fn a_low_damp_makes_the_bass_die_faster_while_the_top_keeps_its_time() {
+    let whole = rate(&tail(LOW_KEY, OFF_HZ), LATE);
+    let damped = rate(&tail(LOW_KEY, LOW_DAMP_HZ), EARLY);
+    assert!(damped > HALVED_AT_LEAST * whole, "wanted a 65 Hz tail with LOW DAMP at {LOW_DAMP_HZ} Hz to fall at least {HALVED_AT_LEAST} times as fast as with it off, got {damped:.1} against {whole:.1} dB a second");
+    let higher = rate(&tail(LOW_KEY, HIGHER_LOW_DAMP_HZ), EARLY);
+    assert!(higher > QUARTERED_AT_LEAST * whole, "wanted a 65 Hz tail with LOW DAMP at {HIGHER_LOW_DAMP_HZ} Hz to fall at least {QUARTERED_AT_LEAST} times as fast as with it off, got {higher:.1} against {whole:.1} dB a second");
+    for hz in [LOW_DAMP_HZ, HIGHER_LOW_DAMP_HZ] {
+        expect_rate(rate(&tail(HIGH_KEY, hz), LATE), FULL_RATE, &format!("a 4 kHz tail with LOW DAMP at {hz} Hz"));
     }
 }
 
 #[test]
-fn freezing_a_short_decay_with_a_long_bass_never_bursts() {
-    let (mut audio, mut renderer) = open(&project(hall(FROZEN_DECAY_S, 4.0, false)));
+fn freezing_a_short_decay_with_a_low_damp_never_bursts() {
+    let (mut audio, mut renderer) = open(&project(hall(FROZEN_DECAY_S, LOW_DAMP_HZ, false)));
     audio.note_on(0, LOW_KEY, VELOCITY);
     let mut out = Vec::new();
     render_to(&mut renderer, &mut out, FREEZE_AT);
     let before = peak_of(&out);
     assert!(before > AUDIBLE, "wanted the hall to sound before the freeze, got a peak of {before}");
-    audio.sync(&project(hall(FROZEN_DECAY_S, 4.0, true)), None, &[], &[]);
+    audio.sync(&project(hall(FROZEN_DECAY_S, LOW_DAMP_HZ, true)), None, &[], &[]);
     render_to(&mut renderer, &mut out, FREEZE_RENDER_SECONDS);
     let loudest = peak_of(&out[frames(FREEZE_AT)..]);
-    assert!(loudest < BURST * before, "wanted the freeze at a decay of {FROZEN_DECAY_S} s and bass times 4 to hold the tail near its level, got a peak of {loudest} against {before} before it");
+    assert!(loudest < BURST * before, "wanted the freeze at a decay of {FROZEN_DECAY_S} s and LOW DAMP at {LOW_DAMP_HZ} Hz to hold the tail near its level, got a peak of {loudest} against {before} before it");
 }

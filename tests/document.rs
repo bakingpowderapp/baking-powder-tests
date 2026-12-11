@@ -69,7 +69,7 @@ fn effect_rows() -> Vec<Row> {
                 fx::Params::Reverb(p) => {
                     p.decay_s = 3.2;
                     p.shimmer = 0.4;
-                    p.mod_sync = true;
+                    p.tap1_sync = true;
                 }
                 fx::Params::Delay(p) => {
                     p.sync_l = true;
