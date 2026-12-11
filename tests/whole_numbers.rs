@@ -11,7 +11,6 @@ const SONG: &str = r#"{
         {"kind": "midi", "velocity": 90.6, "arp": {"copies": 2.7}},
         {"kind": "core", "voices": 7.7, "stack": 2.7, "osc1": {"unison": 2.7}},
         {"kind": "freak", "bands": [{"times": 2.7, "foldRippleCount": 2.7}]},
-        {"kind": "repeat", "offsetSixteenths": 2.7},
         {"kind": "reverb", "plateauCopies": 20.7}
       ]
     },
@@ -27,7 +26,7 @@ const SONG: &str = r#"{
   ]
 }"#;
 
-const FRACTIONS: [(&str, f64, f64); 15] = [
+const FRACTIONS: [(&str, f64, f64); 14] = [
     ("tracks/0/rack/0/velocity", 90.6, 91.0),
     ("tracks/0/rack/0/arp/copies", 2.7, 3.0),
     ("tracks/0/rack/1/voices", 7.7, 8.0),
@@ -35,8 +34,7 @@ const FRACTIONS: [(&str, f64, f64); 15] = [
     ("tracks/0/rack/1/osc1/unison", 2.7, 3.0),
     ("tracks/0/rack/2/bands/0/times", 2.7, 3.0),
     ("tracks/0/rack/2/bands/0/foldRippleCount", 2.7, 3.0),
-    ("tracks/0/rack/3/offsetSixteenths", 2.7, 3.0),
-    ("tracks/0/rack/4/plateauCopies", 20.7, 21.0),
+    ("tracks/0/rack/3/plateauCopies", 20.7, 21.0),
     ("tracks/1/clips/0/wave/semitones", 2.6, 3.0),
     ("palette/0/inversion", 1.6, 2.0),
     ("palette/0/octaveShift", -1.6, -2.0),

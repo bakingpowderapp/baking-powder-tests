@@ -3,7 +3,7 @@ use bp::audio::{Audio, Renderer, Tail};
 use bp::core::Params as Patch;
 use bp::core::params::Envelope;
 use bp::division::Division;
-use bp::fx::params::{Repeat, RepeatMix};
+use bp::fx::params::Repeat;
 use bp::fx::{Kind, Params, Slot};
 use bp::project::{Clip, Note, Project, Row, TICKS_PER_BEAT, VELOCITY};
 use support::{AUDIBLE, BLOCK, FRAMES_PER_BEAT, SAMPLE_RATE, bounce, core_layer, peak_of, struck, worst_delta};
@@ -14,7 +14,7 @@ const STEP_BEATS: f32 = 0.25;
 const NOTE_BEATS: f32 = 0.2;
 const LOWEST: u8 = 48;
 const SPREAD: i32 = 17;
-const CHANCE: f64 = 0.5;
+const DICE: f64 = 0.5;
 const LATE_START: f64 = 8.0;
 const CLEAR_OF_THE_START: f64 = 0.5;
 const HEADER: usize = 68;
@@ -30,7 +30,7 @@ fn pluck() -> Patch {
 }
 
 fn project() -> Project {
-    let repeat = Repeat { interval: Division::Quarter, gate: 2, chance: CHANCE, mix: RepeatMix::Insert, ..Repeat::DEFAULT };
+    let repeat = Repeat { every: Division::Quarter, length: Division::Eighth, rate: Division::ThirtySecond, dice: DICE, ..Repeat::DEFAULT };
     let notes = (0..BEATS * STEPS_PER_BEAT).map(|step| Note { pitch: LOWEST + (step * 7 % SPREAD) as u8, start: step as f32 * STEP_BEATS, length: NOTE_BEATS, velocity: VELOCITY, articulation: Articulation::PLAIN }).collect();
     let mut project = Project::new();
     project.tracks.truncate(1);
@@ -77,20 +77,20 @@ fn plain() -> Vec<f32> {
 }
 
 #[test]
-fn a_chance_repeat_stutters_the_same_on_every_pass() {
+fn a_diced_repeat_rolls_the_same_on_every_pass() {
     let project = project();
     let (mut audio, mut renderer) = open(&project);
     let first = pass(&mut audio, &mut renderer, 0.0);
     let second = pass(&mut audio, &mut renderer, 0.0);
     assert!(peak_of(&first) > AUDIBLE, "wanted the repeated line heard, got a peak of {}", peak_of(&first));
     let untouched = worst_delta(&first, &plain());
-    assert!(untouched > AUDIBLE, "wanted CHANCE {CHANCE} to repeat some beats, got the line as it plays without the row, worst delta {untouched}");
+    assert!(untouched > AUDIBLE, "wanted DICE {DICE} to leave some rolls sounding, got the line as it plays without the row, worst delta {untouched}");
     let apart = worst_delta(&first, &second) / peak_of(&first);
-    assert!(apart < ALIKE, "wanted the second pass to repeat the beats the first did, every sample within {ALIKE} of the peak, got one {apart:.4} of the peak off");
+    assert!(apart < ALIKE, "wanted the second pass to skip and change the rolls the first did, every sample within {ALIKE} of the peak, got one {apart:.4} of the peak off");
 }
 
 #[test]
-fn an_export_repeats_the_beats_a_second_pass_did() {
+fn an_export_rolls_as_a_second_pass_did() {
     let project = project();
     let (mut audio, mut renderer) = open(&project);
     pass(&mut audio, &mut renderer, 0.0);
@@ -102,7 +102,7 @@ fn an_export_repeats_the_beats_a_second_pass_did() {
 }
 
 #[test]
-fn a_pass_begun_mid_song_repeats_the_beats_the_whole_song_does() {
+fn a_pass_begun_mid_song_rolls_as_the_whole_song_does() {
     let project = project();
     let (mut audio, mut renderer) = open(&project);
     let whole = pass(&mut audio, &mut renderer, 0.0);
@@ -110,5 +110,5 @@ fn a_pass_begun_mid_song_repeats_the_beats_the_whole_song_does() {
     let late = pass(&mut audio, &mut renderer, LATE_START);
     let (from, clear) = (frame(LATE_START), frame(CLEAR_OF_THE_START));
     let apart = worst_delta(&whole[from + clear..], &late[clear..]) / peak_of(&whole);
-    assert!(apart < ALIKE, "wanted a pass begun at beat {LATE_START} to repeat the beats the whole song repeats from there, every sample within {ALIKE} of the peak once {CLEAR_OF_THE_START} beats clear of the start, got one {apart:.4} of the peak off");
+    assert!(apart < ALIKE, "wanted a pass begun at beat {LATE_START} to skip and change the rolls the whole song does from there, every sample within {ALIKE} of the peak once {CLEAR_OF_THE_START} beats clear of the start, got one {apart:.4} of the peak off");
 }

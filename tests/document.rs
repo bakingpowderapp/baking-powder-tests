@@ -148,9 +148,9 @@ fn effect_rows() -> Vec<Row> {
                     p.curve = 2.0;
                 }
                 fx::Params::Repeat(p) => {
-                    p.interval = Division::Half;
-                    p.variation = 0.6;
-                    p.mix = fx::params::RepeatMix::Insert;
+                    p.every = Division::Half;
+                    p.position = 0.6;
+                    p.style = fx::params::RepeatStyle::Fade;
                 }
             })
         })
