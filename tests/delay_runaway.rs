@@ -1,12 +1,12 @@
 use bp::arp::Arp;
 use bp::audio::Audio;
 use bp::core::Params as CoreParams;
-use bp::core::params::Envelope;
+use bp::core::params::{Envelope, Noise};
 use bp::factory::PRESETS;
 use bp::fx::params::{Delay, DelayMode, Filter, Pass, Slope};
 use bp::fx::{Beat, Clock, Effect, Kind, Params, Slot};
 use bp::json;
-use bp::project::{Aim, Preset, Project, Row, VELOCITY};
+use bp::project::{Aim, LaneLfo, Preset, Project, Row, VELOCITY};
 use std::f64::consts::TAU;
 use std::num::NonZeroUsize;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -17,6 +17,8 @@ const BPM: f64 = 120.0;
 const BLOCK: usize = 256;
 const MAX_FRAMES: usize = 1024;
 const PLUS_ONE_DB: f32 = 1.122_02;
+const UNCLIPPED: f32 = 0.891_25;
+const CROSS_SWEPT_BEFORE_THE_CAP: u64 = 0;
 const STILL_RINGING: f32 = 0.5;
 const HALF_SCALE: f32 = 0.5;
 const HOT: f32 = 4.0;
@@ -210,59 +212,82 @@ fn one_click_into_cross_settles_at_full_scale_where_it_grew_to_plus_14_dbfs() {
     }
 }
 
-#[test]
-fn cross_as_saved_with_its_sweep_and_auto_pan_stays_under_full_scale_after_a_plucked_chord() {
+fn plucked_into(rack: Vec<Row>, lfos: Vec<LaneLfo>) -> Stereo {
+    let mut project = Project::new();
+    project.tracks.truncate(1);
+    project.tracks[0].rack = rack;
+    project.tracks[0].automation.lfos = lfos;
+    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
+    renderer.patient();
+    renderer.start_workers(0, || None);
+    audio.sync(&project, None, &[], &[]);
+    audio.play(0.0);
+    for key in CHORD {
+        audio.note_on(0, key, VELOCITY);
+    }
+    let mut out: Stereo = [Vec::new(), Vec::new()];
+    let (mut l, mut r) = (vec![0.0; BLOCK], vec![0.0; BLOCK]);
+    while out[0].len() < frames(RUN_SECONDS) {
+        if out[0].len() >= frames(PLUCK_SECONDS) && out[0].len() < frames(PLUCK_SECONDS) + BLOCK {
+            for key in CHORD {
+                audio.note_off(0, key);
+            }
+        }
+        renderer.render(&mut l, &mut r);
+        out[0].extend_from_slice(&l);
+        out[1].extend_from_slice(&r);
+    }
+    out
+}
+
+fn pluck() -> Row {
+    let mut patch = CoreParams::DEFAULT;
+    patch.noise = Noise { on: true, level: 1.0, ..Noise::DEFAULT };
+    patch.amp = Envelope { attack_ms: 1.0, sustain: 1.0, release_ms: 20.0, ..Envelope::DEFAULT };
+    Row::Core(core_layer(PLUCK_LEVEL, patch))
+}
+
+fn cross_row() -> (Row, Vec<LaneLfo>) {
     let (_, text) = PRESETS.iter().find(|(listed, _)| *listed == CROSS).expect("wanted Cross in the bank");
     let Some(Preset::Row(row, lfos)) = json::parse(text).as_ref().and_then(Preset::from_json) else {
         panic!("wanted Cross to read as a row preset with its LFOs")
     };
-    let mut patch = CoreParams::DEFAULT;
-    patch.amp = Envelope { attack_ms: 1.0, sustain: 1.0, release_ms: 20.0, ..Envelope::DEFAULT };
-    let pluck = Row::Core(core_layer(PLUCK_LEVEL, patch));
-    let heard = |rack: Vec<Row>| {
-        let mut project = Project::new();
-        project.tracks.truncate(1);
-        project.tracks[0].rack = rack;
-        project.tracks[0].automation.lfos = lfos
-            .iter()
-            .cloned()
-            .map(|mut lfo| {
-                if let Aim::Knob { row, .. } | Aim::Wet(row) = &mut lfo.aim {
-                    *row += 2;
-                }
-                lfo
-            })
-            .collect();
-        let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
-        renderer.patient();
-        renderer.start_workers(0, || None);
-        audio.sync(&project, None, &[], &[]);
-        audio.play(0.0);
-        for key in CHORD {
-            audio.note_on(0, key, VELOCITY);
-        }
-        let mut out: Stereo = [Vec::new(), Vec::new()];
-        let (mut l, mut r) = (vec![0.0; BLOCK], vec![0.0; BLOCK]);
-        while out[0].len() < frames(RUN_SECONDS) {
-            if out[0].len() >= frames(PLUCK_SECONDS) && out[0].len() < frames(PLUCK_SECONDS) + BLOCK {
-                for key in CHORD {
-                    audio.note_off(0, key);
-                }
+    let moved = lfos
+        .into_iter()
+        .map(|mut lfo| {
+            if let Aim::Knob { row, .. } | Aim::Wet(row) = &mut lfo.aim {
+                *row += 2;
             }
-            renderer.render(&mut l, &mut r);
-            out[0].extend_from_slice(&l);
-            out[1].extend_from_slice(&r);
-        }
-        out
-    };
-    let dry = heard(vec![midi(Arp::DEFAULT), pluck]);
+            lfo
+        })
+        .collect();
+    (row, moved)
+}
+
+#[test]
+fn the_plucked_chord_is_a_full_scale_hit_that_is_gone_at_once() {
+    let dry = plucked_into(vec![midi(Arp::DEFAULT), pluck()], Vec::new());
     let plucked = loudest(&dry);
-    assert!(plucked > STILL_RINGING * HALF_SCALE && plucked <= 1.0, "wanted the plucked chord itself between -12 and 0 dBFS, got {:+.1} dBFS", db(plucked));
+    assert!(plucked > HALF_SCALE && plucked <= 1.0, "wanted the noisy plucked chord between -6 and 0 dBFS, got {:+.1} dBFS", db(plucked));
     let gone = loudest_from(&dry, PLUCK_GONE_SECONDS);
     assert!(gone < 1e-3, "wanted the pluck gone by {PLUCK_GONE_SECONDS} s, got {:+.1} dBFS after it", db(gone));
-    let wet = heard(vec![midi(Arp::DEFAULT), pluck, row]);
-    let after = loudest_from(&wet, PLUCK_GONE_SECONDS);
-    assert!(after <= PLUS_ONE_DB, "wanted Cross as saved, its cut-off swept and its wet panned, to stay under +1 dBFS after one plucked chord, got {:+.2} dBFS", db(after));
+}
+
+#[test]
+fn cross_copied_without_its_lfos_rings_on_below_full_scale_where_it_clipped() {
+    let (row, _) = cross_row();
+    let heard = plucked_into(vec![midi(Arp::DEFAULT), pluck(), row], Vec::new());
+    let after = loudest_from(&heard, PLUCK_GONE_SECONDS);
+    assert!(after <= UNCLIPPED, "wanted Cross's row without its sweep, as songs copy it, to ring under -1 dBFS after one plucked chord rather than sit clipped at full scale, got {:+.2} dBFS", db(after));
+    let held = loudest_last_second(&heard);
+    assert!(held >= STILL_RINGING * HALF_SCALE, "wanted that row's resonant loop still ringing, its wet at half, got {:+.1} dBFS in its last second", db(held));
+}
+
+#[test]
+fn cross_as_saved_its_sweep_keeping_it_under_the_cap_renders_as_it_did_before_it() {
+    let (row, lfos) = cross_row();
+    let got = fingerprint(&plucked_into(vec![midi(Arp::DEFAULT), pluck(), row], lfos));
+    assert_eq!(got, CROSS_SWEPT_BEFORE_THE_CAP, "wanted Cross as saved, its LFOs sweeping the resonance so a plucked chord dies away, to render as it did before the cap, got {got:#018x}");
 }
 
 #[test]
