@@ -27,7 +27,7 @@ const EIGHTH: usize = 16;
 const DOTTED_EIGHTH: usize = 14;
 const SAMPLES: [f64; 9] = [0.0, 0.37, 1.0, 12.5, 375.0, 1234.5, 20_000.0, -6.5, 60.0];
 
-const FORMATS: [Format; 34] = [
+const FORMATS: [Format; 33] = [
     Format::Percent,
     Format::SignedPercent,
     Format::Semitones,
@@ -60,7 +60,6 @@ const FORMATS: [Format; 34] = [
     Format::Range,
     Format::Octaves,
     Format::Balance,
-    Format::Flat,
     Format::Release,
 ];
 

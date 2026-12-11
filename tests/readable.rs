@@ -42,7 +42,7 @@ const CELLS: usize = 1024;
 
 const BAND_SWITCHES: [(Kind, &str, &str); 5] = [(Kind::Freak, "BAND 1", "LINKED"), (Kind::Freak, "BAND 4", "BIAS PRE"), (Kind::Motion, "BAND 1", "ON"), (Kind::Motion, "BAND 4", "MUTE"), (Kind::Motion, "BAND 2", "SOLO")];
 
-const HELD: [(Kind, &str, &str); 10] = [
+const HELD: [(Kind, &str, &str); 9] = [
     (Kind::Compressor, "DETECT", "LOOKAHEAD"),
     (Kind::Gate, "GATE", "LOOKAHEAD"),
     (Kind::Sidechain, "SIGNAL", "LOOKAHEAD"),
@@ -52,7 +52,6 @@ const HELD: [(Kind, &str, &str); 10] = [
     (Kind::Freak, "BANDS", "SLOPE"),
     (Kind::Motion, "BANDS", "SLOPE"),
     (Kind::Suppressor, "BANDS", "SLOPE"),
-    (Kind::Reverb, "SPACE", "PLATEAU COPIES"),
 ];
 
 fn named<P>(params: &[Param<P>]) -> Vec<(&'static str, &'static str)> {

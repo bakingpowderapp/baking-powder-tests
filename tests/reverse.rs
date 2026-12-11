@@ -257,14 +257,14 @@ fn the_seer_thread_answers_the_newest_job() {
 
 #[test]
 fn the_two_level_cells_drag_independently_and_restore_their_defaults() {
-    for (kind, band, page, row, forward, reverse) in [(Kind::Reverb, "SPACE", 0, 0, 7, 8), (Kind::Delay, "TIME", 2, 4, 0, 3)] {
-        let y = (READOUT_ROWS + row) * PITCH + PITCH / 2;
+    for (kind, band, page, forward, reverse) in [(Kind::Reverb, "SPACE", 0, (5, 4), (0, 4)), (Kind::Delay, "TIME", 2, (4, 0), (4, 3))] {
+        let at = |(row, column): (i32, i32)| (column * PITCH + PITCH / 2, (READOUT_ROWS + row) * PITCH + PITCH / 2);
         let mut face = Face::new();
         face.turn(page);
         let view = face.view();
         let mut slot = Slot::new(kind);
-        for (column, param, change, expected) in [(forward, "FORWARD", 75, 0.5), (reverse, "REVERSE", -45, 0.3)] {
-            let x = column * PITCH + PITCH / 2;
+        for (cell, param, change, expected) in [(forward, "FORWARD", 75, 0.5), (reverse, "REVERSE", -45, 0.3)] {
+            let (x, y) = at(cell);
             assert_eq!(slot.armable_at(x, y, view), Some((band, param)));
             assert!(slot.down(&mut face, x, y, 120.0), "{kind:?} {param} should answer a press");
             assert!(slot.moved(&mut face, x, y + change));
@@ -274,8 +274,8 @@ fn the_two_level_cells_drag_independently_and_restore_their_defaults() {
         }
         assert_eq!(slot.params.travel_of(band, "FORWARD"), Some(0.5));
         assert_eq!(slot.params.travel_of(band, "REVERSE"), Some(0.3));
-        for (column, param) in [(forward, "FORWARD"), (reverse, "REVERSE")] {
-            let x = column * PITCH + PITCH / 2;
+        for (cell, param) in [(forward, "FORWARD"), (reverse, "REVERSE")] {
+            let (x, y) = at(cell);
             let cell = slot.index_at(x, y, view).expect("the level has its own square");
             assert_eq!(slot.restore(cell), Some((band, param)));
         }

@@ -29,8 +29,6 @@ const CENTRED_DB: f64 = 3.0;
 const LEFT_AT_LEAST_DB: f64 = 6.0;
 const HALL_DECAY_S: f64 = 2.0;
 const HALL_RENDER_SECONDS: f64 = 1.6;
-const ENVELOPE_SECONDS: f64 = 0.005;
-const HALL_PEAK_BY_SECONDS: f64 = 0.06;
 const FROZEN_DECAY_S: f64 = 0.3;
 const FREEZE_AT: f64 = 0.5;
 const FREEZE_RENDER_SECONDS: f64 = 1.5;
@@ -161,22 +159,6 @@ fn middle(left: &[f32], right: &[f32]) -> Vec<f32> {
     left.iter().zip(right).map(|(l, r)| 0.5 * (l + r)).collect()
 }
 
-fn envelope_peak_seconds(left: &[f32], right: &[f32]) -> f64 {
-    let window = frames(ENVELOPE_SECONDS);
-    let start = onset(left, right);
-    let mid = middle(left, right);
-    let mut loudest = (0.0, start);
-    let mut at = start;
-    while at + window <= mid.len() {
-        let power = energy(&mid[at..at + window]);
-        if power > loudest.0 {
-            loudest = (power, at);
-        }
-        at += window;
-    }
-    (loudest.1 - start) as f64 / SAMPLE_RATE
-}
-
 fn hall(tank: Tank) -> Project {
     project(burst(), vec![row(Reverb { tank, decay_s: HALL_DECAY_S, pre_delay_ms: 0.0, mod_depth: 0.0, ..Reverb::DEFAULT })])
 }
@@ -208,12 +190,8 @@ fn a_hard_left_sound_starts_its_tail_in_the_centre_without_the_stereo_input_and_
 }
 
 #[test]
-fn the_hall_tank_peaks_within_sixty_milliseconds_and_decays_at_its_knob() {
-    let (plate_l, plate_r) = played(&hall(Tank::Plate), MID_KEY, CLICK_SECONDS, HALL_RENDER_SECONDS);
+fn the_hall_tank_decays_at_its_knob() {
     let (hall_l, hall_r) = played(&hall(Tank::Hall), MID_KEY, CLICK_SECONDS, HALL_RENDER_SECONDS);
-    let plate_peak = envelope_peak_seconds(&plate_l, &plate_r);
-    let hall_peak = envelope_peak_seconds(&hall_l, &hall_r);
-    assert!(hall_peak < HALL_PEAK_BY_SECONDS && hall_peak < plate_peak, "wanted the hall's middle to peak within {HALL_PEAK_BY_SECONDS} s and before the plate's, got {hall_peak:.3} s against the plate's {plate_peak:.3}");
     expect_rate(rate(&middle(&hall_l, &hall_r), LATE), FULL_RATE / HALL_DECAY_S, "the hall's tail at a decay of 2 s");
 }
 

@@ -91,7 +91,7 @@ fn song(reverb: Reverb, curves: Vec<Curve>, beats: usize) -> Project {
     let mut project = Project::new();
     project.tracks.truncate(1);
     let track = &mut project.tracks[0];
-    track.rack = vec![midi(Arp::DEFAULT), Row::Core(core_layer(LEVEL, patch)), Row::Effect(Slot { params: Params::Reverb(reverb), ..Slot::new(Kind::Reverb) })];
+    track.rack = vec![midi(Arp::DEFAULT), Row::Core(core_layer(LEVEL, patch)), Row::Effect(Slot { wet: 1.0, params: Params::Reverb(reverb), ..Slot::new(Kind::Reverb) })];
     track.clips.push(Clip { start: 0, length: beats as i32 * TICKS_PER_BEAT, label: String::new(), notes, file: None });
     track.automation.curves = curves;
     project

@@ -1,6 +1,7 @@
 use bp::arp::{Arp, Articulation};
 use bp::audio::Audio;
 use bp::core::Params;
+use bp::fx::params::Reverb;
 use bp::fx::{self, Kind, Slot};
 use bp::project::{Clip, Note, Project, Row, TICKS_PER_BEAT, VELOCITY};
 use support::{AUDIBLE, BLOCK, FRAMES_PER_BEAT, SAMPLE_RATE, core_layer, midi};
@@ -51,6 +52,18 @@ fn rms(samples: &[f64]) -> f64 {
 }
 
 #[test]
+fn the_width_runs_from_zero_to_one_and_starts_full() {
+    assert_eq!(Reverb::DEFAULT.width, 1.0, "wanted a new reverb at full width");
+    let mut params = fx::Params::Reverb(Reverb::DEFAULT);
+    assert!(params.set_travel("SPACE", "WIDTH", 1.0), "wanted WIDTH under SPACE");
+    let fx::Params::Reverb(top) = &params else { unreachable!() };
+    assert_eq!(top.width, 1.0, "wanted the top of WIDTH's travel at 100%");
+    assert!(params.set_travel("SPACE", "WIDTH", 0.0), "wanted WIDTH under SPACE");
+    let fx::Params::Reverb(bottom) = &params else { unreachable!() };
+    assert_eq!(bottom.width, 0.0, "wanted the bottom of WIDTH's travel at 0%");
+}
+
+#[test]
 fn at_width_zero_the_tail_is_mono() {
     let (left, right) = render(&project(0.0));
     assert!(left.iter().any(|sample| sample.abs() > AUDIBLE), "the reverb is silent");
@@ -59,15 +72,15 @@ fn at_width_zero_the_tail_is_mono() {
 }
 
 #[test]
-fn past_one_the_side_grows_with_the_width_and_the_middle_holds() {
+fn under_one_the_side_shrinks_with_the_width_and_the_middle_holds() {
     let (middle, side) = mid_side(&render(&project(1.0)));
-    assert!(rms(&side) > 1e-3, "the tail at width 1 has no side to widen, rms {:.6}", rms(&side));
-    for width in [1.5, 2.0, 4.0] {
+    assert!(rms(&side) > 1e-3, "the tail at width 1 has no side to narrow, rms {:.6}", rms(&side));
+    for width in [0.25, 0.5, 0.75] {
         let (wider_middle, wider_side) = mid_side(&render(&project(width)));
         let (frame, drift) = middle.iter().zip(&wider_middle).map(|(a, b)| (a - b).abs()).enumerate().fold((0, 0.0), |worst, (frame, drift)| if drift > worst.1 { (frame, drift) } else { worst });
         assert!(drift < f64::from(MIDDLE_HELD), "wanted the middle at width {width} to match width 1, worst at frame {frame}, off by {drift:.2e}");
         let gain = 20.0 * (rms(&wider_side) / rms(&side)).log10();
         let wanted = 20.0 * width.log10();
-        assert!((gain - wanted).abs() < SIDE_DB, "wanted the side at width {width} {wanted:.2} dB over width 1, got {gain:.4} dB");
+        assert!((gain - wanted).abs() < SIDE_DB, "wanted the side at width {width} {wanted:.2} dB against width 1, got {gain:.4} dB");
     }
 }
