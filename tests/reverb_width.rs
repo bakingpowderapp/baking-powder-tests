@@ -12,7 +12,7 @@ const MIDDLE_HELD: f32 = 1e-5;
 const SIDE_DB: f64 = 0.01;
 
 fn project(width: f64) -> Project {
-    let mut reverb = Slot::new(Kind::Reverb);
+    let mut reverb = Slot { wet: 1.0, ..Slot::new(Kind::Reverb) };
     if let fx::Params::Reverb(p) = &mut reverb.params {
         p.width = width;
     }
