@@ -11,7 +11,7 @@ use std::f64::consts::TAU;
 use std::num::NonZeroUsize;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::{iter, panic, thread};
-use support::{SAMPLE_RATE, core_layer, frames, midi, peak_of};
+use support::{CHORD, SAMPLE_RATE, core_layer, frames, midi, peak_of};
 
 const BPM: f64 = 120.0;
 const BLOCK: usize = 256;
@@ -38,33 +38,14 @@ const Q_TOP: f64 = Filter::MAX_Q;
 const RESONANCE_HZ: f64 = 1000.0;
 const LOW_RESONANCE_HZ: f64 = 300.0;
 const CROSS: &str = "Effects/Delay/Cross.json";
-const PLUCK_KEY: u8 = 60;
+const PULSE_II: &str = "Effects/Delay/Pulse II.json";
 const PLUCK_SECONDS: f64 = 0.05;
-const PLUCK_LEVEL: f64 = 0.25;
+const PLUCK_LEVEL: f64 = 0.5;
 const PLUCK_GONE_SECONDS: f64 = 0.5;
 const FNV_OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
 const FNV_PRIME: u64 = 0x0000_0100_0000_01b3;
 
-const BELOW_FULL_SCALE_BEFORE_THE_CAP: [(&str, u64); 18] = [
-    ("Effects/Delay/Facet.json on a click at -6 dBFS", 0),
-    ("Effects/Delay/Facet.json on noise at -6 dBFS", 0),
-    ("Effects/Delay/Geode.json on a click at -6 dBFS", 0),
-    ("Effects/Delay/Geode.json on noise at -6 dBFS", 0),
-    ("Effects/Delay/Lattice.json on a click at -6 dBFS", 0),
-    ("Effects/Delay/Lattice.json on noise at -6 dBFS", 0),
-    ("Effects/Delay/Veil.json on a click at -6 dBFS", 0),
-    ("Effects/Delay/Veil.json on noise at -6 dBFS", 0),
-    ("Effects/Delay/Long Dreamy.json on a click at -6 dBFS", 0),
-    ("Effects/Delay/Long Dreamy.json on noise at -6 dBFS", 0),
-    ("Effects/Delay/Pulse I.json on a click at -6 dBFS", 0),
-    ("Effects/Delay/Pulse I.json on noise at -6 dBFS", 0),
-    ("Effects/Delay/Pulse II.json on a click at -6 dBFS", 0),
-    ("Effects/Delay/Pulse II.json on noise at -6 dBFS", 0),
-    ("Effects/Delay/Wake.json on a click at -6 dBFS", 0),
-    ("Effects/Delay/Wake.json on noise at -6 dBFS", 0),
-    ("the default Delay on a click at -6 dBFS", 0),
-    ("the default Delay on noise at -6 dBFS", 0),
-];
+const BELOW_THE_CAP_BEFORE_IT: [(&str, u64); 0] = [];
 
 type Stereo = [Vec<f32>; 2];
 
@@ -230,13 +211,13 @@ fn one_click_into_cross_settles_at_full_scale_where_it_grew_to_plus_14_dbfs() {
 }
 
 #[test]
-fn cross_as_saved_with_its_sweep_and_auto_pan_stays_under_full_scale_after_a_pluck() {
+fn cross_as_saved_with_its_sweep_and_auto_pan_stays_under_full_scale_after_a_plucked_chord() {
     let (_, text) = PRESETS.iter().find(|(listed, _)| *listed == CROSS).expect("wanted Cross in the bank");
     let Some(Preset::Row(row, lfos)) = json::parse(text).as_ref().and_then(Preset::from_json) else {
         panic!("wanted Cross to read as a row preset with its LFOs")
     };
     let mut patch = CoreParams::DEFAULT;
-    patch.amp = Envelope { attack_ms: 1.0, decay_ms: 30.0, sustain: 0.0, release_ms: 20.0, ..Envelope::DEFAULT };
+    patch.amp = Envelope { attack_ms: 1.0, sustain: 1.0, release_ms: 20.0, ..Envelope::DEFAULT };
     let pluck = Row::Core(core_layer(PLUCK_LEVEL, patch));
     let heard = |rack: Vec<Row>| {
         let mut project = Project::new();
@@ -257,12 +238,16 @@ fn cross_as_saved_with_its_sweep_and_auto_pan_stays_under_full_scale_after_a_plu
         renderer.start_workers(0, || None);
         audio.sync(&project, None, &[], &[]);
         audio.play(0.0);
-        audio.note_on(0, PLUCK_KEY, VELOCITY);
+        for key in CHORD {
+            audio.note_on(0, key, VELOCITY);
+        }
         let mut out: Stereo = [Vec::new(), Vec::new()];
         let (mut l, mut r) = (vec![0.0; BLOCK], vec![0.0; BLOCK]);
         while out[0].len() < frames(RUN_SECONDS) {
             if out[0].len() >= frames(PLUCK_SECONDS) && out[0].len() < frames(PLUCK_SECONDS) + BLOCK {
-                audio.note_off(0, PLUCK_KEY);
+                for key in CHORD {
+                    audio.note_off(0, key);
+                }
             }
             renderer.render(&mut l, &mut r);
             out[0].extend_from_slice(&l);
@@ -272,12 +257,12 @@ fn cross_as_saved_with_its_sweep_and_auto_pan_stays_under_full_scale_after_a_plu
     };
     let dry = heard(vec![midi(Arp::DEFAULT), pluck]);
     let plucked = loudest(&dry);
-    assert!(plucked > STILL_RINGING * HALF_SCALE && plucked <= 1.0, "wanted the pluck itself between -12 and 0 dBFS, got {:+.1} dBFS", db(plucked));
+    assert!(plucked > STILL_RINGING * HALF_SCALE && plucked <= 1.0, "wanted the plucked chord itself between -12 and 0 dBFS, got {:+.1} dBFS", db(plucked));
     let gone = loudest_from(&dry, PLUCK_GONE_SECONDS);
     assert!(gone < 1e-3, "wanted the pluck gone by {PLUCK_GONE_SECONDS} s, got {:+.1} dBFS after it", db(gone));
     let wet = heard(vec![midi(Arp::DEFAULT), pluck, row]);
     let after = loudest_from(&wet, PLUCK_GONE_SECONDS);
-    assert!(after <= PLUS_ONE_DB, "wanted Cross as saved, its cut-off swept and its wet panned, to stay under +1 dBFS after one pluck, got {:+.2} dBFS", db(after));
+    assert!(after <= PLUS_ONE_DB, "wanted Cross as saved, its cut-off swept and its wet panned, to stay under +1 dBFS after one plucked chord, got {:+.2} dBFS", db(after));
 }
 
 #[test]
@@ -345,6 +330,15 @@ fn every_way_round_the_loop_stays_under_full_scale_past_full_feedback() {
     let cases: Vec<(String, Delay, Input)> = ways.iter().flat_map(|(name, delay)| INPUTS.map(|input| (String::from(*name), *delay, input))).collect();
     let loud = over(&cases, SWEEP_SECONDS, SWEEP_SECONDS);
     assert!(loud.is_empty(), "wanted every route round a loop past full feedback to stay under +1 dBFS from a full-scale input, got {loud:#?}");
+}
+
+#[test]
+fn pulse_ii_whose_follow_lifts_its_cross_past_full_holds_a_noise_burst_at_full_scale() {
+    let pulse = Slot { wet: 1.0, ..slot(bank_delay(PULSE_II)) };
+    for level in [HALF_SCALE, 1.0] {
+        let peak = loudest(&played(&pulse, &fed(Input::Burst, level, RUN_SECONDS)));
+        assert!(peak <= PLUS_ONE_DB, "wanted Pulse II, its FOLLOW lifting the right cross 2.45 times, to hold a noise burst at {:+.0} dBFS under +1 dBFS, got {:+.2} dBFS", db(level), db(peak));
+    }
 }
 
 #[test]
@@ -424,30 +418,6 @@ fn plain(delay: Delay) -> Delay {
 }
 
 #[test]
-fn an_echo_at_full_scale_comes_back_bit_for_bit() {
-    let late = frames(ECHO_MS / 1000.0);
-    for input in [Input::Click, Input::Burst] {
-        let source = fed(input, 1.0, 2.0 * ECHO_MS / 1000.0);
-        let heard = played(&slot(plain(Delay { feedback: 0.0, ..Delay::DEFAULT })), &source);
-        for side in 0..2 {
-            let stray = (late..heard[side].len()).find(|&frame| heard[side][frame].to_bits() != source[side][frame - late].to_bits());
-            assert!(stray.is_none(), "wanted a full-scale {input:?}'s echo to be the input {late} frames late bit for bit, got frame {stray:?} on side {side} apart");
-        }
-    }
-}
-
-#[test]
-fn a_track_fed_hot_keeps_its_echoes_as_loud_as_it_was_fed() {
-    let late = frames(ECHO_MS / 1000.0);
-    let source = fed(Input::Burst, HOT, 2.0 * ECHO_MS / 1000.0);
-    let heard = played(&slot(plain(Delay { feedback: 0.0, ..Delay::DEFAULT })), &source);
-    for side in 0..2 {
-        let stray = (late..heard[side].len()).find(|&frame| heard[side][frame].to_bits() != source[side][frame - late].to_bits());
-        assert!(stray.is_none(), "wanted a burst fed at {:+.0} dBFS to echo bit for bit, the cap following the loudest input, got frame {stray:?} on side {side} apart", db(HOT));
-    }
-}
-
-#[test]
 fn a_runaway_fed_hot_settles_near_the_loudest_input_not_full_scale() {
     let heard = played(&slot(past_full()), &fed(Input::Burst, HOT, RUN_SECONDS));
     let peak = loudest(&heard);
@@ -480,21 +450,35 @@ fn fingerprint(heard: &Stereo) -> u64 {
     hash
 }
 
-#[test]
-fn rows_that_stay_below_full_scale_render_as_they_did_before_the_cap() {
-    let rows: Vec<(String, Delay)> = PRESETS
+fn under_the_cap() -> Vec<(String, Delay, Input, f32)> {
+    let half = format!("{:+.0} dBFS", db(HALF_SCALE));
+    let factory = PRESETS
         .iter()
         .filter(|(name, _)| name.starts_with("Effects/Delay/") && *name != CROSS)
         .map(|(name, _)| (String::from(*name), bank_delay(name)))
         .chain(iter::once((String::from("the default Delay"), Delay::DEFAULT)))
-        .collect();
-    let cases: Vec<(String, Delay, Input)> = rows.iter().flat_map(|(name, delay)| [(format!("{name} on a click at -6 dBFS"), *delay, Input::Click), (format!("{name} on noise at -6 dBFS"), *delay, Input::Burst)]).collect();
-    let hashes = side_by_side(&cases, |(_, delay, input)| fingerprint(&played(&Slot { wet: 1.0, ..slot(*delay) }, &fed(*input, HALF_SCALE, RUN_SECONDS))));
+        .flat_map(|(name, delay)| [(format!("{name} on a click at {half}"), delay, Input::Click, HALF_SCALE), (format!("{name} on noise at {half}"), delay, Input::Burst, HALF_SCALE)])
+        .filter(|(label, _, _, _)| !label.starts_with(&format!("{PULSE_II} on noise")));
+    let single = plain(Delay { feedback: 0.0, ..Delay::DEFAULT });
+    let echoes = [
+        (String::from("one echo of a full-scale click"), single, Input::Click, 1.0),
+        (String::from("one echo of a full-scale noise burst"), single, Input::Burst, 1.0),
+        (format!("one echo of a noise burst at {:+.0} dBFS", db(HOT)), single, Input::Burst, HOT),
+        (String::from("the default Delay on a full-scale click"), Delay::DEFAULT, Input::Click, 1.0),
+        (format!("the default Delay on a click at {:+.0} dBFS", db(HOT)), Delay::DEFAULT, Input::Click, HOT),
+    ];
+    factory.chain(echoes).collect()
+}
+
+#[test]
+fn rows_that_stay_under_the_cap_render_as_they_did_before_it() {
+    let cases = under_the_cap();
+    let hashes = side_by_side(&cases, |(_, delay, input, level)| fingerprint(&played(&Slot { wet: 1.0, ..slot(*delay) }, &fed(*input, *level, RUN_SECONDS))));
     let changed: Vec<String> = cases
         .iter()
         .zip(hashes)
-        .filter(|((label, _, _), got)| BELOW_FULL_SCALE_BEFORE_THE_CAP.iter().find(|(listed, _)| listed == label).is_none_or(|(_, wanted)| wanted != got))
-        .map(|((label, _, _), got)| format!("    (\"{label}\", {got:#018x}),"))
+        .filter(|((label, _, _, _), got)| BELOW_THE_CAP_BEFORE_IT.iter().find(|(listed, _)| listed == label).is_none_or(|(_, wanted)| wanted != got))
+        .map(|((label, _, _, _), got)| format!("    (\"{label}\", {got:#018x}),"))
         .collect();
-    assert!(changed.is_empty(), "wanted every factory Delay that never passes full scale on a -6 dBFS click and noise burst to render as it did before the cap, got these, as fixture lines:\n{}", changed.join("\n"));
+    assert!(changed.is_empty(), "wanted every factory Delay but Cross, and plain echoes up to full scale and of a hot input, to render as they did before the cap where their echoes never pass it, got these, as fixture lines:\n{}", changed.join("\n"));
 }
