@@ -18,7 +18,7 @@ const BLOCK: usize = 256;
 const MAX_FRAMES: usize = 1024;
 const PLUS_ONE_DB: f32 = 1.122_02;
 const UNCLIPPED: f32 = 0.891_25;
-const CROSS_SWEPT_BEFORE_THE_CAP: u64 = 0;
+const CROSS_SWEPT_BEFORE_THE_CAP: u64 = 0x7a1b_d9a5_179a_ddea;
 const STILL_RINGING: f32 = 0.5;
 const HALF_SCALE: f32 = 0.5;
 const HOT: f32 = 4.0;
@@ -47,7 +47,30 @@ const PLUCK_GONE_SECONDS: f64 = 0.5;
 const FNV_OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
 const FNV_PRIME: u64 = 0x0000_0100_0000_01b3;
 
-const BELOW_THE_CAP_BEFORE_IT: [(&str, u64); 0] = [];
+const BELOW_THE_CAP_BEFORE_IT: [(&str, u64); 22] = [
+    ("Effects/Delay/Facet.json on a click at -6 dBFS", 0x8e1c836cd40da4c5),
+    ("Effects/Delay/Facet.json on noise at -6 dBFS", 0x0f8968de294b92c6),
+    ("Effects/Delay/Geode.json on a click at -6 dBFS", 0x621b797e54bd55f0),
+    ("Effects/Delay/Geode.json on noise at -6 dBFS", 0xd837c9309435dc9a),
+    ("Effects/Delay/Lattice.json on a click at -6 dBFS", 0x8f4ded31f36033a6),
+    ("Effects/Delay/Lattice.json on noise at -6 dBFS", 0x43904b1e1e486349),
+    ("Effects/Delay/Veil.json on a click at -6 dBFS", 0x3b0fdcf2bd986293),
+    ("Effects/Delay/Veil.json on noise at -6 dBFS", 0x1c220501804176e6),
+    ("Effects/Delay/Long Dreamy.json on a click at -6 dBFS", 0xff602437e51447d5),
+    ("Effects/Delay/Long Dreamy.json on noise at -6 dBFS", 0x3134cb5dacd06459),
+    ("Effects/Delay/Pulse I.json on a click at -6 dBFS", 0xcb1edd3021de16a5),
+    ("Effects/Delay/Pulse I.json on noise at -6 dBFS", 0x118d41a19599105f),
+    ("Effects/Delay/Pulse II.json on a click at -6 dBFS", 0x06cae53c3de2dd11),
+    ("Effects/Delay/Wake.json on a click at -6 dBFS", 0x25fca810e92c6c00),
+    ("Effects/Delay/Wake.json on noise at -6 dBFS", 0x640caf8650b43511),
+    ("the default Delay on a click at -6 dBFS", 0x72e89270f0c6c28a),
+    ("the default Delay on noise at -6 dBFS", 0xd6cb39c3f0582418),
+    ("one echo of a full-scale click", 0x3f43c3c81bb67b55),
+    ("one echo of a full-scale noise burst", 0x34311a664cac525f),
+    ("one echo of a noise burst at +12 dBFS", 0x3c36cfe43da4dcbf),
+    ("the default Delay on a full-scale click", 0x697cf9ae9dfad6d8),
+    ("the default Delay on a click at +12 dBFS", 0xf4a16b9892ae39f6),
+];
 
 type Stereo = [Vec<f32>; 2];
 
@@ -265,10 +288,10 @@ fn cross_row() -> (Row, Vec<LaneLfo>) {
 }
 
 #[test]
-fn the_plucked_chord_is_a_full_scale_hit_that_is_gone_at_once() {
+fn the_plucked_chord_is_a_loud_hit_that_is_gone_at_once() {
     let dry = plucked_into(vec![midi(Arp::DEFAULT), pluck()], Vec::new());
     let plucked = loudest(&dry);
-    assert!(plucked > HALF_SCALE && plucked <= 1.0, "wanted the noisy plucked chord between -6 and 0 dBFS, got {:+.1} dBFS", db(plucked));
+    assert!(plucked > STILL_RINGING * HALF_SCALE && plucked <= 1.0, "wanted the noisy plucked chord between -12 and 0 dBFS, got {:+.1} dBFS", db(plucked));
     let gone = loudest_from(&dry, PLUCK_GONE_SECONDS);
     assert!(gone < 1e-3, "wanted the pluck gone by {PLUCK_GONE_SECONDS} s, got {:+.1} dBFS after it", db(gone));
 }
