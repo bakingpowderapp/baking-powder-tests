@@ -14,6 +14,8 @@ const ROW: usize = CORE_ROW + 1;
 const BAND: &str = "ROLL";
 const POSITION: &str = "POSITION";
 const STORED: f64 = 20.0;
+const LANE_REACH: f64 = 15.0;
+const NEAR: f64 = 1e-3;
 const RAIL: i32 = 45;
 const TILE: i32 = 120;
 const BORDER: i32 = 8;
@@ -129,7 +131,7 @@ fn arming_position_shows_its_lane_and_leaves_the_slot() {
 }
 
 #[test]
-fn a_first_node_laid_on_positions_lane_leaves_the_stored_slot_and_undo_takes_the_node_back() {
+fn a_first_node_laid_on_positions_lane_sits_where_the_lane_reads_the_knob_and_leaves_the_stored_slot() {
     let mut app = open(&song(false, false), true);
     let before = track(&mut app);
     armed(&mut app);
@@ -137,6 +139,8 @@ fn a_first_node_laid_on_positions_lane_leaves_the_stored_slot_and_undo_takes_the
     assert!(laid.is_some(), "wanted a press on the armed lane's line to lay a node");
     let after = track(&mut app);
     assert_eq!((slot_in(&after), lanes_in(&after)), (Some(STORED), 1), "wanted one lane on POSITION and the stored slot still 20, got {}", after.write());
+    let node = after.get("curves").and_then(Json::as_array).and_then(|curves| curves.first()).and_then(|curve| curve.get("nodes")).and_then(Json::as_array).filter(|nodes| nodes.len() == 1).and_then(|nodes| nodes[0].get("value")).and_then(Json::as_f64);
+    assert!(node.is_some_and(|value| (value - LANE_REACH).abs() < NEAR), "wanted the one node laid where the lane reads the knob, on 15, the highest slot a lane spells, no lane reaching slot 20, got {node:?} in {}", after.write());
     command(&mut app, 'z', false);
     assert_eq!(track(&mut app).write(), before.write(), "wanted undo to take the node back and leave the song as it was");
     command(&mut app, 'z', true);

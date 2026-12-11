@@ -11,6 +11,8 @@ const UNBROKEN: [RepeatStyle; 4] = [RepeatStyle::Stutter, RepeatStyle::Reverse, 
 const FASTEST_BPM: f64 = 300.0;
 const FASTEST_CROSSFADE: usize = 75;
 const A_SECOND: usize = 48_000;
+const LENGTHS: [Division; 6] = [Division::Half, Division::QuarterDotted, Division::Quarter, Division::Sixth, Division::Eighth, Division::Sixteenth];
+const FLOOR: f32 = 0.49;
 const FASTEST_ROLL: usize = 600;
 const FASTEST_PASS: usize = 150;
 
@@ -35,6 +37,23 @@ fn no_seam_dips_under_a_steady_input_at_any_rate() {
         }
     }
     assert!(dips.is_empty(), "wanted a steady input held at its level through the roll's start, every seam and its end, got {dips:#?}");
+}
+
+#[test]
+fn no_setting_dips_a_steady_input_towards_silence() {
+    let mut dips = Vec::new();
+    for style in UNBROKEN {
+        for length in LENGTHS {
+            for rate in bp::fx::params::repeat::RATES.iter().copied() {
+                let out = Deck::new(Repeat { style, length, rate, ..Repeat::DEFAULT }).play(&steady(BEATS, LEVEL));
+                let (lowest, highest) = out.iter().fold((f32::MAX, f32::MIN), |(low, high), sample| (low.min(*sample), high.max(*sample)));
+                if lowest < FLOOR * LEVEL || highest > LEVEL + HELD {
+                    dips.push(format!("{style:?} at LENGTH {} and RATE {}: between {lowest} and {highest}", length.name(), rate.name()));
+                }
+            }
+        }
+    }
+    assert!(dips.is_empty(), "wanted a steady input never under half its level nor over it at any LENGTH and RATE, however short the last pass is cut, got {dips:#?}");
 }
 
 #[test]
