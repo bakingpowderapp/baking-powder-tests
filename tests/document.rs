@@ -149,7 +149,7 @@ fn effect_rows() -> Vec<Row> {
                 }
                 fx::Params::Repeat(p) => {
                     p.every = Division::Half;
-                    p.position = 0.6;
+                    p.dice = 0.6;
                     p.style = fx::params::RepeatStyle::Fade;
                 }
             })
