@@ -1,4 +1,5 @@
 pub mod heap;
+pub mod repeat;
 pub mod roll;
 use bp::app::{App, Request};
 use bp::arp::{Arp, MidiRow};

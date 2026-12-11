@@ -12,6 +12,7 @@ const SPLIT_AT: f64 = 0.3;
 const LIFT: f64 = 0.2;
 const BEND: f64 = 0.4;
 const WILD: f64 = 1e9;
+const HELD_SLOT: usize = 20;
 
 fn moved(slot: &Slot, cell: usize, before: f64) -> bool {
     slot.setting_of(cell).is_some_and(|(_, _, after)| after != before)
@@ -26,25 +27,33 @@ fn span(kind: Kind) -> usize {
     span
 }
 
+fn turned(slot: &mut Slot, cell: usize) -> Option<bool> {
+    let (band, param, before) = slot.setting_of(cell)?;
+    let by_travel = TRAVELS.iter().any(|&travel| {
+        slot.params.set_travel(band, param, travel);
+        moved(slot, cell, before)
+    });
+    let by_value = by_travel
+        || [before + 1.0, 0.0, before * 0.5].iter().any(|&value| {
+            slot.assign(band, param, value);
+            moved(slot, cell, before)
+        });
+    Some(by_value)
+}
+
 fn packed(kind: Kind) -> (Slot, Vec<String>) {
     let mut slot = Slot { wet: WET, bypass: true, ..Slot::new(kind) };
     let mut stuck = Vec::new();
     for cell in 0..span(kind) {
-        let Some((band, param, before)) = slot.setting_of(cell) else {
-            continue;
-        };
-        let by_travel = TRAVELS.iter().any(|&travel| {
-            slot.params.set_travel(band, param, travel);
-            moved(&slot, cell, before)
-        });
-        let by_value = by_travel
-            || [before + 1.0, 0.0, before * 0.5].iter().any(|&value| {
-                slot.assign(band, param, value);
-                moved(&slot, cell, before)
-            });
-        if !by_value {
+        if turned(&mut slot, cell) == Some(false)
+            && turned(&mut Slot::new(kind), cell) != Some(true)
+            && let Some((band, param, _)) = slot.setting_of(cell)
+        {
             stuck.push(format!("{band} {param}"));
         }
+    }
+    if let Params::Repeat(repeat) = &mut slot.params {
+        repeat.position = HELD_SLOT;
     }
     if let Params::VolumeLfo(lfo) = &mut slot.params {
         lfo.drawn.split(SPLIT_AT);
