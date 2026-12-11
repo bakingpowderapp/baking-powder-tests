@@ -2,10 +2,13 @@ use bp::face::{Face, Faced, PITCH, READOUT_ROWS};
 use bp::fx::params::reverb::PARAMS;
 use bp::fx::params::{Filter, Reverb, Tank};
 use bp::fx::{Beat, Clock, Effect, Kind, Params, Slot};
+use bp::app::{App, Event};
+use bp::arp::Arp;
 use bp::json::{self, Json};
-use bp::project::Row;
+use bp::keyboard::Key;
+use bp::project::{Host, Project, Row};
 use std::f64::consts::TAU;
-use support::{SAMPLE_RATE, frames, peak_of, worst_delta};
+use support::{HEIGHT, SAMPLE_RATE, WIDTH, call, core, frames, midi, peak_of, remembered, session, worst_delta};
 
 const BPM: f64 = 120.0;
 const BLOCK: usize = 256;
@@ -42,6 +45,11 @@ const THAWED_DECAY_S: f64 = 0.5;
 const THAWED_FALL_DB: f64 = 30.0;
 const RMS_SECONDS: f64 = 0.1;
 const HEARD_DB: f64 = -60.0;
+const STARTING: f64 = 0.2;
+const DEFAULT_WET: f64 = 0.35;
+const DEFAULT_DECAY_S: f64 = 4.0;
+const SAVED_DEFAULT: &str = r#"{"kind":"reverb","wet":0.35,"decayS":4}"#;
+const OLD_SONG: &str = r#"{"kind":"project","tracks":[{"name":"pad","rack":[{"kind":"midi"},{"kind":"core"},{"kind":"reverb","decayS":3}]}],"returns":[{"rack":[{"kind":"reverb"}]},{"rack":[{"kind":"eq"},{"kind":"reverb","wet":0.266}]}],"master":{"rack":[{"kind":"reverb","tank":"hall"}]}}"#;
 
 type Stereo = [Vec<f32>; 2];
 
@@ -146,21 +154,120 @@ fn cutoff(json: &Json, filter: &str) -> Option<f64> {
     json.get(filter).and_then(|inner| inner.get("cutoffHz")).and_then(Json::as_f64)
 }
 
+fn wet_at(project: &Project, host: Host, row: usize) -> f64 {
+    match project.rack(host).get(row) {
+        Some(Row::Effect(slot)) if slot.kind() == Kind::Reverb => slot.wet,
+        other => panic!("wanted a reverb at {host:?} row {row}, got {other:?}"),
+    }
+}
+
+fn opened(defaults: &str) -> App {
+    let mut project = Project::new();
+    project.tracks.truncate(1);
+    project.tracks[0].rack = vec![midi(Arp::DEFAULT), core(LEVEL)];
+    let session = format!(r#"{{"project":{},"palette":false,"keyboard":false,"defaults":[{defaults}]}}"#, project.to_json().write());
+    let mut app = App::new();
+    assert!(app.resume(&session), "wanted the session to resume");
+    app.draw(WIDTH, HEIGHT);
+    app.take_requests();
+    app
+}
+
+fn added_in_the_rack(app: &mut App) {
+    app.event(Event::Key { key: Key::Char('f'), shift: false, command: true, repeat: false });
+    for letter in Kind::Reverb.name().chars() {
+        app.event(Event::Key { key: Key::Char(letter), shift: false, command: false, repeat: false });
+    }
+    app.event(Event::Key { key: Key::Return, shift: false, command: false, repeat: false });
+}
+
+fn written(app: &mut App, args: &str) {
+    let reply = call(app, "write", args);
+    assert!(!reply.failed, "wanted {args} written, got {}", reply.text);
+}
+
 #[test]
-fn a_new_reverb_row_starts_a_fifth_wet_and_a_bare_one_opens_the_same() {
-    assert_eq!(Reverb::STARTING_WET, 0.2, "wanted a new reverb to start at 20% wet");
-    assert_eq!(Slot::new(Kind::Reverb).wet, Reverb::STARTING_WET, "wanted a new Reverb row at its starting wet");
-    for kind in [Kind::Delay, Kind::Eq, Kind::Compressor, Kind::Utility] {
+fn a_reverb_row_saved_without_wet_opens_at_full_wet_as_every_song_saved_before_the_rebuild_holds_it() {
+    for kind in Kind::ALL {
+        let bare = json::parse(&format!(r#"{{"kind": "{}"}}"#, kind.name())).expect("wanted the bare row to parse");
+        let Some(Row::Effect(opened)) = Row::from_json(&bare) else { panic!("wanted a bare {} to open as an effect row", kind.label()) };
+        assert_eq!(opened.wet, 1.0, "wanted a {} row saved without wet to open at full wet", kind.label());
+    }
+    let song = json::parse(OLD_SONG).expect("wanted the old song to parse");
+    let project = Project::from_json(&song).expect("wanted the old song to open");
+    let resaved = Project::from_json(&json::parse(&project.to_json().write()).expect("wanted the song to write valid JSON")).expect("wanted the song to reopen");
+    for (host, row, wet) in [(Host::Track(0), 2, 1.0), (Host::Send(0), 0, 1.0), (Host::Send(1), 1, 0.266), (Host::Master, 0, 1.0)] {
+        assert_eq!(wet_at(&project, host, row), wet, "wanted the reverb at {host:?} row {row} of a song saved before the rebuild to open at the wet it was saved with, {wet}");
+        assert_eq!(wet_at(&resaved, host, row), wet, "wanted the reverb at {host:?} row {row} saved again and reopened at {wet}");
+    }
+    let full = Row::Effect(Slot { wet: 1.0, ..Slot::new(Kind::Reverb) });
+    assert_eq!(full.to_json().get("wet"), None, "wanted a reverb at full wet saved without a wet key, as every row at full wet is");
+    assert_eq!(reopened(&full).wet, 1.0, "wanted a reverb at full wet to reopen at full wet");
+    let fresh = Row::Effect(Slot::new(Kind::Reverb));
+    assert_eq!(fresh.to_json().get("wet").and_then(Json::as_f64), Some(STARTING), "wanted a reverb at its starting wet to save that wet");
+    assert_eq!(reopened(&fresh).wet, STARTING, "wanted a reverb at its starting wet to reopen at it");
+}
+
+#[test]
+fn a_new_reverb_row_starts_a_fifth_wet_added_in_the_rack_or_by_an_agent_and_saves_it() {
+    assert_eq!(Reverb::STARTING_WET, STARTING, "wanted a new reverb to start at 20% wet");
+    assert_eq!(Slot::new(Kind::Reverb).wet, STARTING, "wanted a new Reverb row at its starting wet");
+    for kind in Kind::ALL.into_iter().filter(|kind| *kind != Kind::Reverb) {
         assert_eq!(Slot::new(kind).wet, 1.0, "wanted a new {} row at full wet, as before", kind.label());
     }
-    let bare = json::parse(r#"{"kind": "reverb"}"#).expect("wanted the bare row to parse");
-    let Some(Row::Effect(opened)) = Row::from_json(&bare) else { panic!("wanted a bare reverb to open as an effect row") };
-    assert_eq!(opened.wet, Reverb::STARTING_WET, "wanted a reverb row with no wet written to open at the starting wet, as one added in the rack does");
-    let fresh = Row::Effect(Slot::new(Kind::Reverb)).to_json();
-    assert_eq!(fresh.get("wet"), None, "wanted a reverb at its starting wet saved without a wet key");
-    let full = Row::Effect(Slot { wet: 1.0, ..Slot::new(Kind::Reverb) });
-    assert_eq!(full.to_json().get("wet").and_then(Json::as_f64), Some(1.0), "wanted a reverb at full wet to save its wet");
-    assert_eq!(reopened(&full).wet, 1.0, "wanted a reverb at full wet to reopen at full wet");
+    let mut app = opened("");
+    added_in_the_rack(&mut app);
+    written(&mut app, r#"{"path":"tracks/0/rack/2","insert":{"kind":"reverb"}}"#);
+    written(&mut app, r#"{"path":"tracks/0/rack/end","insert":{"kind":"reverb","decayS":3}}"#);
+    written(&mut app, r#"{"path":"returns/0/rack/end","value":{"kind":"reverb"}}"#);
+    written(&mut app, r#"{"path":"master/rack/0","insert":{"kind":"reverb","wet":0.5}}"#);
+    let saved = session(&mut app);
+    let song = saved.get("project").expect("wanted the remembered session to hold the project");
+    let project = Project::from_json(song).expect("wanted the remembered project to read");
+    for (host, row, wet, how) in [
+        (Host::Track(0), 3, STARTING, "added in the rack"),
+        (Host::Track(0), 2, STARTING, "an agent inserted mid-rack"),
+        (Host::Track(0), 4, STARTING, "an agent inserted at the end with a key of its own"),
+        (Host::Send(0), 0, STARTING, "an agent wrote at rack/end"),
+        (Host::Master, 0, 0.5, "an agent inserted with its own wet"),
+    ] {
+        assert_eq!(wet_at(&project, host, row), wet, "wanted the reverb {how}, at {host:?} row {row}, to start at {wet}");
+        let host_json = match host {
+            Host::Track(track) => song.get("tracks").and_then(|tracks| tracks.as_array()?.get(track)),
+            Host::Send(send) => song.get("returns").and_then(|returns| returns.as_array()?.get(send)),
+            Host::Master => song.get("master"),
+        };
+        let kept = host_json.and_then(|owner| owner.get("rack")?.as_array()?.get(row)?.get("wet")?.as_f64());
+        assert_eq!(kept, Some(wet), "wanted the reverb {how} saved with its wet written out, so it reopens at {wet}");
+    }
+    let Some(Row::Effect(decayed)) = project.rack(Host::Track(0)).get(4) else { panic!("wanted the agent's reverb with a key of its own at row 4") };
+    assert_eq!(reverb_of(decayed).decay_s, 3.0, "wanted the key the agent wrote kept over the new row");
+}
+
+#[test]
+fn an_agents_reverb_written_over_a_row_or_in_a_whole_rack_opens_at_full_wet_as_a_saved_one_does() {
+    let mut app = opened("");
+    added_in_the_rack(&mut app);
+    written(&mut app, r#"{"path":"tracks/0/rack/2","value":{"kind":"reverb","decayS":3}}"#);
+    written(&mut app, r#"{"path":"returns/1/rack","value":[{"kind":"eq"},{"kind":"reverb"}]}"#);
+    let project = remembered(&mut app);
+    assert_eq!(wet_at(&project, Host::Track(0), 2), 1.0, "wanted a reverb written over a row to take what is written, full wet when wet is left out");
+    assert_eq!(wet_at(&project, Host::Send(1), 1), 1.0, "wanted a reverb written in a whole rack, as a read gives it back, to open at full wet");
+}
+
+#[test]
+fn an_agent_adds_a_row_as_the_rack_does_from_the_users_saved_default() {
+    let mut app = opened(SAVED_DEFAULT);
+    added_in_the_rack(&mut app);
+    written(&mut app, r#"{"path":"tracks/0/rack/end","insert":{"kind":"reverb"}}"#);
+    written(&mut app, r#"{"path":"tracks/0/rack/end","value":{"kind":"reverb","decayS":2}}"#);
+    let project = remembered(&mut app);
+    let rack = project.rack(Host::Track(0));
+    let Some(Row::Effect(racked)) = rack.get(2) else { panic!("wanted the rack's reverb at row 2") };
+    assert_eq!((racked.wet, reverb_of(racked).decay_s), (DEFAULT_WET, DEFAULT_DECAY_S), "wanted the rack to add the saved default");
+    assert_eq!(rack.get(3), rack.get(2), "wanted an agent's reverb added by kind to be the row the rack adds");
+    let Some(Row::Effect(keyed)) = rack.get(4) else { panic!("wanted the agent's keyed reverb at row 4") };
+    assert_eq!((keyed.wet, reverb_of(keyed).decay_s), (DEFAULT_WET, 2.0), "wanted the agent's key over the saved default and the default's wet kept");
 }
 
 #[test]
