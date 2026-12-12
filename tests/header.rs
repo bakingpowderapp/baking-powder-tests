@@ -7,7 +7,7 @@ use support::{CHORD, HEIGHT, centre, clip_block, remembered, session};
 
 const WORDS_W: i32 = 1700;
 const RAIL: i32 = 45;
-const STEP: usize = 2;
+const STEP: i32 = 8;
 const BUTTONS: usize = 19;
 const SERVING_BUTTONS: usize = 20;
 const SETTINGS_BUTTONS: usize = 2;
@@ -64,11 +64,14 @@ fn open_song(settings: &str, clip: bool) -> App {
 
 fn buttons_at(app: &mut App, width: i32) -> Vec<Rect> {
     let mut found: Vec<Rect> = Vec::new();
-    for x in (0..width + PAST_THE_WINDOW).step_by(STEP) {
+    let mut x = 0;
+    while x < width + PAST_THE_WINDOW {
         app.event(Event::Move { x, y: RAIL / 2 });
+        x += STEP;
         if let Some(rect) = rail_wash(app.draw(width, HEIGHT), Tone::Ink25)
             && !found.last().is_some_and(|last| same(*last, rect))
         {
+            x = x.max(rect.x + rect.w);
             found.push(rect);
         }
     }
@@ -92,21 +95,12 @@ fn rail_wash(fills: &[Fill], tone: Tone) -> Option<Rect> {
 }
 
 fn buttons(app: &mut App) -> Vec<Rect> {
-    let mut found: Vec<Rect> = Vec::new();
-    for x in (0..WORDS_W).step_by(STEP) {
-        app.event(Event::Move { x, y: RAIL / 2 });
-        if let Some(rect) = rail_wash(&painted(app), Tone::Ink25)
-            && !found.last().is_some_and(|last| same(*last, rect))
-        {
-            found.push(rect);
-        }
-    }
-    found
+    buttons_at(app, WORDS_W)
 }
 
 fn file_button(app: &mut App) -> Rect {
     (0..WORDS_W)
-        .step_by(STEP)
+        .step_by(STEP as usize)
         .find_map(|x| {
             app.event(Event::Move { x, y: RAIL / 2 });
             rail_wash(&painted(app), Tone::Ink25)

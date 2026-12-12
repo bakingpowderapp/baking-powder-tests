@@ -14,8 +14,8 @@ const VOL_W: i32 = 28;
 const COLUMN_W: i32 = TILE + VOL_W + BORDER;
 const HANDLE_H: i32 = 6;
 const CELL_INNER_H: i32 = 24;
-const RAIL_STEP: usize = 2;
-const SWEEP: usize = 4;
+const RAIL_STEP: i32 = 8;
+const SWEEP: usize = 8;
 const TEMPO: usize = 6;
 const FAST: f64 = 150.0;
 const HALF: f32 = 0.5;
@@ -97,11 +97,14 @@ fn zoom_readout() -> Rect {
 
 fn tempo_button(app: &mut App) -> Rect {
     let mut found: Vec<Rect> = Vec::new();
-    for x in (0..WIDTH).step_by(RAIL_STEP) {
+    let mut x = 0;
+    while x < WIDTH && found.len() <= TEMPO {
         app.event(Event::Move { x, y: RAIL / 2 });
+        x += RAIL_STEP;
         if let Some(rect) = painted(app).iter().find(|fill| fill.tone == Tone::Ink25 && fill.rect.y < RAIL && fill.rect.h >= 30).map(|fill| fill.rect)
             && found.last() != Some(&rect)
         {
+            x = x.max(rect.x + rect.w);
             found.push(rect);
         }
     }
