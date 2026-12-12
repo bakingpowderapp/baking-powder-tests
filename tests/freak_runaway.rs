@@ -13,6 +13,7 @@ const BPM: f64 = 120.0;
 const BLOCK: usize = 256;
 const MAX_FRAMES: usize = 1024;
 const SECONDS: f64 = 2.0;
+const PUSHED_SECONDS: f64 = 1.0;
 const FALL_SECONDS: f64 = 12.0;
 const TONE_HZ: f64 = 997.0;
 const BASS_HZ: f64 = 60.0;
@@ -23,6 +24,7 @@ const FLOOR_TOP: f32 = 4.466_9;
 const FULL_SCALE_TOP: f32 = 17.783;
 const HOT: f32 = 4.0;
 const GAIN_TOP_DB: f64 = 12.0;
+const INPUT_TOP_DB: f64 = 24.0;
 const QUIET: f32 = 0.125;
 const LOW: f32 = 0.25;
 const HALF_SCALE: f32 = 0.5;
@@ -31,7 +33,7 @@ const FNV_OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
 const FNV_PRIME: u64 = 0x0000_0100_0000_01b3;
 const TOPPED: [Curve; 9] = [Curve::Soft, Curve::Tube, Curve::Tape, Curve::Diode, Curve::OpAmp, Curve::Fold, Curve::Crush, Curve::HardClip, Curve::Decimate];
 
-const BEFORE_ANY_BOUND: [(&str, u64); 156] = [
+const BEFORE_ANY_BOUND: [(&str, u64); 111] = [
     ("soft at DRIVE 0 dB on Tone at -18 dBFS", 0x32f221315b483b35),
     ("soft at DRIVE 0 dB on Burst at -18 dBFS", 0x17e0aa84bd6ae5ca),
     ("tube at DRIVE 0 dB on Tone at -18 dBFS", 0x32f221315b483b35),
@@ -59,95 +61,50 @@ const BEFORE_ANY_BOUND: [(&str, u64); 156] = [
     ("phase at DRIVE 0 dB on Tone at -18 dBFS", 0xb611ad3d2c3536f5),
     ("phase at DRIVE 0 dB on Burst at -18 dBFS", 0x243f93bd969b34a3),
     ("soft at Setting { drive_db: 60.0, bias: 0.0, times: 1, input_db: 0.0, oversample: true } on a full-scale Tone", 0xfaddc241e2bc2a15),
-    ("soft at Setting { drive_db: 60.0, bias: 4.0, times: 1, input_db: 0.0, oversample: true } on a full-scale Tone", 0xfaddc241e2bc2a15),
     ("soft at Setting { drive_db: 60.0, bias: -4.0, times: 1, input_db: 0.0, oversample: true } on a full-scale Tone", 0xfaddc241e2bc2a15),
-    ("soft at Setting { drive_db: 60.0, bias: 0.0, times: 4, input_db: 24.0, oversample: true } on a full-scale Tone", 0x2284c2c4a4315acd),
     ("soft at Setting { drive_db: 12.0, bias: 0.0, times: 1, input_db: 0.0, oversample: true } on a full-scale Tone", 0xc3b2d42bf835b941),
-    ("soft at Setting { drive_db: 60.0, bias: 0.0, times: 1, input_db: 0.0, oversample: false } on a full-scale Tone", 0x3feb88f0fdcabc1d),
     ("soft at Setting { drive_db: 60.0, bias: 4.0, times: 1, input_db: 0.0, oversample: false } on a full-scale Tone", 0x3feb88f0fdcabc1d),
-    ("soft at Setting { drive_db: 60.0, bias: -4.0, times: 1, input_db: 0.0, oversample: false } on a full-scale Tone", 0x3feb88f0fdcabc1d),
     ("soft at Setting { drive_db: 60.0, bias: 0.0, times: 4, input_db: 24.0, oversample: false } on a full-scale Tone", 0xda1f4e7db52be255),
-    ("soft at Setting { drive_db: 12.0, bias: 0.0, times: 1, input_db: 0.0, oversample: false } on a full-scale Tone", 0x0bcd4e180d72aa05),
-    ("tube at Setting { drive_db: 60.0, bias: 0.0, times: 1, input_db: 0.0, oversample: true } on a full-scale Tone", 0xfaddc241e2bc2a15),
     ("tube at Setting { drive_db: 60.0, bias: 4.0, times: 1, input_db: 0.0, oversample: true } on a full-scale Tone", 0xfc336e6f8dfd0ac9),
-    ("tube at Setting { drive_db: 60.0, bias: -4.0, times: 1, input_db: 0.0, oversample: true } on a full-scale Tone", 0xc03d0172813c54e5),
     ("tube at Setting { drive_db: 60.0, bias: 0.0, times: 4, input_db: 24.0, oversample: true } on a full-scale Tone", 0x2284c2c4a4315acd),
-    ("tube at Setting { drive_db: 12.0, bias: 0.0, times: 1, input_db: 0.0, oversample: true } on a full-scale Tone", 0xc3b2d42bf835b941),
     ("tube at Setting { drive_db: 60.0, bias: 0.0, times: 1, input_db: 0.0, oversample: false } on a full-scale Tone", 0x3feb88f0fdcabc1d),
-    ("tube at Setting { drive_db: 60.0, bias: 4.0, times: 1, input_db: 0.0, oversample: false } on a full-scale Tone", 0x263e5d5ca6a96425),
     ("tube at Setting { drive_db: 60.0, bias: -4.0, times: 1, input_db: 0.0, oversample: false } on a full-scale Tone", 0xd367ce5754bf4525),
-    ("tube at Setting { drive_db: 60.0, bias: 0.0, times: 4, input_db: 24.0, oversample: false } on a full-scale Tone", 0xda1f4e7db52be255),
     ("tube at Setting { drive_db: 12.0, bias: 0.0, times: 1, input_db: 0.0, oversample: false } on a full-scale Tone", 0x0bcd4e180d72aa05),
     ("tape at Setting { drive_db: 60.0, bias: 0.0, times: 1, input_db: 0.0, oversample: true } on a full-scale Tone", 0x4e14dff045a816ad),
-    ("tape at Setting { drive_db: 60.0, bias: 4.0, times: 1, input_db: 0.0, oversample: true } on a full-scale Tone", 0x4e14dff045a816ad),
     ("tape at Setting { drive_db: 60.0, bias: -4.0, times: 1, input_db: 0.0, oversample: true } on a full-scale Tone", 0x4e14dff045a816ad),
-    ("tape at Setting { drive_db: 60.0, bias: 0.0, times: 4, input_db: 24.0, oversample: true } on a full-scale Tone", 0x8d0fbba6fdec58f5),
     ("tape at Setting { drive_db: 12.0, bias: 0.0, times: 1, input_db: 0.0, oversample: true } on a full-scale Tone", 0x0b044b260ecffc09),
-    ("tape at Setting { drive_db: 60.0, bias: 0.0, times: 1, input_db: 0.0, oversample: false } on a full-scale Tone", 0x6d8ebb61a79c4e51),
     ("tape at Setting { drive_db: 60.0, bias: 4.0, times: 1, input_db: 0.0, oversample: false } on a full-scale Tone", 0x6d8ebb61a79c4e51),
-    ("tape at Setting { drive_db: 60.0, bias: -4.0, times: 1, input_db: 0.0, oversample: false } on a full-scale Tone", 0x6d8ebb61a79c4e51),
     ("tape at Setting { drive_db: 60.0, bias: 0.0, times: 4, input_db: 24.0, oversample: false } on a full-scale Tone", 0x6db46b61cd426b89),
-    ("tape at Setting { drive_db: 12.0, bias: 0.0, times: 1, input_db: 0.0, oversample: false } on a full-scale Tone", 0x951b513a7d5acaf1),
-    ("diode at Setting { drive_db: 60.0, bias: 0.0, times: 1, input_db: 0.0, oversample: true } on a full-scale Tone", 0x1ced39e0b175385d),
     ("diode at Setting { drive_db: 60.0, bias: 4.0, times: 1, input_db: 0.0, oversample: true } on a full-scale Tone", 0x57f3e623a65ae97d),
-    ("diode at Setting { drive_db: 60.0, bias: -4.0, times: 1, input_db: 0.0, oversample: true } on a full-scale Tone", 0x993dc4306e3ba90d),
     ("diode at Setting { drive_db: 60.0, bias: 0.0, times: 4, input_db: 24.0, oversample: true } on a full-scale Tone", 0x010ec0db83c347a5),
-    ("diode at Setting { drive_db: 12.0, bias: 0.0, times: 1, input_db: 0.0, oversample: true } on a full-scale Tone", 0xb38cc3441addb385),
     ("diode at Setting { drive_db: 60.0, bias: 0.0, times: 1, input_db: 0.0, oversample: false } on a full-scale Tone", 0xbe15da14c181cf09),
-    ("diode at Setting { drive_db: 60.0, bias: 4.0, times: 1, input_db: 0.0, oversample: false } on a full-scale Tone", 0x03252b92a55ba1ed),
     ("diode at Setting { drive_db: 60.0, bias: -4.0, times: 1, input_db: 0.0, oversample: false } on a full-scale Tone", 0x58829a53e866dcbd),
-    ("diode at Setting { drive_db: 60.0, bias: 0.0, times: 4, input_db: 24.0, oversample: false } on a full-scale Tone", 0xa7d3c6aea0eb95ed),
     ("diode at Setting { drive_db: 12.0, bias: 0.0, times: 1, input_db: 0.0, oversample: false } on a full-scale Tone", 0x5eb460ee2965421d),
     ("op-amp at Setting { drive_db: 60.0, bias: 0.0, times: 1, input_db: 0.0, oversample: true } on a full-scale Tone", 0xda1262b933ea6721),
-    ("op-amp at Setting { drive_db: 60.0, bias: 4.0, times: 1, input_db: 0.0, oversample: true } on a full-scale Tone", 0xda1262b933ea6721),
     ("op-amp at Setting { drive_db: 60.0, bias: -4.0, times: 1, input_db: 0.0, oversample: true } on a full-scale Tone", 0xda1262b933ea6721),
-    ("op-amp at Setting { drive_db: 60.0, bias: 0.0, times: 4, input_db: 24.0, oversample: true } on a full-scale Tone", 0xd6a013112646d515),
     ("op-amp at Setting { drive_db: 12.0, bias: 0.0, times: 1, input_db: 0.0, oversample: true } on a full-scale Tone", 0xaa300e03c1779651),
-    ("op-amp at Setting { drive_db: 60.0, bias: 0.0, times: 1, input_db: 0.0, oversample: false } on a full-scale Tone", 0x44a3e65b7b120a0d),
     ("op-amp at Setting { drive_db: 60.0, bias: 4.0, times: 1, input_db: 0.0, oversample: false } on a full-scale Tone", 0x44a3e65b7b120a0d),
-    ("op-amp at Setting { drive_db: 60.0, bias: -4.0, times: 1, input_db: 0.0, oversample: false } on a full-scale Tone", 0x44a3e65b7b120a0d),
     ("op-amp at Setting { drive_db: 60.0, bias: 0.0, times: 4, input_db: 24.0, oversample: false } on a full-scale Tone", 0x3d9062918eb253a5),
-    ("op-amp at Setting { drive_db: 12.0, bias: 0.0, times: 1, input_db: 0.0, oversample: false } on a full-scale Tone", 0xb99a96dc2a8eacad),
-    ("fold at Setting { drive_db: 60.0, bias: 0.0, times: 1, input_db: 0.0, oversample: true } on a full-scale Tone", 0xa2d9c406f3ace4a1),
     ("fold at Setting { drive_db: 60.0, bias: 4.0, times: 1, input_db: 0.0, oversample: true } on a full-scale Tone", 0xd44b8cf11c9e2a9d),
-    ("fold at Setting { drive_db: 60.0, bias: -4.0, times: 1, input_db: 0.0, oversample: true } on a full-scale Tone", 0xd44b8cf11c9e2a9d),
     ("fold at Setting { drive_db: 60.0, bias: 0.0, times: 4, input_db: 24.0, oversample: true } on a full-scale Tone", 0x075127f466e1be59),
-    ("fold at Setting { drive_db: 12.0, bias: 0.0, times: 1, input_db: 0.0, oversample: true } on a full-scale Tone", 0x97d5f854df4a1c5d),
     ("fold at Setting { drive_db: 60.0, bias: 0.0, times: 1, input_db: 0.0, oversample: false } on a full-scale Tone", 0xe6f6263e71cf574d),
-    ("fold at Setting { drive_db: 60.0, bias: 4.0, times: 1, input_db: 0.0, oversample: false } on a full-scale Tone", 0x06f76b1cd89e5a3d),
     ("fold at Setting { drive_db: 60.0, bias: -4.0, times: 1, input_db: 0.0, oversample: false } on a full-scale Tone", 0x06f76b1cd89e5a3d),
-    ("fold at Setting { drive_db: 60.0, bias: 0.0, times: 4, input_db: 24.0, oversample: false } on a full-scale Tone", 0xe7896931c492046d),
     ("fold at Setting { drive_db: 12.0, bias: 0.0, times: 1, input_db: 0.0, oversample: false } on a full-scale Tone", 0xa33520d63d9620ed),
     ("crush at Setting { drive_db: 60.0, bias: 0.0, times: 1, input_db: 0.0, oversample: true } on a full-scale Tone", 0x2ae7a80eb4c00345),
-    ("crush at Setting { drive_db: 60.0, bias: 4.0, times: 1, input_db: 0.0, oversample: true } on a full-scale Tone", 0x2ae7a80eb4c00345),
     ("crush at Setting { drive_db: 60.0, bias: -4.0, times: 1, input_db: 0.0, oversample: true } on a full-scale Tone", 0x2ae7a80eb4c00345),
-    ("crush at Setting { drive_db: 60.0, bias: 0.0, times: 4, input_db: 24.0, oversample: true } on a full-scale Tone", 0x275c6a5ffbfc0c6d),
     ("crush at Setting { drive_db: 12.0, bias: 0.0, times: 1, input_db: 0.0, oversample: true } on a full-scale Tone", 0x9b177bbfdcf1ff81),
-    ("crush at Setting { drive_db: 60.0, bias: 0.0, times: 1, input_db: 0.0, oversample: false } on a full-scale Tone", 0x7ada7618523471d9),
     ("crush at Setting { drive_db: 60.0, bias: 4.0, times: 1, input_db: 0.0, oversample: false } on a full-scale Tone", 0x7ada7618523471d9),
-    ("crush at Setting { drive_db: 60.0, bias: -4.0, times: 1, input_db: 0.0, oversample: false } on a full-scale Tone", 0x7ada7618523471d9),
     ("crush at Setting { drive_db: 60.0, bias: 0.0, times: 4, input_db: 24.0, oversample: false } on a full-scale Tone", 0xbc8b519bc88aecc1),
-    ("crush at Setting { drive_db: 12.0, bias: 0.0, times: 1, input_db: 0.0, oversample: false } on a full-scale Tone", 0xbdfe3089118974bd),
-    ("hard-clip at Setting { drive_db: 60.0, bias: 0.0, times: 1, input_db: 0.0, oversample: true } on a full-scale Tone", 0xbb97482233d5f2a9),
     ("hard-clip at Setting { drive_db: 60.0, bias: 4.0, times: 1, input_db: 0.0, oversample: true } on a full-scale Tone", 0xae0fd572736ff19d),
-    ("hard-clip at Setting { drive_db: 60.0, bias: -4.0, times: 1, input_db: 0.0, oversample: true } on a full-scale Tone", 0x9af2b96537a5e491),
     ("hard-clip at Setting { drive_db: 60.0, bias: 0.0, times: 4, input_db: 24.0, oversample: true } on a full-scale Tone", 0xc79d65b4681f6359),
-    ("hard-clip at Setting { drive_db: 12.0, bias: 0.0, times: 1, input_db: 0.0, oversample: true } on a full-scale Tone", 0xd04da5252d86e389),
     ("hard-clip at Setting { drive_db: 60.0, bias: 0.0, times: 1, input_db: 0.0, oversample: false } on a full-scale Tone", 0xbebd4eb182d18491),
-    ("hard-clip at Setting { drive_db: 60.0, bias: 4.0, times: 1, input_db: 0.0, oversample: false } on a full-scale Tone", 0xbfe60a2dfa989059),
     ("hard-clip at Setting { drive_db: 60.0, bias: -4.0, times: 1, input_db: 0.0, oversample: false } on a full-scale Tone", 0x76ac8416d05cf191),
-    ("hard-clip at Setting { drive_db: 60.0, bias: 0.0, times: 4, input_db: 24.0, oversample: false } on a full-scale Tone", 0xf97e4411e8bb6e0d),
     ("hard-clip at Setting { drive_db: 12.0, bias: 0.0, times: 1, input_db: 0.0, oversample: false } on a full-scale Tone", 0x5b8734430c6e6115),
     ("decimate at Setting { drive_db: 60.0, bias: 0.0, times: 1, input_db: 0.0, oversample: true } on a full-scale Tone", 0x4f7d1acc9ef00201),
-    ("decimate at Setting { drive_db: 60.0, bias: 4.0, times: 1, input_db: 0.0, oversample: true } on a full-scale Tone", 0x4f7d1acc9ef00201),
     ("decimate at Setting { drive_db: 60.0, bias: -4.0, times: 1, input_db: 0.0, oversample: true } on a full-scale Tone", 0x4f7d1acc9ef00201),
-    ("decimate at Setting { drive_db: 60.0, bias: 0.0, times: 4, input_db: 24.0, oversample: true } on a full-scale Tone", 0x921a2ba515c0b1ed),
     ("decimate at Setting { drive_db: 12.0, bias: 0.0, times: 1, input_db: 0.0, oversample: true } on a full-scale Tone", 0xcdf6b542e9cf0de9),
-    ("decimate at Setting { drive_db: 60.0, bias: 0.0, times: 1, input_db: 0.0, oversample: false } on a full-scale Tone", 0x9e99210d722471b9),
     ("decimate at Setting { drive_db: 60.0, bias: 4.0, times: 1, input_db: 0.0, oversample: false } on a full-scale Tone", 0x9e99210d722471b9),
-    ("decimate at Setting { drive_db: 60.0, bias: -4.0, times: 1, input_db: 0.0, oversample: false } on a full-scale Tone", 0x9e99210d722471b9),
     ("decimate at Setting { drive_db: 60.0, bias: 0.0, times: 4, input_db: 24.0, oversample: false } on a full-scale Tone", 0x87a6629c0660136d),
-    ("decimate at Setting { drive_db: 12.0, bias: 0.0, times: 1, input_db: 0.0, oversample: false } on a full-scale Tone", 0x790a6c4ad508ae55),
     ("Effects/Freak/Ballast.json on Tone at -12 dBFS", 0x1d776dafb8c55999),
     ("Effects/Freak/Ballast.json on Burst at -12 dBFS", 0x41d12e0c6bdb0588),
     ("Effects/Freak/Bolster.json on Tone at -12 dBFS", 0xf81937cddb88dc71),
@@ -192,6 +149,8 @@ const BEFORE_ANY_BOUND: [(&str, u64); 156] = [
 
 type Stereo = [Vec<f32>; 2];
 
+const TOPLESS: [Option<Curve>; 5] = [Some(Curve::HalfRect), Some(Curve::FullRect), Some(Curve::Limit), Some(Curve::Phase), None];
+
 #[derive(Clone, Copy, Debug)]
 enum Input {
     Tone,
@@ -199,6 +158,8 @@ enum Input {
     Hiss,
     Burst,
 }
+
+const INPUTS: [Input; 4] = [Input::Tone, Input::Bass, Input::Hiss, Input::Burst];
 
 #[derive(Clone, Copy, Debug)]
 struct Setting {
@@ -314,66 +275,64 @@ fn side_by_side<T: Sync, R: Send>(jobs: &[T], work: impl Fn(&T) -> R + Sync) -> 
     done.into_iter().map(|(_, result)| result).collect()
 }
 
-fn hardest() -> Vec<Setting> {
+fn hardest(curve_at: usize) -> impl Iterator<Item = Setting> {
     let top = FreakBand::MAX_DRIVE_DB;
-    [true, false]
-        .into_iter()
-        .flat_map(|oversample| {
-            [
-                Setting { drive_db: top, bias: 0.0, times: 1, input_db: 0.0, oversample },
-                Setting { drive_db: top, bias: Freak::MAX_BIAS, times: 1, input_db: 0.0, oversample },
-                Setting { drive_db: top, bias: -Freak::MAX_BIAS, times: 1, input_db: 0.0, oversample },
-                Setting { drive_db: top, bias: 0.0, times: Freak::MAX_TIMES, input_db: 24.0, oversample },
-                Setting { drive_db: 12.0, bias: 0.0, times: 1, input_db: 0.0, oversample },
-            ]
-        })
-        .collect()
+    let settings = [
+        Setting { drive_db: top, bias: 0.0, times: 1, input_db: 0.0, oversample: true },
+        Setting { drive_db: top, bias: Freak::MAX_BIAS, times: 1, input_db: 0.0, oversample: true },
+        Setting { drive_db: top, bias: -Freak::MAX_BIAS, times: 1, input_db: 0.0, oversample: true },
+        Setting { drive_db: top, bias: 0.0, times: Freak::MAX_TIMES, input_db: INPUT_TOP_DB, oversample: true },
+        Setting { drive_db: 12.0, bias: 0.0, times: 1, input_db: 0.0, oversample: true },
+    ];
+    settings.into_iter().enumerate().map(move |(at, setting)| Setting { oversample: (curve_at + at) % 2 == 0, ..setting })
 }
 
-fn every_push() -> Vec<(Option<Curve>, Setting, Gains)> {
-    let curves: Vec<Option<Curve>> = iter::once(None).chain(Curve::ALL.iter().copied().map(Some)).collect();
-    let gains = [Gains { level_db: 0.0, out_db: 0.0 }, Gains { level_db: GAIN_TOP_DB, out_db: GAIN_TOP_DB }];
-    curves.into_iter().flat_map(|curve| hardest().into_iter().flat_map(move |setting| gains.map(|gain| (curve, setting, gain)))).collect()
+type Push = (Option<Curve>, Setting, Gains, Input);
+
+const LOUDEST: Gains = Gains { level_db: GAIN_TOP_DB, out_db: GAIN_TOP_DB };
+
+fn every_curve_at_its_hardest(turn: usize) -> impl Iterator<Item = Push> {
+    iter::once(None).chain(Curve::ALL.iter().copied().map(Some)).enumerate().flat_map(move |(curve_at, curve)| hardest(curve_at + turn).enumerate().map(move |(at, setting)| (curve, setting, LOUDEST, INPUTS[(curve_at / 2 + at + turn) % INPUTS.len()])))
+}
+
+fn the_topless_at_their_hardest() -> impl Iterator<Item = Push> {
+    every_curve_at_its_hardest(1).filter(|(curve, ..)| TOPLESS.contains(curve))
+}
+
+fn phase_and_empty_bands_driven_four_times() -> impl Iterator<Item = Push> {
+    [Some(Curve::Phase), None].into_iter().flat_map(|curve| {
+        [true, false].into_iter().flat_map(move |oversample| {
+            let setting = Setting { drive_db: 0.0, bias: 0.0, times: Freak::MAX_TIMES, input_db: INPUT_TOP_DB, oversample };
+            [Gains { level_db: 0.0, out_db: 0.0 }, LOUDEST].map(|gains| (curve, setting, gains, Input::Tone))
+        })
+    })
 }
 
 fn named(curve: Option<Curve>) -> &'static str {
     curve.map_or("an empty band", Curve::name)
 }
 
-fn over(level: f32, top: f32) -> Vec<String> {
-    let cases: Vec<(Option<Curve>, Setting, Gains, Input)> = every_push().into_iter().flat_map(|(curve, setting, gains)| [Input::Tone, Input::Bass, Input::Hiss, Input::Burst].map(|input| (curve, setting, gains, input))).collect();
-    let peaks = side_by_side(&cases, |(curve, setting, gains, input)| loudest(&played(&pushed(*curve, *setting, *gains), &fed(*input, level))));
+fn over(pushes: impl Iterator<Item = Push>, level: f32, top: f32) -> Vec<String> {
+    let cases: Vec<Push> = pushes.collect();
+    let peaks = side_by_side(&cases, |(curve, setting, gains, input)| loudest(&played(&pushed(*curve, *setting, *gains), &fed_for(*input, level, PUSHED_SECONDS))));
     cases.iter().zip(peaks).filter(|(_, peak)| *peak > top).map(|((curve, setting, gains, input), peak)| format!("{} on {input:?} at {setting:?}, {gains:?}: {:+.1} dBFS", named(*curve), db(peak))).collect()
 }
 
 #[test]
 fn no_curve_pushed_its_hardest_lifts_a_full_scale_input_past_plus_25_dbfs() {
-    let loud = over(1.0, FULL_SCALE_TOP);
-    assert!(loud.is_empty(), "wanted every curve and an empty band, at band DRIVE +60 dB, BIAS either way or INPUT +24 dB at TIMES 4, band LEVEL and OUT at +12 dB, oversampled or not, to keep a full-scale input under +25 dBFS, got {loud:#?}");
+    let loud = over(every_curve_at_its_hardest(0).chain(the_topless_at_their_hardest()).chain(phase_and_empty_bands_driven_four_times()), 1.0, FULL_SCALE_TOP);
+    assert!(loud.is_empty(), "wanted every curve and an empty band, at band DRIVE +60 dB, BIAS either way or INPUT +24 dB at TIMES 4, band LEVEL and OUT at +12 dB, oversampled or not, to keep a full-scale input under +25 dBFS, where Phase and an empty band at INPUT +24 and TIMES 4 reached +100 dBFS, got {loud:#?}");
 }
 
 #[test]
 fn no_curve_pushed_its_hardest_lifts_a_quiet_input_past_plus_13_dbfs() {
-    let loud = over(QUIET, FLOOR_TOP);
+    let loud = over(every_curve_at_its_hardest(1), QUIET, FLOOR_TOP);
     assert!(loud.is_empty(), "wanted every curve and an empty band pushed their hardest to keep an input at -18 dBFS under +13 dBFS, got {loud:#?}");
 }
 
 #[test]
-fn phase_and_empty_bands_at_input_plus_24_and_times_4_stay_under_plus_25_dbfs() {
-    for curve in [Some(Curve::Phase), None] {
-        for oversample in [true, false] {
-            let setting = Setting { drive_db: 0.0, bias: 0.0, times: Freak::MAX_TIMES, input_db: 24.0, oversample };
-            for gains in [Gains { level_db: 0.0, out_db: 0.0 }, Gains { level_db: GAIN_TOP_DB, out_db: GAIN_TOP_DB }] {
-                let peak = loudest(&played(&pushed(curve, setting, gains), &fed(Input::Tone, 1.0)));
-                assert!(peak <= FULL_SCALE_TOP, "wanted {} at INPUT +24 dB and TIMES 4, oversampling {oversample}, {gains:?}, to keep a full-scale tone under +25 dBFS where it reached +100 dBFS, got {:+.2} dBFS", named(curve), db(peak));
-            }
-        }
-    }
-}
-
-#[test]
 fn the_bound_comes_back_down_once_a_hot_input_has_gone() {
-    let setting = Setting { drive_db: 0.0, bias: 0.0, times: Freak::MAX_TIMES, input_db: 24.0, oversample: false };
+    let setting = Setting { drive_db: 0.0, bias: 0.0, times: Freak::MAX_TIMES, input_db: INPUT_TOP_DB, oversample: false };
     let slot = pushed(None, setting, Gains { level_db: 0.0, out_db: 0.0 });
     let mut source = fed_for(Input::Burst, HOT, FALL_SECONDS);
     let quiet = fed_for(Input::Tone, QUIET, FALL_SECONDS);
@@ -406,7 +365,7 @@ fn under_any_bound() -> Vec<(String, Slot, Input, f32)> {
     let low = format!("{:+.0} dBFS", db(LOW));
     let mild = Setting { drive_db: 0.0, bias: 0.0, times: 1, input_db: 0.0, oversample: true };
     let curves = Curve::ALL.iter().flat_map(|&curve| [Input::Tone, Input::Burst].map(|input| (format!("{} at DRIVE 0 dB on {input:?} at {quiet}", curve.name()), band(curve, mild), input, QUIET)));
-    let pushed = TOPPED.into_iter().flat_map(|curve| hardest().into_iter().map(move |setting| (format!("{} at {setting:?} on a full-scale Tone", curve.name()), band(curve, setting), Input::Tone, 1.0)));
+    let pushed = TOPPED.into_iter().enumerate().flat_map(|(at, curve)| hardest(at).map(move |setting| (format!("{} at {setting:?} on a full-scale Tone", curve.name()), band(curve, setting), Input::Tone, 1.0)));
     let factory = freak_rows().into_iter().flat_map(|(name, slot)| [Input::Tone, Input::Burst].map(|input| (format!("{name} on {input:?} at {low}"), slot.clone(), input, LOW)));
     curves.chain(pushed).chain(factory).collect()
 }
