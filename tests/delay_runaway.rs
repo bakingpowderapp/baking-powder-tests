@@ -54,15 +54,24 @@ const PLUCK_GONE: f32 = 1e-3;
 const FNV_OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
 const FNV_PRIME: u64 = 0x0000_0100_0000_01b3;
 
-const BEFORE_ANY_BOUND: [(&str, u64); 14] = [
+const BEFORE_ANY_BOUND: [(&str, u64); 23] = [
+    ("Effects/Delay/Facet.json on a click at -6 dBFS", 0x8e1c836cd40da4c5),
     ("Effects/Delay/Facet.json on noise at -6 dBFS", 0x0f8968de294b92c6),
+    ("Effects/Delay/Geode.json on a click at -6 dBFS", 0x621b797e54bd55f0),
     ("Effects/Delay/Geode.json on noise at -6 dBFS", 0xd837c9309435dc9a),
+    ("Effects/Delay/Lattice.json on a click at -6 dBFS", 0x8f4ded31f36033a6),
     ("Effects/Delay/Lattice.json on noise at -6 dBFS", 0x43904b1e1e486349),
+    ("Effects/Delay/Veil.json on a click at -6 dBFS", 0x3b0fdcf2bd986293),
     ("Effects/Delay/Veil.json on noise at -6 dBFS", 0x1c220501804176e6),
+    ("Effects/Delay/Long Dreamy.json on a click at -6 dBFS", 0xff602437e51447d5),
     ("Effects/Delay/Long Dreamy.json on noise at -6 dBFS", 0x3134cb5dacd06459),
+    ("Effects/Delay/Pulse I.json on a click at -6 dBFS", 0xcb1edd3021de16a5),
     ("Effects/Delay/Pulse I.json on noise at -6 dBFS", 0x118d41a19599105f),
+    ("Effects/Delay/Pulse II.json on a click at -6 dBFS", 0x06cae53c3de2dd11),
     ("Effects/Delay/Pulse II.json on noise at -6 dBFS", 0xcd71547c9ee09ad9),
+    ("Effects/Delay/Wake.json on a click at -6 dBFS", 0x25fca810e92c6c00),
     ("Effects/Delay/Wake.json on noise at -6 dBFS", 0x640caf8650b43511),
+    ("the default Delay on a click at -6 dBFS", 0x72e89270f0c6c28a),
     ("the default Delay on noise at -6 dBFS", 0xd6cb39c3f0582418),
     ("one echo of a full-scale click", 0x3f43c3c81bb67b55),
     ("one echo of a full-scale noise burst", 0x34311a664cac525f),
@@ -576,7 +585,7 @@ fn under_any_bound() -> Vec<(String, Delay, Input, f32)> {
         .filter(|(name, _)| name.starts_with("Effects/Delay/") && *name != CROSS)
         .map(|(name, _)| (String::from(*name), bank_delay(name)))
         .chain(iter::once((String::from("the default Delay"), Delay::DEFAULT)))
-        .map(|(name, delay)| (format!("{name} on noise at {half}"), delay, Input::Burst, HALF_SCALE));
+        .flat_map(|(name, delay)| [(format!("{name} on a click at {half}"), delay, Input::Click, HALF_SCALE), (format!("{name} on noise at {half}"), delay, Input::Burst, HALF_SCALE)]);
     let single = plain(Delay { feedback: 0.0, ..Delay::DEFAULT });
     let echoes = [
         (String::from("one echo of a full-scale click"), single, Input::Click, 1.0),
