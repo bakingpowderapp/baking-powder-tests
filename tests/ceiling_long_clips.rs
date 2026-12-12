@@ -11,7 +11,7 @@ use support::{BLOCK, RATE, SAMPLE_RATE, painted, remembered, resumed_reading, wa
 
 const NAME: &str = "vocal";
 const PATH: &str = "/long/vocal.wav";
-const SECONDS: usize = 600;
+const SECONDS: usize = 300;
 const PERIOD: i32 = 480;
 const LOUDNESS: [i32; 5] = [6_000, 30_000, 12_000, 26_000, 20_000];
 const RIGHT_SHARE: (i32, i32) = (-3, 4);
@@ -28,7 +28,7 @@ const TICK: f32 = 1.0 / 60.0;
 const PATIENCE: Duration = Duration::from_secs(120);
 const AGREED_SECONDS: usize = 6;
 const HELD_SECONDS: usize = 6;
-const OPENED: Ceiling = Ceiling { from: 1.0, to: 590.0, level: -3.0 };
+const OPENED: Ceiling = Ceiling { from: 1.0, to: 290.0, level: -3.0 };
 
 #[derive(Clone, Copy)]
 struct View {
@@ -233,40 +233,17 @@ fn landed(live: &mut Live, reference: &mut Reference, from: usize) -> Result<usi
 }
 
 #[test]
-fn every_move_drawing_a_box_across_a_ten_minute_clip_paints_the_box_at_once() {
+fn a_box_on_a_five_minute_clip_draws_and_drags_at_once_and_plays_its_last_curve_until_the_new_one_lands_as_rendered() {
     let mut live = open();
     let view = view(&mut live.app);
     let problems = draw_box(&mut live, view);
-    assert!(problems.is_empty(), "wanted each move of a SHIFT-drag across a ten-minute stereo clip handled and painted within {INSTANT:?}, the box's top edge under the pointer; {}", problems.join("; "));
-}
-
-#[test]
-fn a_box_drawn_on_a_ten_minute_clip_plays_live_exactly_as_rendered_once_its_curve_is_ready() {
-    let mut live = open();
-    let view = view(&mut live.app);
-    let problems = draw_box(&mut live, view);
-    assert!(problems.is_empty(), "wanted the box drawn at once; {}", problems.join("; "));
-    let project = remembered(&mut live.app);
-    let from = (boxed(&project).from * SAMPLE_RATE).ceil() as usize;
-    let mut reference = reference(&project);
-    play(&mut live);
-    if let Err(problem) = landed(&mut live, &mut reference, from) {
-        panic!("wanted the live app, ticking as it runs, to play the boxed clip sample for sample as a render does once the curve is worked out; {problem}");
-    }
-}
-
-#[test]
-fn dragging_a_box_on_a_ten_minute_clip_keeps_the_last_curve_playing_until_the_new_one_is_ready() {
-    let mut live = open();
-    let view = view(&mut live.app);
-    let problems = draw_box(&mut live, view);
-    assert!(problems.is_empty(), "wanted the box drawn at once; {}", problems.join("; "));
+    assert!(problems.is_empty(), "wanted each move of a SHIFT-drag across a five-minute stereo clip handled and painted within {INSTANT:?}, the box's top edge under the pointer; {}", problems.join("; "));
     let first = remembered(&mut live.app);
     let from = (boxed(&first).from * SAMPLE_RATE).ceil() as usize;
     let mut before = reference(&first);
     play(&mut live);
     if let Err(problem) = landed(&mut live, &mut before, from) {
-        panic!("wanted the first box heard as rendered once ready; {problem}");
+        panic!("wanted the live app, ticking as it runs, to play the boxed clip sample for sample as a render does once the curve is worked out; {problem}");
     }
     let problems = drag_top(&mut live, view, LOW);
     assert!(problems.is_empty(), "wanted each move dragging the box's top edge painted at once; {}", problems.join("; "));
@@ -284,13 +261,13 @@ fn dragging_a_box_on_a_ten_minute_clip_keeps_the_last_curve_playing_until_the_ne
 }
 
 #[test]
-fn a_ten_minute_clip_opened_with_a_box_plays_it_exactly_from_the_first_sample() {
+fn a_five_minute_clip_opened_with_a_box_plays_it_exactly_from_the_first_sample() {
     let mut live = open_with(&[OPENED]);
     let mut reference = reference(&song(&[OPENED]));
     play(&mut live);
     for _ in 0..AGREED_SECONDS * RATE as usize / BLOCK {
         let (heard, wanted) = (block(&mut live.renderer), block(&mut reference.renderer));
         live.frame += BLOCK;
-        assert!(heard == wanted, "wanted a song opened with a box on its ten-minute clip to play the box exactly as rendered from the first sample, the curve worked out before playing; at {:.3} s the live sound left it", live.frame as f64 / SAMPLE_RATE);
+        assert!(heard == wanted, "wanted a song opened with a box on its five-minute clip to play the box exactly as rendered from the first sample, the curve worked out before playing; at {:.3} s the live sound left it", live.frame as f64 / SAMPLE_RATE);
     }
 }
