@@ -88,7 +88,7 @@ const BANK_BEFORE_THE_CORE_PATCHES: [(&str, u64); 72] = [
     ("Instruments/Effects/Escalator.json", 0x399cfee5576773f5),
     ("Instruments/Effects/Geiger.json", 0x5640577ea8718870),
     ("Instruments/Effects/Gust.json", 0x254322340df892d3),
-    ("Instruments/Effects/Hiss.json", 0xe5e5e21236090b7a),
+    ("Instruments/Effects/Hiss.json", 0x2fe5bb7fbacfe0c5),
     ("Instruments/Effects/Landing.json", 0x448cf74ae31214d8),
     ("Instruments/Effects/Plume.json", 0x1d525dd6df190657),
     ("Instruments/Effects/Plummet.json", 0xe1a24c6230aa557b),
