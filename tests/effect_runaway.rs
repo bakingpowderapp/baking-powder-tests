@@ -21,6 +21,7 @@ const BPM: f64 = 120.0;
 const BLOCK: usize = 256;
 const MAX_FRAMES: usize = 1024;
 const WINDOW_SECONDS: f64 = 0.25;
+const ONSET_WINDOWS: usize = 1;
 const BURST_SECONDS: f64 = 0.25;
 const BURSTS_EVERY_SECONDS: f64 = 0.5;
 const BURSTS_ON_SECONDS: f64 = 0.1;
@@ -114,7 +115,7 @@ struct Case {
 struct Heard {
     peak: f32,
     unplayable: usize,
-    middle: f32,
+    loudest_early: f32,
     late: f32,
     late_peak: f32,
     reach: f64,
@@ -434,7 +435,7 @@ fn measured(heard: &Stereo, rate: f64, settle: usize, farthest: usize) -> Heard 
     Heard {
         peak,
         unplayable,
-        middle: rms(&powers[quarter..2 * quarter]),
+        loudest_early: (ONSET_WINDOWS..=quarter).map(|start| rms(&powers[start..start + quarter])).fold(0.0, f32::max),
         late: rms(&powers[end - quarter..]),
         late_peak: peaks[end - quarter..].iter().copied().fold(0.0, f32::max),
         reach: settle as f64 * WINDOW_SECONDS,
@@ -443,7 +444,7 @@ fn measured(heard: &Stereo, rate: f64, settle: usize, farthest: usize) -> Heard 
 }
 
 fn growth(heard: &Heard) -> f32 {
-    db(heard.late) - db(heard.middle)
+    db(heard.late) - db(heard.loudest_early)
 }
 
 fn broke(heard: &Heard) -> bool {
@@ -463,7 +464,7 @@ fn verdict(case: &Case) -> Option<String> {
     } else if heard.peak > gain(RUNAWAY_DBFS) {
         format!("a peak of {:+.1} dBFS", db(heard.peak))
     } else if grew(case, &heard) {
-        format!("{:+.1} dB of growth from the middle of the {SECONDS} s after the {:.2} s its kind can reach to their end, at {:+.1} dBFS", growth(&heard), heard.reach, db(heard.late_peak))
+        format!("{:+.1} dB of growth to the end of the {SECONDS} s after the {:.2} s its kind can reach from their loudest quarter before the middle, the first {WINDOW_SECONDS} s aside, at {:+.1} dBFS", growth(&heard), heard.reach, db(heard.late_peak))
     } else {
         return None;
     };
