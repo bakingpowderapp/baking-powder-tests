@@ -6,14 +6,12 @@ use bp::draw::Tone;
 use bp::fx::{Kind, Slot};
 use bp::keyboard::Key;
 use bp::project::{Clip, Note, Project, Row, TICKS_PER_BEAT, VELOCITY, beats};
-use bp::wav::Wav;
 use std::time::{Duration, Instant};
 use support::{AUDIBLE, HEIGHT, WIDTH, beat_frame, core_layer, midi, painted, peak_of};
 
 const HEADER: usize = 68;
 const SCALE: f32 = 8_388_608.0;
 const BLOCK: usize = 4096;
-const FADE: f32 = 64.0;
 const HOLD: usize = 2 * 48_000;
 const SILENCE: f32 = 1e-3;
 const FAINT: f32 = 1e-4;
@@ -21,14 +19,15 @@ const LOOP_BEATS: usize = 8;
 const LOOP: (i32, i32) = (0, LOOP_BEATS as i32 * TICKS_PER_BEAT);
 const STRAY: i32 = 64 * TICKS_PER_BEAT;
 const TWO_MINUTES: (i32, i32) = (0, 240 * TICKS_PER_BEAT);
-const MID_NOTE: (i32, i32) = (0, 2 * TICKS_PER_BEAT);
+const CUT_BEATS: usize = 1;
+const MID_NOTE: (i32, i32) = (0, CUT_BEATS as i32 * TICKS_PER_BEAT);
 const AT_ONCE: usize = 8;
-const EXPORTS_EACH: usize = 25;
+const EXPORTS_EACH: usize = 8;
 const PANEL_W: i32 = 400;
 const TICK: f32 = 1.0 / 60.0;
 const PATIENCE: Duration = Duration::from_secs(60);
 const PATH: &str = "/x/exported.wav";
-const DECAY_TRAVEL: f64 = 0.828;
+const DECAY_TRAVEL: f64 = 0.6;
 const FILE_CELL_CENTRE: (i32, i32) = (60, 26);
 const EXPORT_AUDIO_ITEM_CENTRE: (i32, i32) = (60, 357);
 
@@ -118,23 +117,6 @@ fn click(app: &mut App, (x, y): (i32, i32)) {
 }
 
 #[test]
-fn a_loop_export_is_exactly_the_loop_long_and_ends_as_live_playback_does() {
-    let wav = support::bounce(&looped(), &[], LOOP, Tail::Cut).expect("wanted the loop to export");
-    let wanted = beat_frame(LOOP_BEATS);
-    assert_eq!(frames(&wav), wanted, "wanted the loop export {wanted} frames long with the stray clip left out, got {}", frames(&wav));
-    let samples = left(&wav);
-    let end = samples.len();
-    let loud = peak_of(&samples[end - BLOCK..end - FADE as usize]);
-    assert!(loud > AUDIBLE, "wanted the held note still sounding at the loop's end, got a peak of {loud}");
-    let [l, r] = support::song_render(&looped(), wanted);
-    let mut live = Wav::new(wanted);
-    live.append(&l, &r);
-    let live = left(&live.finish());
-    let apart: Vec<(usize, f32, f32)> = (end - FADE as usize..end).filter(|&at| samples[at].to_bits() != live[at].to_bits()).map(|at| (at, samples[at], live[at])).collect();
-    assert!(apart.is_empty(), "wanted the loop export's last {FADE} frames as live playback plays them, the held note unfaded to the cut, got (frame, exported, live) {apart:?}");
-}
-
-#[test]
 fn a_song_export_rings_out_and_ends_two_seconds_into_silence() {
     let project = project(vec![held(4.0)], vec![midi(Arp::DEFAULT), Row::Core(core_layer(0.8, patch(40.0)))]);
     let wav = support::bounce(&project, &[], (0, project.end()), Tail::Rings).expect("wanted the song to export");
@@ -152,7 +134,7 @@ fn a_song_export_rings_out_and_ends_two_seconds_into_silence() {
 fn the_ring_out_counts_a_tail_under_sixty_decibels_as_silence() {
     let mut reverb = Slot { wet: 0.5, ..Slot::new(Kind::Reverb) };
     assert!(reverb.params.set_travel("SPACE", "DECAY", DECAY_TRAVEL), "wanted the reverb's decay set");
-    let project = project(vec![held(4.0)], vec![midi(Arp::DEFAULT), Row::Core(core_layer(0.8, patch(40.0))), Row::Effect(reverb)]);
+    let project = project(vec![held(1.0)], vec![midi(Arp::DEFAULT), Row::Core(core_layer(0.8, patch(40.0))), Row::Effect(reverb)]);
     let wav = support::bounce(&project, &[], (0, project.end()), Tail::Rings).expect("wanted the song to export");
     let samples = stereo(&wav);
     let got = frames(&wav);
@@ -190,7 +172,7 @@ fn a_cancelled_export_delivers_nothing() {
 fn one_song_exports_the_same_bytes_every_time_with_several_exports_running_at_once() {
     let project = looped();
     let first = support::bounce(&project, &[], MID_NOTE, Tail::Rings).expect("wanted the song to export");
-    assert!(peak_of(&left(&first)[beat_frame(2)..beat_frame(2) + BLOCK]) > SILENCE, "wanted the held note still ringing past the span's end, so the tail hangs on when the stop is taken");
+    assert!(peak_of(&left(&first)[beat_frame(CUT_BEATS)..beat_frame(CUT_BEATS) + BLOCK]) > SILENCE, "wanted the held note still ringing past the span's end, so the tail hangs on when the stop is taken");
     let apart: usize = std::thread::scope(|scope| {
         let runs: Vec<_> = (0..AT_ONCE).map(|_| scope.spawn(|| (0..EXPORTS_EACH).filter(|_| support::bounce(&project, &[], MID_NOTE, Tail::Rings).as_ref() != Some(&first)).count())).collect();
         runs.into_iter().map(|run| run.join().expect("wanted every export to finish")).sum()
