@@ -10,7 +10,7 @@ use bp::draw::{Fill, Rect, Tone};
 use bp::face::{CELL, FRAME, H, PITCH, W};
 use bp::flatten;
 use bp::fx::params::bands::{Band, Bands, Stage};
-use bp::fx::params::{ChorusStage, FlangerStage, PhaserStage};
+use bp::fx::params::{Chain, ChorusStage, FlangerStage, PhaserStage};
 use bp::fx::{Kind, Slot};
 use bp::grid::{BAR_W, BEAT_W, PLAYHEAD_W};
 use bp::json::{self, Json};
@@ -243,6 +243,14 @@ impl Banded for PhaserStage {
 
     fn params(bands: Bands<PhaserStage>) -> bp::fx::Params {
         bp::fx::Params::Phaser(bands)
+    }
+}
+
+impl Banded for Chain {
+    const KIND: Kind = Kind::Parallel;
+
+    fn params(bands: Bands<Chain>) -> bp::fx::Params {
+        bp::fx::Params::Parallel(bands)
     }
 }
 

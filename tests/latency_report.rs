@@ -1,5 +1,5 @@
 use bp::fx::params::bands::Bands;
-use bp::fx::params::{ChorusStage, Compressor, FREAK_BANDS, FlangerStage, Freak, FreakSlope, Gate, Lookahead, PhaserStage, SPLIT_BANDS, Sidechain, Suppressor, Utility};
+use bp::fx::params::{Chain, ChorusStage, Compressor, FREAK_BANDS, FlangerStage, Freak, FreakSlope, Gate, Lookahead, PhaserStage, SPLIT_BANDS, Sidechain, Suppressor, Utility};
 use bp::fx::{Clock, Effect, Kind, Params, Slot};
 use std::num::NonZeroUsize;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -167,6 +167,7 @@ fn cases() -> Vec<(Kind, Case)> {
     cases.extend(split_cases::<ChorusStage>());
     cases.extend(split_cases::<FlangerStage>());
     cases.extend(split_cases::<PhaserStage>());
+    cases.extend(split_cases::<Chain>());
     for (kind, why) in CONVENTION_ZERO {
         cases.push((kind, case(why, dry(kind), NONE, Judge::Exact)));
     }
