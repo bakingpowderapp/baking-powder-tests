@@ -10,6 +10,7 @@ const NAME: &str = "clicks";
 const CLICK: i16 = 8_192;
 const SUMMED: f32 = 0.5;
 const WITHIN: f32 = 1e-4;
+const EXACT: f32 = 1e-6;
 const ROUNDING: f32 = 1e-9;
 const EARLY: usize = 1_000;
 const BEATS: usize = 3;
@@ -101,14 +102,14 @@ fn block_size_never_changes_a_latent_project_up_to_and_past_a_loop_end_inside_a_
 fn a_dry_click_and_a_latent_one_land_as_one_at_every_rate() {
     for (rate, utility_lo, freak_lo) in RATES {
         let waves = [wave(rate, &[EARLY])];
-        for (name, row, expected) in [("Utility", utility(), utility_lo), ("Freak", linear_crossover(), freak_lo)] {
+        for (name, row, expected, within) in [("Utility", utility(), utility_lo, EXACT), ("Freak", linear_crossover(), freak_lo, WITHIN)] {
             let project = project(&[Vec::new(), vec![row]]);
             let output = Timing::of(&project, rate).output;
             assert_eq!(output, expected, "wanted the {name} to report {expected} at {rate}, got {output}");
             let out = render(&project, &waves, rate, REFERENCE, None, JOINED);
             let at = EARLY + expected;
-            assert!((out[at] - SUMMED).abs() <= WITHIN, "at {rate} wanted the dry and the {name} clicks summing to {SUMMED} at frame {at}, got {}", out[at]);
-            let stray = out.iter().enumerate().find(|(frame, sample)| *frame != at && sample.abs() > WITHIN).map(|(frame, &sample)| (frame, sample));
+            assert!((out[at] - SUMMED).abs() <= within, "at {rate} wanted the dry and the {name} clicks summing to {SUMMED} at frame {at}, got {}", out[at]);
+            let stray = out.iter().enumerate().find(|(frame, sample)| *frame != at && sample.abs() > within).map(|(frame, &sample)| (frame, sample));
             assert_eq!(stray, None, "at {rate} wanted nothing but the one summed click at frame {at}, got {stray:?}");
         }
     }
