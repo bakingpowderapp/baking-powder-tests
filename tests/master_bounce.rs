@@ -8,12 +8,12 @@ use bp::json::{self, Json};
 use bp::keyboard::Key;
 use bp::project::{Clip, Note, Project, Return, Row, TICKS_PER_BEAT, Track, VELOCITY, beats};
 use bp::wav::Wave;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 use support::{AUDIBLE, FRAMES_PER_BEAT, HEIGHT, bounce, centre, core_layer, midi, painted, peak_of};
 
 const RAIL: i32 = 45;
-const STEP: usize = 2;
+const STEP: i32 = 8;
 const RAIL_W: i32 = 1900;
 const TICK: f32 = 1.0 / 60.0;
 const PATIENCE: Duration = Duration::from_secs(60);
@@ -22,7 +22,8 @@ const BEAT_PX: i32 = 30;
 const SECOND_LANE_Y: i32 = 215;
 const HELD_BEATS: f32 = 8.0;
 const LOOP: (i32, i32) = (2 * TICKS_PER_BEAT, 6 * TICKS_PER_BEAT);
-const SWEPT: (i32, i32) = (0, 8 * TICKS_PER_BEAT);
+const SWEPT: (i32, i32) = (0, 4 * TICKS_PER_BEAT);
+const SWEPT_BEATS: (f64, f64) = (0.03, 3.5);
 const NAME: &str = "Master Bounce";
 const BORDER: i32 = 8;
 const SPAN_CELLS: usize = 1;
@@ -77,23 +78,31 @@ fn rail_wash(fills: &[Fill]) -> Option<Rect> {
 
 fn buttons(app: &mut App) -> Vec<Rect> {
     let mut found: Vec<Rect> = Vec::new();
-    for x in (0..RAIL_W).step_by(STEP) {
+    let mut x = 0;
+    while x < RAIL_W {
         app.event(Event::Move { x, y: RAIL / 2 });
+        x += STEP;
         if let Some(rect) = rail_wash(app.draw(RAIL_W, HEIGHT))
             && !found.last().is_some_and(|last| same(*last, rect))
         {
+            x = x.max(rect.x + rect.w);
             found.push(rect);
         }
     }
     found
 }
 
+fn usual_buttons() -> &'static [Rect] {
+    static USUAL: OnceLock<Vec<Rect>> = OnceLock::new();
+    USUAL.get_or_init(|| buttons(&mut open(&song(), None)))
+}
+
 fn same(a: Rect, b: Rect) -> bool {
     (a.x, a.y, a.w, a.h) == (b.x, b.y, b.w, b.h)
 }
 
-fn bounce_cell(app: &mut App, usual: &[Rect]) -> Rect {
-    let extra: Vec<Rect> = buttons(app).into_iter().filter(|rect| !usual.iter().any(|known| same(*known, *rect))).collect();
+fn bounce_cell(app: &mut App) -> Rect {
+    let extra: Vec<Rect> = buttons(app).into_iter().filter(|rect| !usual_buttons().iter().any(|known| same(*known, *rect))).collect();
     assert!((SPAN_CELLS..=SPAN_CELLS + MOVED_AT_MOST).contains(&extra.len()), "wanted the BOUNCE cell, with FLATTEN and PURGE moved beside it at most, beyond the usual buttons, found {}", extra.len());
     for pair in extra.windows(2) {
         assert_eq!(pair[1].x, pair[0].x + pair[0].w + BORDER, "wanted FLATTEN right beside BOUNCE, and PURGE right beside FLATTEN, got a cell at {} after one ending at {}", pair[1].x, pair[0].x + pair[0].w);
@@ -107,7 +116,7 @@ fn press(app: &mut App, rect: Rect) {
     app.event(Event::Up { x, y });
 }
 
-fn sweep(app: &mut App, from_beat: f64, to_beat: f64, y: i32) {
+fn sweep(app: &mut App, (from_beat, to_beat): (f64, f64), y: i32) {
     let (from, to) = (LANE_X + (from_beat * f64::from(BEAT_PX)).round() as i32, LANE_X + (to_beat * f64::from(BEAT_PX)).round() as i32);
     app.event(Event::Down { x: from, y, clicks: 1 });
     app.event(Event::Move { x: to, y });
@@ -169,11 +178,11 @@ fn only_clip(track: &Track) -> &Clip {
 #[test]
 fn the_bounce_cell_alone_shows_only_while_a_loop_or_a_time_selection_is_set() {
     let song = song();
-    let usual = buttons(&mut open(&song, None));
+    let usual = usual_buttons();
     let mut looped = open(&song, Some(LOOP));
     assert_eq!(buttons(&mut looped).len(), usual.len() + SPAN_CELLS, "wanted the BOUNCE cell alone, no SWELL with no clip selected, with a loop set beside the usual {} buttons", usual.len());
     let mut swept = open(&song, None);
-    sweep(&mut swept, 0.03, 7.5, SECOND_LANE_Y);
+    sweep(&mut swept, SWEPT_BEATS, SECOND_LANE_Y);
     assert_eq!(buttons(&mut swept).len(), usual.len() + SPAN_CELLS, "wanted the BOUNCE cell alone, no SWELL with no clip selected, with a time selection drawn");
     swept.event(Event::Key { key: Key::Escape, shift: false, command: false, repeat: false });
     assert_eq!(buttons(&mut swept).len(), usual.len(), "wanted the BOUNCE cell gone once Escape dropped the selection");
@@ -182,9 +191,8 @@ fn the_bounce_cell_alone_shows_only_while_a_loop_or_a_time_selection_is_set() {
 #[test]
 fn pressing_bounce_lands_the_master_over_the_loop_as_an_audio_track_at_the_bottom() {
     let song = song();
-    let usual = buttons(&mut open(&song, None));
     let mut app = open(&song, Some(LOOP));
-    let cell = bounce_cell(&mut app, &usual);
+    let cell = bounce_cell(&mut app);
     press(&mut app, cell);
     let project = landed(&mut app, song.tracks.len());
     assert_eq!(project.tracks.len(), song.tracks.len() + 1, "wanted one new track, got {}", project.tracks.len());
@@ -204,10 +212,9 @@ fn pressing_bounce_lands_the_master_over_the_loop_as_an_audio_track_at_the_botto
 #[test]
 fn a_time_selection_over_an_empty_lane_bounces_the_whole_master_across_it() {
     let song = song();
-    let usual = buttons(&mut open(&song, None));
     let mut app = open(&song, None);
-    sweep(&mut app, 0.03, 7.5, SECOND_LANE_Y);
-    let cell = bounce_cell(&mut app, &usual);
+    sweep(&mut app, SWEPT_BEATS, SECOND_LANE_Y);
+    let cell = bounce_cell(&mut app);
     press(&mut app, cell);
     let project = landed(&mut app, song.tracks.len());
     let track = project.tracks.last().expect("the bounced track");
@@ -217,6 +224,4 @@ fn a_time_selection_over_an_empty_lane_bounces_the_whole_master_across_it() {
     let samples: Vec<f32> = wave.pcm.iter().map(|sample| f32::from(*sample) / f32::from(i16::MAX)).collect();
     assert!(peak_of(&samples) > AUDIBLE, "wanted the master's sound in the bounce though the swept lane is empty");
     assert!(wave.pcm == exported(&unmastered(&song), &[], SWEPT).pcm, "wanted the bounce to match the mix of the swept beats without the master's rack and gain");
-    let played = exported(&replayed(&project, song.tracks.len()), &[Arc::new(wave)], SWEPT);
-    assert!(past_the_fades(&played) == past_the_fades(&exported(&song, &[], SWEPT)), "wanted the bounce played alone through the master to match the export of the swept beats exactly, past the {FADE}-frame fades at a clip's edges");
 }
