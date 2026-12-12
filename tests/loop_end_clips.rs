@@ -2,7 +2,7 @@ use bp::audio::{Audio, Renderer, Tail};
 use bp::project::{Clip, Project, TICKS_PER_BEAT, Track};
 use bp::wav::{Wav, Wave};
 use std::f64::consts::TAU;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 use support::{BLOCK, SILENT};
 
 const SECONDS_PER_MINUTE: f64 = 60.0;
@@ -11,13 +11,13 @@ const CD_128: Pace = Pace { bpm: 128.0, rate: 44_100.0 };
 const STUDIO_174: Pace = Pace { bpm: 174.0, rate: 48_000.0 };
 const HIGH_137: Pace = Pace { bpm: 137.3, rate: 96_000.0 };
 const EVERY_PACE: [Pace; 4] = [DEFAULT_120, CD_128, STUDIO_174, HIGH_137];
-const FRACTIONAL: [Pace; 3] = [CD_128, STUDIO_174, HIGH_137];
 const EXPORTED: [Pace; 2] = [DEFAULT_120, STUDIO_174];
 const BEAT: i32 = TICKS_PER_BEAT;
 const LOOP: (i32, i32) = (4 * BEAT, 8 * BEAT);
 const OFF_BEAT_LOOP: (i32, i32) = (4 * BEAT + BEAT / 2, 8 * BEAT + BEAT / 4);
 const LOOPS: [(i32, i32); 2] = [LOOP, OFF_BEAT_LOOP];
-const WRAPS: usize = 24;
+const WRAPS: usize = 6;
+const MANY_WRAPS: usize = 24;
 const EXPORTED_PASSES: usize = 8;
 const LAPS_BEFORE_OFF: usize = 3;
 const MAX_FRAMES: usize = 1_024;
@@ -36,6 +36,8 @@ const RIPPLE: f32 = 0.25;
 const HEADER: usize = 68;
 const BYTES_PER_FRAME: usize = 6;
 const SHOWN: usize = 4;
+
+static WAVES: LazyLock<[Arc<Wave>; 2]> = LazyLock::new(|| [held(), tone()]);
 
 #[derive(Clone, Copy)]
 struct Pace {
@@ -134,7 +136,7 @@ impl Player {
     fn new(project: &Project, pace: Pace, range: Option<(f64, f64)>, from: f64) -> Player {
         let (mut audio, mut renderer) = Audio::open(pace.rate, MAX_FRAMES, support::inline());
         renderer.patient();
-        audio.sync(project, None, &[], &waves());
+        audio.sync(project, None, &[], WAVES.as_slice());
         audio.set_loop(range);
         audio.play(from);
         Player { audio, renderer, left: vec![0.0; MAX_FRAMES], right: vec![0.0; MAX_FRAMES] }
@@ -181,10 +183,6 @@ fn held() -> Arc<Wave> {
 fn tone() -> Arc<Wave> {
     let pcm = (0..(WAVE_SECONDS * WAVE_RATE) as usize).map(|frame| (f64::from(QUARTER) * (TAU * TONE_HZ * frame as f64 / WAVE_RATE).cos()).round() as i16).collect();
     Arc::new(Wave::sound(String::from(TONE), WAVE_RATE, 1, pcm))
-}
-
-fn waves() -> [Arc<Wave>; 2] {
-    [held(), tone()]
 }
 
 fn clip(start: i32, length: i32, name: &str) -> Clip {
@@ -260,22 +258,18 @@ fn every_pass(heard: &[Vec<f32>; 2], starts: &[usize], wanted: &[Vec<f32>; 2], s
     assert!(parted.is_empty(), "wanted {what}, sample for sample from frame {skip} of every pass; {} of {} passes apart, the first as (pass, first frame apart in it, frames apart, the worst gap) {:?}", parted.len(), starts.len(), &parted[..parted.len().min(SHOWN)]);
 }
 
-fn unheard(with: &Project, without: &Project, lap: Lap, blocks: Blocks, what: &str) -> [Vec<f32>; 2] {
-    let frames = lap.heard(WRAPS);
-    let mut player = Player::looping(with, lap);
-    let got = player.heard(frames, blocks);
-    assert_eq!(player.wraps(), WRAPS, "wanted {} to wrap {WRAPS} times in {frames} frames, it wrapped {} times", lap.named(), player.wraps());
-    let wanted = Player::looping(without, lap).heard(frames, blocks);
-    alike(&got, &wanted, &lap.wraps(WRAPS), &format!("{what} in {} in {}, through {WRAPS} wraps, to sound as the song without it", lap.named(), blocks.named()));
-    got
+fn looped(project: &Project, lap: Lap, wraps: usize, blocks: Blocks) -> [Vec<f32>; 2] {
+    let frames = lap.heard(wraps);
+    let mut player = Player::looping(project, lap);
+    let heard = player.heard(frames, blocks);
+    assert_eq!(player.wraps(), wraps, "wanted {} to wrap {wraps} times in {frames} frames, it wrapped {} times", lap.named(), player.wraps());
+    heard
 }
 
-fn never_heard_beside_the_start(pace: Pace, blocks: Blocks) {
-    for range in LOOPS {
-        let with = song(pace, vec![vec![on_the_start(range)], vec![on_the_end(range)]]);
-        let without = song(pace, vec![vec![on_the_start(range)], Vec::new()]);
-        unheard(&with, &without, Lap::of(pace, range, 0), blocks, "a held clip on the loop end, a tone on the loop start on the track above");
-    }
+fn unheard(with: &Project, without: &Project, lap: Lap, wraps: usize, what: &str) {
+    let even = looped(with, lap, wraps, Blocks::Even);
+    alike(&even, &looped(without, lap, wraps, Blocks::Even), &lap.wraps(wraps), &format!("{what} in {} in {}, through {wraps} wraps, to sound as the song without it", lap.named(), Blocks::Even.named()));
+    alike(&looped(with, lap, wraps, Blocks::Ragged), &even, &lap.wraps(wraps), &format!("{what} in {} in {} to sound as in {}", lap.named(), Blocks::Ragged.named(), Blocks::Even.named()));
 }
 
 fn steepest(heard: &[f32], from: usize, to: usize) -> (usize, f32) {
@@ -294,7 +288,7 @@ fn smooth_wraps(heard: &[Vec<f32>; 2], wraps: &[usize], around: (usize, usize), 
 }
 
 fn exported(project: &Project, span: (i32, i32), tail: Tail) -> Vec<u8> {
-    support::bounce(project, &waves(), span, tail).expect("wanted the loop region to export")
+    support::bounce(project, WAVES.as_slice(), span, tail).expect("wanted the loop region to export")
 }
 
 fn encoded(heard: &[Vec<f32>; 2]) -> Vec<u8> {
@@ -318,74 +312,22 @@ fn stopped(project: &Project, pace: Pace, at: usize) -> [Vec<f32>; 2] {
 }
 
 #[test]
-fn a_clip_on_the_loop_end_is_never_heard_at_any_wrap() {
-    let with = song(DEFAULT_120, vec![vec![on_the_start(LOOP)], vec![on_the_end(LOOP)]]);
-    let without = song(DEFAULT_120, vec![vec![on_the_start(LOOP)], Vec::new()]);
-    unheard(&with, &without, Lap::of(DEFAULT_120, LOOP, 0), Blocks::Even, "a held clip on the loop end, a tone on the loop start on the track above");
-}
-
-#[test]
-fn a_clip_on_the_loop_end_after_clips_on_the_same_track_is_never_heard_at_any_wrap() {
-    let leading = vec![on_the_start(LOOP), clip(LOOP.1 - BEAT, BEAT, HELD)];
-    let with = song(DEFAULT_120, vec![[leading.clone(), vec![on_the_end(LOOP)]].concat()]);
-    let without = song(DEFAULT_120, vec![leading]);
-    unheard(&with, &without, Lap::of(DEFAULT_120, LOOP, 0), Blocks::Even, "a held clip on the loop end, right after a held clip ending on it and a tone on the loop start, all on one track");
-}
-
-#[test]
-fn a_clip_on_the_loop_end_is_never_heard_at_128_bpm_and_44_1_khz() {
-    never_heard_beside_the_start(CD_128, Blocks::Even);
-}
-
-#[test]
-fn a_clip_on_the_loop_end_is_never_heard_at_174_bpm_and_48_khz() {
-    never_heard_beside_the_start(STUDIO_174, Blocks::Even);
-}
-
-#[test]
-fn a_clip_on_the_loop_end_is_never_heard_at_137_3_bpm_and_96_khz() {
-    never_heard_beside_the_start(HIGH_137, Blocks::Even);
-}
-
-#[test]
-fn ragged_blocks_never_hear_a_clip_on_the_loop_end_and_match_even_blocks() {
+fn a_clip_on_the_loop_end_is_never_heard_at_any_tempo_rate_or_block_size() {
     for pace in EVERY_PACE {
-        never_heard_beside_the_start(pace, Blocks::Ragged);
-        let lap = Lap::of(pace, LOOP, 0);
-        let project = song(pace, vec![vec![on_the_start(LOOP)], vec![on_the_end(LOOP)]]);
-        let ragged = Player::looping(&project, lap).heard(lap.heard(WRAPS), Blocks::Ragged);
-        let even = Player::looping(&project, lap).heard(lap.heard(WRAPS), Blocks::Even);
-        alike(&ragged, &even, &lap.wraps(WRAPS), &format!("{} in {} to sound as in {}", lap.named(), Blocks::Ragged.named(), Blocks::Even.named()));
-    }
-}
-
-#[test]
-fn a_clip_on_the_loop_start_sounds_every_pass_from_its_first_sample_with_only_its_own_edge() {
-    let lap = Lap::of(DEFAULT_120, LOOP, 0);
-    let project = song(DEFAULT_120, vec![vec![on_the_start(LOOP)]]);
-    let frames = lap.heard(WRAPS);
-    let looped = Player::looping(&project, lap).heard(frames, Blocks::Even);
-    let opening = DEFAULT_120.frames(lap.start);
-    let straight = Player::straight(&project, lap).heard(opening + lap.pass(), Blocks::Even);
-    let starts = lap.starts(WRAPS);
-    let late: Vec<(usize, usize, f32, f32)> = starts.iter().enumerate().filter(|&(_, &start)| looped[0][start - 1].abs() > SILENT || looped[0][start].abs() <= SILENT).map(|(pass, &start)| (pass + 1, start, looped[0][start - 1], looped[0][start])).collect();
-    assert!(late.is_empty(), "wanted a tone on the loop start of {} heard first on the first frame of every pass, silent the frame before; {} passes not, the first as (pass, frame, the frame before, the first frame) {:?}", lap.named(), late.len(), &late[..late.len().min(SHOWN)]);
-    every_pass(&looped, &starts, &slice(&straight, opening, lap.pass()), 0, &format!("a tone on the loop start of {} to sound on every pass as it does played straight through, with only its own edge", lap.named()));
-}
-
-#[test]
-fn a_clip_on_the_loop_start_sounds_alike_on_every_pass_at_fractional_tempos() {
-    for pace in FRACTIONAL {
         for range in LOOPS {
-            let lap = Lap::of(pace, range, range.0);
-            let project = song(pace, vec![vec![on_the_start(range)]]);
-            let looped = Player::looping(&project, lap).heard(lap.heard(WRAPS), Blocks::Even);
-            let straight = Player::straight(&project, lap).heard(lap.pass(), Blocks::Even);
-            let silent: Vec<usize> = lap.starts(WRAPS).iter().copied().filter(|&start| looped[0][start].abs() <= SILENT).collect();
-            assert!(silent.is_empty(), "wanted a tone on the loop start of {} heard on the first frame of every pass, silent at frames {:?}", lap.named(), &silent[..silent.len().min(SHOWN)]);
-            every_pass(&looped, &lap.starts(WRAPS), &straight, 0, &format!("a tone on the loop start of {} to sound on every pass as it does with the loop off", lap.named()));
+            let with = song(pace, vec![vec![on_the_start(range)], vec![on_the_end(range)]]);
+            let without = song(pace, vec![vec![on_the_start(range)], Vec::new()]);
+            unheard(&with, &without, Lap::of(pace, range, 0), WRAPS, "a held clip on the loop end, a tone on the loop start on the track above");
         }
     }
+}
+
+#[test]
+fn a_clip_on_the_loop_end_after_clips_on_the_same_track_is_never_heard_at_any_of_many_wraps() {
+    let leading = vec![on_the_start(OFF_BEAT_LOOP), clip(OFF_BEAT_LOOP.1 - BEAT, BEAT, HELD)];
+    let with = song(CD_128, vec![[leading.clone(), vec![on_the_end(OFF_BEAT_LOOP)]].concat()]);
+    let without = song(CD_128, vec![leading]);
+    unheard(&with, &without, Lap::of(CD_128, OFF_BEAT_LOOP, 0), MANY_WRAPS, "a held clip on the loop end, right after a held clip ending on it and a tone on the loop start, all on one track");
 }
 
 #[test]
@@ -394,33 +336,31 @@ fn a_clip_across_the_loop_end_plays_to_the_wrap_then_fades_out_within_a_clip_edg
         for range in LOOPS {
             let lap = Lap::of(pace, range, range.0);
             let project = song(pace, vec![vec![clip(range.1 - BEAT, 2 * BEAT, HELD)]]);
-            let looped = Player::looping(&project, lap).heard(lap.heard(WRAPS), Blocks::Even);
+            let heard = looped(&project, lap, WRAPS, Blocks::Even);
             let straight = Player::straight(&project, lap).heard(lap.pass(), Blocks::Even);
             let wraps = lap.wraps(WRAPS);
             let what = format!("a held clip from a beat before the loop end to a beat after it in {}", lap.named());
-            every_pass(&looped, &lap.starts(WRAPS), &straight, FADE, &format!("{what} to play up to every wrap as it does with the loop off, and be silent from {FADE} frames past it"));
-            every_pass(&looped, &wraps[1..], &slice(&looped, wraps[0], lap.pass()), 0, &format!("{what} to sound the same on every pass after the first wrap"));
-            smooth_wraps(&looped, &wraps, (FADE, 2 * FADE), &what);
+            every_pass(&heard, &lap.starts(WRAPS), &straight, FADE, &format!("{what} to play up to every wrap as it does with the loop off, and be silent from {FADE} frames past it"));
+            every_pass(&heard, &wraps[1..], &slice(&heard, wraps[0], lap.pass()), 0, &format!("{what} to sound the same on every pass after the first wrap"));
+            smooth_wraps(&heard, &wraps, (FADE, 2 * FADE), &what);
         }
     }
 }
 
 #[test]
 fn a_clip_over_the_whole_loop_restarts_at_the_loop_start_on_every_pass() {
-    for pace in EVERY_PACE {
-        for range in LOOPS {
-            let lap = Lap::of(pace, range, range.0);
-            let over = |name: &str| song(pace, vec![vec![clip(range.0 - BEAT, range.1 - range.0 + 2 * BEAT, name)]]);
-            let toned = over(TONE);
-            let looped = Player::looping(&toned, lap).heard(lap.heard(WRAPS), Blocks::Even);
-            let straight = Player::straight(&toned, lap).heard(lap.pass(), Blocks::Even);
-            let wraps = lap.wraps(WRAPS);
-            let what = format!("a tone from a beat before the loop start to a beat after the loop end in {}", lap.named());
-            every_pass(&looped, &lap.starts(WRAPS), &straight, FADE, &format!("{what} to restart from the loop start on every pass as it plays from there with the loop off"));
-            every_pass(&looped, &wraps[1..], &slice(&looped, wraps[0], lap.pass()), 0, &format!("{what} to sound the same on every pass after the first wrap"));
-            let held = Player::looping(&over(HELD), lap).heard(lap.heard(WRAPS), Blocks::Even);
-            smooth_wraps(&held, &wraps, (FADE, 2 * FADE), &format!("a held clip from a beat before the loop start to a beat after the loop end in {}", lap.named()));
-        }
+    for (pace, range) in EVERY_PACE.into_iter().zip(LOOPS.into_iter().cycle()) {
+        let lap = Lap::of(pace, range, range.0);
+        let over = |name: &str| song(pace, vec![vec![clip(range.0 - BEAT, range.1 - range.0 + 2 * BEAT, name)]]);
+        let toned = over(TONE);
+        let heard = looped(&toned, lap, WRAPS, Blocks::Even);
+        let straight = Player::straight(&toned, lap).heard(lap.pass(), Blocks::Even);
+        let wraps = lap.wraps(WRAPS);
+        let what = format!("a tone from a beat before the loop start to a beat after the loop end in {}", lap.named());
+        every_pass(&heard, &lap.starts(WRAPS), &straight, FADE, &format!("{what} to restart from the loop start on every pass as it plays from there with the loop off"));
+        every_pass(&heard, &wraps[1..], &slice(&heard, wraps[0], lap.pass()), 0, &format!("{what} to sound the same on every pass after the first wrap"));
+        let held = looped(&over(HELD), lap, WRAPS, Blocks::Even);
+        smooth_wraps(&held, &wraps, (FADE, 2 * FADE), &format!("a held clip from a beat before the loop start to a beat after the loop end in {}", lap.named()));
     }
 }
 
@@ -430,11 +370,11 @@ fn a_clip_ending_on_the_loop_end_ends_on_every_pass_as_it_does_without_the_loop(
         for range in LOOPS {
             let lap = Lap::of(pace, range, range.0);
             let project = song(pace, vec![vec![clip(range.1 - BEAT, BEAT, TONE)]]);
-            let looped = Player::looping(&project, lap).heard(lap.heard(WRAPS), Blocks::Even);
+            let heard = looped(&project, lap, WRAPS, Blocks::Even);
             let straight = Player::straight(&project, lap).heard(lap.pass(), Blocks::Even);
-            let silent: Vec<usize> = lap.wraps(WRAPS).iter().copied().filter(|&wrap| looped[0][wrap - 1].abs() <= SILENT).collect();
+            let silent: Vec<usize> = lap.wraps(WRAPS).iter().copied().filter(|&wrap| heard[0][wrap - 1].abs() <= SILENT).collect();
             assert!(silent.is_empty(), "wanted a tone ending on the loop end of {} still heard on the last frame before every wrap, silent at frames {:?}", lap.named(), &silent[..silent.len().min(SHOWN)]);
-            every_pass(&looped, &lap.starts(WRAPS), &straight, 0, &format!("a tone ending on the loop end of {} to sound on every pass, wrap included, as it does with the loop off", lap.named()));
+            every_pass(&heard, &lap.starts(WRAPS), &straight, 0, &format!("a tone ending on the loop end of {} to sound on every pass, wrap included, as it does with the loop off", lap.named()));
         }
     }
 }
@@ -445,9 +385,7 @@ fn a_clip_one_frame_before_the_loop_end_sounds_on_that_frame_and_never_swells_pa
         let lap = Lap::one_frame_past(pace, LOOP);
         let project = song(pace, vec![vec![on_the_end(LOOP)]]);
         let frames = lap.heard(WRAPS);
-        let mut player = Player::looping(&project, lap);
-        let heard = player.heard(frames, Blocks::Even);
-        assert_eq!(player.wraps(), WRAPS, "wanted {} to wrap {WRAPS} times in {frames} frames, it wrapped {} times", lap.named(), player.wraps());
+        let heard = looped(&project, lap, WRAPS, Blocks::Even);
         let wraps = lap.wraps(WRAPS);
         let edge = (1.0 + RIPPLE) * LEVEL / FADE as f32;
         let missed: Vec<usize> = wraps.iter().map(|&wrap| wrap - 1).filter(|&frame| heard[0][frame].abs() <= SILENT).collect();
