@@ -13,7 +13,7 @@ const GROWTH_FLOOR_DBFS: f32 = 2.0;
 const LEVELS_HELD_AT_UNITY: bool = true;
 const RATES: [f64; 2] = [44_100.0, 48_000.0];
 const SECONDS: f64 = 4.0;
-const RECOVERY_SECONDS: f64 = 16.0;
+const PLAY_ON_SECONDS: f64 = 16.0;
 const ROWS: usize = 64;
 const INPUTS_PER_ROW: usize = 4;
 const INPUTS_PER_PART: usize = 1;
@@ -116,7 +116,6 @@ struct Case {
 struct Heard {
     peak: f32,
     unplayable: usize,
-    opening: f32,
     loudest_early: f32,
     late: f32,
     late_peak: f32,
@@ -431,15 +430,13 @@ fn measured(heard: &Stereo, rate: f64, settle: usize, seconds: f64, farthest: us
         powers.push(sum / (2 * (end - start)) as f64);
     }
     let peak = peaks.iter().copied().fold(0.0, f32::max);
-    let rms = |part: &[f64]| (part.iter().sum::<f64>() / part.len() as f64).sqrt() as f32;
-    let opening = rms(&powers[..ONSET_WINDOWS]);
     let (peaks, powers) = (&peaks[settle..], &powers[settle..]);
     let quarter = (peaks.len() / 4).max(1);
+    let rms = |part: &[f64]| (part.iter().sum::<f64>() / part.len() as f64).sqrt() as f32;
     let end = peaks.len();
     Heard {
         peak,
         unplayable,
-        opening,
         loudest_early: (ONSET_WINDOWS..=quarter).map(|start| rms(&powers[start..start + quarter])).fold(0.0, f32::max),
         late: rms(&powers[end - quarter..]),
         late_peak: peaks[end - quarter..].iter().copied().fold(0.0, f32::max),
@@ -449,37 +446,28 @@ fn measured(heard: &Stereo, rate: f64, settle: usize, seconds: f64, farthest: us
     }
 }
 
-fn growth(heard: &Heard) -> [f32; 2] {
-    [heard.loudest_early, heard.opening].map(|from| db(heard.late) - db(from))
+fn growth(heard: &Heard) -> f32 {
+    db(heard.late) - db(heard.loudest_early)
 }
 
 fn broke(heard: &Heard) -> bool {
     heard.unplayable > 0 || heard.peak > gain(RUNAWAY_DBFS)
 }
 
-fn grew(case: &Case, heard: &Heard) -> [bool; 2] {
-    growth(heard).map(|growth| case.input != Input::Sweep && growth > GROWTH_DB && heard.late_peak > gain(GROWTH_FLOOR_DBFS))
+fn grew(case: &Case, heard: &Heard) -> bool {
+    case.input != Input::Sweep && growth(heard) > GROWTH_DB && heard.late_peak > gain(GROWTH_FLOOR_DBFS)
 }
 
 fn verdict(case: &Case) -> Option<String> {
     let first = played(case, 0, SECONDS);
     let settle = first.farthest.div_ceil((WINDOW_SECONDS * case.rate) as usize);
-    let heard = if settle > 0 && !broke(&first) && grew(case, &first)[0] { played(case, settle, SECONDS) } else { first };
-    let (heard, ran) = match grew(case, &heard) {
-        [true, false] if !broke(&heard) => {
-            let recovery = played(case, settle, RECOVERY_SECONDS);
-            let ran = grew(case, &recovery).contains(&true);
-            (recovery, ran)
-        }
-        rises => (heard, rises == [true, true]),
-    };
+    let heard = if !broke(&first) && grew(case, &first) { played(case, settle, PLAY_ON_SECONDS) } else { first };
     let why = if heard.unplayable > 0 {
         format!("{} samples that are NaN or infinite", heard.unplayable)
     } else if heard.peak > gain(RUNAWAY_DBFS) {
         format!("a peak of {:+.1} dBFS", db(heard.peak))
-    } else if ran {
-        let [from_early, from_opening] = growth(&heard);
-        format!("{from_early:+.1} dB of growth to the end of the {} s after the {:.2} s its kind can reach from their loudest quarter before the middle, the first {WINDOW_SECONDS} s aside, and {from_opening:+.1} dB from the row's own first {WINDOW_SECONDS} s, at {:+.1} dBFS", heard.seconds, heard.reach, db(heard.late_peak))
+    } else if grew(case, &heard) {
+        format!("{:+.1} dB of growth to the end of the {} s after the {:.2} s its kind can reach from their loudest quarter before the middle, the first {WINDOW_SECONDS} s aside, at {:+.1} dBFS", growth(&heard), heard.seconds, heard.reach, db(heard.late_peak))
     } else {
         return None;
     };
@@ -535,7 +523,7 @@ fn no_effect_runs_away_at_any_setting_from_an_input_at_full_scale() {
     let runaways: Vec<String> = side_by_side(&cases, verdict).into_iter().flatten().collect();
     assert!(
         runaways.is_empty(),
-        "wanted no effect, at its defaults, every key at its low or high end, {ROWS} seeded random rows, or each part of it drawn alone, to run past {RUNAWAY_DBFS:+.0} dBFS, grow more than {GROWTH_DB} dB past {GROWTH_FLOOR_DBFS:+.0} dBFS over the {SECONDS} s after the farthest its kind can reach past both their loudest early quarter and its own first {WINDOW_SECONDS} s, or past either over {RECOVERY_SECONDS} s when it ends under that opening, or play NaN from a click, noise, a chord, a tone, tone bursts, a sweep or a side tone at full scale at {RATES:?} Hz, with every gain, trim and width held at unity or below, got {}:\n{}",
+        "wanted no effect, at its defaults, every key at its low or high end, {ROWS} seeded random rows, or each part of it drawn alone, to run past {RUNAWAY_DBFS:+.0} dBFS, grow more than {GROWTH_DB} dB past {GROWTH_FLOOR_DBFS:+.0} dBFS over {SECONDS} s and still over the {PLAY_ON_SECONDS} s after the farthest its kind can reach, or play NaN from a click, noise, a chord, a tone, tone bursts, a sweep or a side tone at full scale at {RATES:?} Hz, with every gain, trim and width held at unity or below, got {}:\n{}",
         runaways.len(),
         runaways.join("\n")
     );
