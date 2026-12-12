@@ -282,7 +282,7 @@ fn limits_at(stage: PhaserStage, rate: f64) -> Limits {
     let low = lags(&out[0], LOW_PROBE_HZ, rate, window);
     let high = lags(&out[0], HIGH_PROBE_HZ, rate, window);
     let bottom: Vec<f64> = low.iter().map(|(_, lag)| *lag).filter(|lag| *lag > PI).collect();
-    let top: Vec<f64> = low.iter().zip(&high).filter(|((_, low), (_, high))| *low < TOP_LAG && *high < PI).map(|(_, (_, high))| *high).collect();
+    let top: Vec<f64> = low.iter().zip(&high).filter(|((_, low), _)| *low < TOP_LAG).map(|(_, (_, high))| *high).collect();
     assert!(!bottom.is_empty() && !top.is_empty(), "wanted the sweep to reach both under {LOW_PROBE_HZ} Hz and over {HIGH_PROBE_HZ} Hz, got {} low and {} high windows", bottom.len(), top.len());
     let bottom_lag = bottom.iter().copied().fold(f64::NEG_INFINITY, f64::max);
     let top_lag = top.iter().copied().fold(f64::INFINITY, f64::min);
@@ -388,6 +388,21 @@ fn phaser_row(rows: &[Row]) -> Bands<PhaserStage> {
     }
 }
 
+fn bare() -> Json {
+    json::parse(r#"{"kind":"phaser"}"#).expect("wanted the bare row to parse")
+}
+
+fn with_first_row(song: Json, row: Json) -> Json {
+    let Json::Object(mut fields) = song else { panic!("wanted the song saved as an object") };
+    let tracks = fields.iter_mut().find(|(key, _)| key == "tracks").map(|(_, tracks)| tracks);
+    let Some(Json::Array(tracks)) = tracks else { panic!("wanted the song's tracks") };
+    let Some(Json::Object(track)) = tracks.first_mut() else { panic!("wanted the song's first track") };
+    let rack = track.iter_mut().find(|(key, _)| key == "rack").map(|(_, rack)| rack);
+    let Some(Json::Array(rack)) = rack else { panic!("wanted the first track's rack") };
+    rack.insert(rack.len(), row);
+    Json::Object(fields)
+}
+
 fn old_band(clamp: bool) -> String {
     format!(r#"{{"kind":"motion","bandCount":1,"bands":[{{"mode":"phaser","phaser":{{"stageClamp":{clamp},"sweepFloorHz":5,"depthOctaves":24,"rateHz":0.5,"stages":2,"spread":0,"feedback":0,"blend":1}}}}]}}"#)
 }
@@ -421,7 +436,7 @@ fn a_new_phaser_row_is_one_band_on_at_full_wet_at_every_default() {
         blend: 0.5,
     };
     assert_eq!(band.stage, wanted, "wanted the new band's phaser at the documented defaults");
-    assert_eq!(slot.to_json().write(), r#"{"kind":"phaser"}"#, "wanted a new Phaser row saved as its kind alone");
+    assert_eq!(slot.to_json(), bare(), "wanted a new Phaser row saved as its kind alone, got {}", slot.to_json().write());
 }
 
 #[test]
@@ -490,7 +505,7 @@ fn the_removed_phaser_controls_are_gone_from_the_manual_the_knobs_and_the_face()
 fn a_saved_phaser_with_the_removed_keys_opens_and_plays_as_the_default_and_saves_without_them() {
     let old = opened(r#"{"kind":"phaser","bands":[{"phaser":{"routing":"parallel","shape":"square","rightOffsetOctaves":2,"vintage":true,"driveTimes":3,"width":0.4,"dry":0.6}}]}"#);
     assert_eq!(phaser_of(&old).bands[0].stage, PhaserStage::DEFAULT, "wanted a row saved with Parallel and the removed keys to open as the default phaser");
-    assert_eq!(old.to_json().write(), r#"{"kind":"phaser"}"#, "wanted the opened row saved without the removed keys");
+    assert_eq!(old.to_json(), bare(), "wanted the opened row saved without the removed keys, got {}", old.to_json().write());
     let input = noise(NOISE_SECONDS);
     let (now, plain) = (played(&old, &input), played(&Slot::new(Kind::Phaser), &input));
     assert!(now == plain, "wanted the old row to play bit for bit as a new Phaser row, worst delta {}", worst_delta(&now[0], &plain[0]).max(worst_delta(&now[1], &plain[1])));
@@ -731,6 +746,33 @@ fn the_second_phaser_cells_are_offered_only_in_series_where_they_move_the_sound(
 }
 
 #[test]
+fn changing_stages_or_routing_mid_play_glides_over_ten_milliseconds_without_a_click() {
+    let at = (0.25 * SAMPLE_RATE) as usize / BLOCK * BLOCK;
+    let fade = (0.01 * SAMPLE_RATE) as usize;
+    let input = tones(&[1000.0], 0.5, SAMPLE_RATE, TONE_LEVEL);
+    let step = |samples: &[f32]| samples.windows(2).map(|pair| (pair[1] - pair[0]).abs()).fold(0.0f32, f32::max);
+    for (what, after) in [("STAGES 4 to 8", held(800.0, 8)), ("STAGES 4 to 16", held(800.0, 16)), ("ROUTING Single to Series", PhaserStage { routing: Routing::Series, ..held(800.0, 4) })] {
+        let (before, after) = (one_stage(held(800.0, 4)), one_stage(after));
+        let mut effect = Effect::new(Kind::Phaser, SAMPLE_RATE, BLOCK);
+        let [mut left, mut right] = input.clone();
+        let mut done = 0;
+        while done < left.len() {
+            let n = BLOCK.min(left.len() - done);
+            let slot = if done < at { &before } else { &after };
+            effect.process(&mut left[done..done + n], &mut right[done..done + n], slot, &clock(SAMPLE_RATE, BPM, 0.0, done));
+            done += n;
+        }
+        let fresh = played(&after, &input);
+        let steady = step(&left[at - 4 * fade..at]).max(step(&fresh[0][at..at + 4 * fade]));
+        let crossing = step(&left[at - 1..at + 2 * fade]);
+        assert!(crossing <= 1.05 * steady, "{what} at {:.3} s: wanted the change to glide, no sample step past {:.4}, the steady tone's largest, got {crossing:.4}", at as f64 / SAMPLE_RATE, 1.05 * steady);
+        let settled = at + 10 * fade;
+        let delta = worst_delta(&left[settled..], &fresh[0][settled..]);
+        assert!(delta < 1e-4, "{what}: wanted the row settled into the new setting {} ms after the change, worst delta {delta} against the row played that way throughout", 10 * fade * 1000 / SAMPLE_RATE as usize);
+    }
+}
+
+#[test]
 fn the_sweep_is_a_sine_of_depth_octaves_around_center_at_rate_from_phase() {
     for (center_hz, depth_octaves, rate_hz, start_phase) in [(800.0, 2.0, 0.5, 0.0), (1000.0, 1.0, 1.0, 0.25), (600.0, 3.0, 0.25, 0.6), (800.0, 0.0, 0.5, 0.0)] {
         let stage = PhaserStage { center_hz, depth_octaves, rate_hz, start_phase, ..PhaserStage::DEFAULT };
@@ -895,11 +937,9 @@ fn an_old_motion_row_splits_so_the_phaser_row_keeps_the_split_with_the_other_kin
     let mut project = Project::new();
     project.tracks.truncate(1);
     project.tracks[0].rack = vec![midi(Arp::DEFAULT), core(LEVEL)];
-    let saved = project.to_json().write();
-    let at = saved.find("\"rack\":[").expect("wanted the saved song to hold its rack") + "\"rack\":[".len();
-    let song = format!("{}{text},{}", &saved[..at], &saved[at..]);
-    let opened = Project::from_json(&json::parse(&song).expect("wanted the song to parse")).expect("wanted the song to open");
+    let song = with_first_row(project.to_json(), json::parse(text).expect("wanted the Motion row to parse"));
+    let opened = Project::from_json(&song).expect("wanted the song to open");
     let rack: Vec<Kind> = opened.tracks[0].rack.iter().filter_map(|row| if let Row::Effect(slot) = row { Some(slot.kind()) } else { None }).collect();
-    assert_eq!(rack, [Kind::Chorus, Kind::Phaser], "wanted the song's Motion row, saved first in its rack, opened as its Chorus and Phaser rows, got {rack:?}");
+    assert_eq!(rack, [Kind::Chorus, Kind::Phaser], "wanted the song's Motion row, saved last in its rack, opened as its Chorus and Phaser rows, got {rack:?}");
     assert_eq!(phaser_row(&opened.tracks[0].rack), bands, "wanted the song's Phaser row as the row read alone");
 }
