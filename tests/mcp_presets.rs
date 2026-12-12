@@ -113,13 +113,34 @@ fn a_listing_names_each_presets_rows_and_lanes_and_takes_a_path_from_a_folders_n
 
 #[test]
 fn a_row_preset_lands_once_on_a_rack_written_earlier_in_the_same_call() {
-    let asked = [("preset_once_at_its_path", format!(r#"{{"path":"tracks/0/rack/0/preset","value":"{SEAR}"}}"#)), ("preset_once_as_a_value", format!(r#"{{"path":"tracks/0/rack/0","value":{{"preset":"{SEAR}"}}}}"#))];
+    let asked = [("preset_once_at_its_path", format!(r#"{{"path":"tracks/0/rack/1/preset","value":"{SEAR}"}}"#)), ("preset_once_as_a_value", format!(r#"{{"path":"tracks/0/rack/1","value":{{"preset":"{SEAR}"}}}}"#))];
+    let landed = "tracks/0/rack: the rack written has no midi row, so the track's own stays at 0, row written 0 sits at 2, the app adding a default core row at 1";
     for (name, load) in asked {
         let mut app = open(name, |path| path == SEAR);
-        written(&mut app, &format!(r#"{{"edits":[{{"path":"tracks/0/rack","value":[{{"kind":"delay"}}]}},{load}]}}"#));
+        let reply = written(&mut app, &format!(r#"{{"edits":[{{"path":"tracks/0/rack","value":[{{"kind":"delay"}}]}},{load}]}}"#));
         let rack = answered(&mut app, "read", r#"{"path":"tracks/0/rack"}"#);
-        assert_eq!(kinds(Some(&rack)), ["midi", "core", "freak"], "wanted the preset's row once, in place of the delay written before it in the same call, by {load}, got {}", rack.write());
+        assert_eq!(kinds(Some(&rack)), ["midi", "core", "freak"], "wanted the preset's row once, in place of the delay written before it in the same call at row 1, under the track's own midi row, by {load}, got {}", rack.write());
+        assert!(reply.contains(landed), "wanted the reply to say where the rack written landed, as it does with no preset after it, by {load}, got {reply}");
     }
+}
+
+#[test]
+fn a_row_preset_written_inside_a_rack_is_told_where_it_and_the_rows_beside_it_landed() {
+    let mut app = open("preset_inside_a_rack", |path| path == SEAR);
+    let reply = written(&mut app, &format!(r#"{{"path":"tracks/0/rack","value":[{{"kind":"delay"}},{{"preset":"{SEAR}"}}],"details":true}}"#));
+    let rack = answered(&mut app, "read", r#"{"path":"tracks/0/rack"}"#);
+    assert_eq!(kinds(Some(&rack)), ["midi", "core", "delay", "freak"], "wanted the rack written under the track's own midi row and a default Core, got {}", rack.write());
+    assert!(reply.contains(&format!("tracks/0/rack/3: {SEAR}, a freak row")), "wanted the preset named at row 3, where it landed, got {reply}");
+    assert!(reply.contains("tracks/0/rack: the rack written has no midi row, so the track's own stays at 0, rows written 0, 1 sit at 2, 3, the app adding a default core row at 1"), "wanted the reply to say where the rows written landed, got {reply}");
+}
+
+#[test]
+fn a_whole_track_written_with_a_row_preset_and_no_name_is_named_as_the_app_names_a_new_track() {
+    let mut app = open("preset_inside_a_track", |path| path == SEAR);
+    let reply = written(&mut app, &format!(r#"{{"path":"tracks/1","value":{{"kind":"midi","rack":[{{"kind":"delay"}},{{"preset":"{SEAR}"}}]}}}}"#));
+    let name = answered(&mut app, "read", r#"{"path":"tracks/1/name"}"#);
+    assert_eq!(name.as_str(), Some("MIDI 2"), "wanted the nameless track named as the app names a new track, as without the preset, got {}", name.write());
+    assert!(reply.contains("tracks/1: MIDI 2"), "wanted the reply to name it, got {reply}");
 }
 
 fn pitch_lines(reply: &str) -> Vec<&str> {
