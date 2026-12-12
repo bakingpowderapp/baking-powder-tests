@@ -9,8 +9,8 @@ use bp::core::Params;
 use bp::draw::{Fill, Rect, Tone};
 use bp::face::{CELL, FRAME, H, PITCH, W};
 use bp::flatten;
-use bp::fx::params::motion::MotionBand;
-use bp::fx::params::{Motion, MotionMode};
+use bp::fx::params::bands::{Band, Bands, Stage};
+use bp::fx::params::{ChorusStage, FlangerStage, PhaserStage};
 use bp::fx::{Kind, Slot};
 use bp::grid::{BAR_W, BEAT_W, PLAYHEAD_W};
 use bp::json::{self, Json};
@@ -216,14 +216,48 @@ pub fn half_wet(kind: Kind) -> Row {
     Row::Effect(Slot { wet: 0.5, ..Slot::new(kind) })
 }
 
-pub fn one_band(band: MotionBand) -> Slot {
-    let mut motion = Motion { band_count: 1, ..Motion::DEFAULT };
-    motion.bands[0] = band;
-    Slot { params: bp::fx::Params::Motion(motion), ..Slot::new(Kind::Motion) }
+pub trait Banded: Stage {
+    const KIND: Kind;
+
+    fn params(bands: Bands<Self>) -> bp::fx::Params;
 }
 
-pub fn stage(mode: MotionMode) -> Slot {
-    one_band(MotionBand { mode, ..MotionBand::DEFAULT })
+impl Banded for ChorusStage {
+    const KIND: Kind = Kind::Chorus;
+
+    fn params(bands: Bands<ChorusStage>) -> bp::fx::Params {
+        bp::fx::Params::Chorus(bands)
+    }
+}
+
+impl Banded for FlangerStage {
+    const KIND: Kind = Kind::Flanger;
+
+    fn params(bands: Bands<FlangerStage>) -> bp::fx::Params {
+        bp::fx::Params::Flanger(bands)
+    }
+}
+
+impl Banded for PhaserStage {
+    const KIND: Kind = Kind::Phaser;
+
+    fn params(bands: Bands<PhaserStage>) -> bp::fx::Params {
+        bp::fx::Params::Phaser(bands)
+    }
+}
+
+pub fn banded<S: Banded>(bands: Bands<S>) -> Slot {
+    Slot { params: S::params(bands), ..Slot::new(S::KIND) }
+}
+
+pub fn one_band<S: Banded>(band: Band<S>) -> Slot {
+    let mut bands = Bands { band_count: 1, ..Bands::DEFAULT };
+    bands.bands[0] = band;
+    banded(bands)
+}
+
+pub fn one_stage<S: Banded>(stage: S) -> Slot {
+    one_band(Band { stage, ..Band::DEFAULT })
 }
 
 pub struct Onsets {
