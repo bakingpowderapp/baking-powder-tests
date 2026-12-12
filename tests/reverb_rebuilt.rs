@@ -17,7 +17,6 @@ const SEED: u64 = 0x5EED_0000_0000_0001;
 const LEVEL: f64 = 0.5;
 const BURST_SECONDS: f64 = 0.05;
 const TAIL_SECONDS: f64 = 1.0;
-const DRY_KEPT: f32 = 0.8;
 const SAME: f32 = 1e-6;
 const SWITCH_BLOCKS: usize = 96;
 const FADE_SECONDS: f64 = 0.1;
@@ -45,7 +44,9 @@ const THAWED_DECAY_S: f64 = 0.5;
 const THAWED_FALL_DB: f64 = 30.0;
 const RMS_SECONDS: f64 = 0.1;
 const HEARD_DB: f64 = -60.0;
-const STARTING: f64 = 0.2;
+const FIFTH_WET: f64 = 0.2;
+const FIFTH_DRY: f32 = 0.8;
+const OWN_WET: f64 = 0.5;
 const DEFAULT_WET: f64 = 0.35;
 const DEFAULT_DECAY_S: f64 = 4.0;
 const SAVED_DEFAULT: &str = r#"{"kind":"reverb","wet":0.35,"decayS":4}"#;
@@ -200,36 +201,34 @@ fn a_reverb_row_saved_without_wet_opens_at_full_wet_as_every_song_saved_before_t
         assert_eq!(wet_at(&project, host, row), wet, "wanted the reverb at {host:?} row {row} of a song saved before the rebuild to open at the wet it was saved with, {wet}");
         assert_eq!(wet_at(&resaved, host, row), wet, "wanted the reverb at {host:?} row {row} saved again and reopened at {wet}");
     }
-    let full = Row::Effect(Slot { wet: 1.0, ..Slot::new(Kind::Reverb) });
-    assert_eq!(full.to_json().get("wet"), None, "wanted a reverb at full wet saved without a wet key, as every row at full wet is");
-    assert_eq!(reopened(&full).wet, 1.0, "wanted a reverb at full wet to reopen at full wet");
     let fresh = Row::Effect(Slot::new(Kind::Reverb));
-    assert_eq!(fresh.to_json().get("wet").and_then(Json::as_f64), Some(STARTING), "wanted a reverb at its starting wet to save that wet");
-    assert_eq!(reopened(&fresh).wet, STARTING, "wanted a reverb at its starting wet to reopen at it");
+    assert_eq!(fresh.to_json().get("wet"), None, "wanted a new reverb, at full wet, saved without a wet key, as every row at full wet is");
+    assert_eq!(reopened(&fresh).wet, 1.0, "wanted a new reverb to reopen at full wet");
+    let fifth = Row::Effect(Slot { wet: FIFTH_WET, ..Slot::new(Kind::Reverb) });
+    assert_eq!(fifth.to_json().get("wet").and_then(Json::as_f64), Some(FIFTH_WET), "wanted a reverb turned down to a fifth wet to save that wet");
+    assert_eq!(reopened(&fifth).wet, FIFTH_WET, "wanted a reverb turned down to a fifth wet to reopen at it");
 }
 
 #[test]
-fn a_new_reverb_row_starts_a_fifth_wet_added_in_the_rack_or_by_an_agent_and_saves_it() {
-    assert_eq!(Reverb::STARTING_WET, STARTING, "wanted a new reverb to start at 20% wet");
-    assert_eq!(Slot::new(Kind::Reverb).wet, STARTING, "wanted a new Reverb row at its starting wet");
-    for kind in Kind::ALL.into_iter().filter(|kind| *kind != Kind::Reverb) {
-        assert_eq!(Slot::new(kind).wet, 1.0, "wanted a new {} row at full wet, as before", kind.label());
+fn every_new_row_a_reverb_too_starts_at_full_wet_added_in_the_rack_or_by_an_agent_and_saves_without_a_wet_key() {
+    for kind in Kind::ALL {
+        assert_eq!(Slot::new(kind).wet, 1.0, "wanted a new {} row at full wet", kind.label());
     }
     let mut app = opened("");
     added_in_the_rack(&mut app);
     written(&mut app, r#"{"path":"tracks/0/rack/2","insert":{"kind":"reverb"}}"#);
     written(&mut app, r#"{"path":"tracks/0/rack/end","insert":{"kind":"reverb","decayS":3}}"#);
     written(&mut app, r#"{"path":"returns/0/rack/end","value":{"kind":"reverb"}}"#);
-    written(&mut app, r#"{"path":"master/rack/0","insert":{"kind":"reverb","wet":0.5}}"#);
+    written(&mut app, &format!(r#"{{"path":"master/rack/0","insert":{{"kind":"reverb","wet":{OWN_WET}}}}}"#));
     let saved = session(&mut app);
     let song = saved.get("project").expect("wanted the remembered session to hold the project");
     let project = Project::from_json(song).expect("wanted the remembered project to read");
     for (host, row, wet, how) in [
-        (Host::Track(0), 3, STARTING, "added in the rack"),
-        (Host::Track(0), 2, STARTING, "an agent inserted mid-rack"),
-        (Host::Track(0), 4, STARTING, "an agent inserted at the end with a key of its own"),
-        (Host::Send(0), 0, STARTING, "an agent wrote at rack/end"),
-        (Host::Master, 0, 0.5, "an agent inserted with its own wet"),
+        (Host::Track(0), 3, 1.0, "added in the rack"),
+        (Host::Track(0), 2, 1.0, "an agent inserted mid-rack"),
+        (Host::Track(0), 4, 1.0, "an agent inserted at the end with a key of its own"),
+        (Host::Send(0), 0, 1.0, "an agent wrote at rack/end"),
+        (Host::Master, 0, OWN_WET, "an agent inserted with its own wet"),
     ] {
         assert_eq!(wet_at(&project, host, row), wet, "wanted the reverb {how}, at {host:?} row {row}, to start at {wet}");
         let host_json = match host {
@@ -237,8 +236,9 @@ fn a_new_reverb_row_starts_a_fifth_wet_added_in_the_rack_or_by_an_agent_and_save
             Host::Send(send) => song.get("returns").and_then(|returns| returns.as_array()?.get(send)),
             Host::Master => song.get("master"),
         };
-        let kept = host_json.and_then(|owner| owner.get("rack")?.as_array()?.get(row)?.get("wet")?.as_f64());
-        assert_eq!(kept, Some(wet), "wanted the reverb {how} saved with its wet written out, so it reopens at {wet}");
+        let saved_row = host_json.and_then(|owner| owner.get("rack")?.as_array()?.get(row)).unwrap_or_else(|| panic!("wanted the reverb {how} saved at {host:?} row {row}"));
+        let written_out = (wet < 1.0).then_some(wet);
+        assert_eq!(saved_row.get("wet").and_then(Json::as_f64), written_out, "wanted the reverb {how} saved with wet {written_out:?}, a wet key only under full wet as every row has, so it reopens at {wet}");
     }
     let Some(Row::Effect(decayed)) = project.rack(Host::Track(0)).get(4) else { panic!("wanted the agent's reverb with a key of its own at row 4") };
     assert_eq!(reverb_of(decayed).decay_s, 3.0, "wanted the key the agent wrote kept over the new row");
@@ -271,16 +271,18 @@ fn an_agent_adds_a_row_as_the_rack_does_from_the_users_saved_default() {
 }
 
 #[test]
-fn until_the_tail_arrives_a_new_row_passes_four_fifths_of_the_dry() {
+fn until_the_tail_arrives_a_new_row_passes_none_of_the_dry_and_one_at_a_fifth_wet_four_fifths() {
     let input = tone(LOW_HZ, TAIL_SECONDS);
-    let heard = played(&Slot::new(Kind::Reverb), &input);
     let pre = frames(Reverb::DEFAULT.pre_delay_ms / 1000.0);
-    for side in 0..2 {
-        let kept: Vec<f32> = input[side].iter().map(|x| DRY_KEPT * x).collect();
-        let gap = worst_delta(&heard[side][..pre], &kept[..pre]);
-        assert!(gap < SAME, "wanted the first {pre} frames, before the pre-delay ends, to be {DRY_KEPT} of the dry, got a worst gap of {gap}");
-        let joined = worst_delta(&heard[side][pre..], &kept[pre..]);
-        assert!(joined > STILL_RINGING, "wanted the tail to join the dry after the pre-delay, got a worst gap of {joined}");
+    for (slot, dry, what) in [(Slot::new(Kind::Reverb), 0.0, "a new row, at full wet,"), (Slot { wet: FIFTH_WET, ..Slot::new(Kind::Reverb) }, FIFTH_DRY, "a row at a fifth wet")] {
+        let heard = played(&slot, &input);
+        for side in 0..2 {
+            let kept: Vec<f32> = input[side].iter().map(|x| dry * x).collect();
+            let gap = worst_delta(&heard[side][..pre], &kept[..pre]);
+            assert!(gap < SAME, "wanted {what} to pass {dry} of the dry for the first {pre} frames, before the pre-delay ends, got a worst gap of {gap}");
+            let joined = worst_delta(&heard[side][pre..], &kept[pre..]);
+            assert!(joined > STILL_RINGING, "wanted the tail of {what} to join the dry after the pre-delay, got a worst gap of {joined}");
+        }
     }
 }
 
