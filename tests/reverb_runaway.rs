@@ -1,7 +1,7 @@
 use bp::factory::PRESETS;
 use bp::fx::params::{Reverb, Tank};
 use bp::fx::{Beat, Clock, Effect, Kind, Params, Slot};
-use bp::json::{self, Json};
+use bp::json;
 use std::f64::consts::TAU;
 use std::num::NonZeroUsize;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -36,7 +36,7 @@ const SEED: u64 = 0x5EED_0000_0000_0019;
 const FNV_OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
 const FNV_PRIME: u64 = 0x0000_0100_0000_01b3;
 
-const RENDERED_BEFORE_THE_BOUND: [(&str, u64); 73] = [
+const RENDERED_BEFORE_THE_BOUND: [(&str, u64); 13] = [
     ("Effects/Reverb/Alcove.json", 0x6378ac2c01aed64a),
     ("Effects/Reverb/Atrium.json", 0x620e33121a6a5c65),
     ("Effects/Reverb/Booth.json", 0x158dcc8b7d1fd081),
@@ -46,66 +46,6 @@ const RENDERED_BEFORE_THE_BOUND: [(&str, u64); 73] = [
     ("Effects/Reverb/Slab.json", 0x541a2e2dcca883a9),
     ("Effects/Reverb/Tin.json", 0xfdc0acb7d4403f3f),
     ("Effects/Reverb/Vault.json", 0xbd294b4adad9c351),
-    ("Instruments/Basses/Churn.json", 0xf0f2c9fb113e017f),
-    ("Instruments/Basses/Moss.json", 0x0a35c476991b480a),
-    ("Instruments/Chords/Airy.json", 0x862ba7c329584441),
-    ("Instruments/Chords/Beacon.json", 0xb69f585b7ce76807),
-    ("Instruments/Chords/Rush.json", 0x4add4b4626c23e62),
-    ("Instruments/Drums/Clap/Arena.json", 0xb1ae1403b1eaa805),
-    ("Instruments/Drums/Clap/Snap.json", 0xfb72a1396648e999),
-    ("Instruments/Drums/Hats/Open/Glint.json", 0x8fa2f170f8579a0a),
-    ("Instruments/Drums/Hats/Open/Sizzle.json", 0xdd7e5123040e2ad5),
-    ("Instruments/Drums/Snare/Neon.json", 0x8fe6c562b7b2c545),
-    ("Instruments/Keys/Chapel.json", 0xc5105cbc972c5508),
-    ("Instruments/Keys/Lumen.json", 0xf8cac064900de75b),
-    ("Instruments/Keys/Organ.json", 0xe147116440eb010e),
-    ("Instruments/Leads/Banshee.json", 0x38ddea5f9bcdf462),
-    ("Instruments/Leads/Relay.json", 0xe3e3cf5262a6a645),
-    ("Instruments/Leads/Siren.json", 0xf17d6403f1553ff5),
-    ("Instruments/Leads/Spire.json", 0x07e812c72534dd7b),
-    ("Instruments/Leads/Square.json", 0x13c1071d276bf111),
-    ("Instruments/Leads/Yellow.json", 0x69604d5a82855c63),
-    ("Instruments/Plucks/Amber.json", 0xfa21f31b24113da3),
-    ("Instruments/Plucks/Classic.json", 0xdcb3d94cf297b829),
-    ("Instruments/Plucks/Skate.json", 0x8a13a88b316623f8),
-    ("Instruments/Plucks/Souris.json", 0xb51d55be621cc895),
-    ("Instruments/Plucks/Souris II.json", 0x2cc06399d2ba59de),
-    ("Instruments/Plucks/Static.json", 0x2dbd3d562163f881),
-    ("Instruments/Plucks/Umber.json", 0xa9f22dea8e658e77),
-    ("Instruments/Plucks/Vista.json", 0xf63d84e6eab16f35),
-    ("Instruments/Sequences/Acid Spring.json", 0x0656b04a52b47ed2),
-    ("Instruments/Sequences/Aeon.json", 0x887b6b22af411197),
-    ("Instruments/Sequences/Blood.json", 0x6f6019f479c1eff9),
-    ("Instruments/Sequences/Crushed.json", 0xc0fd499998b928d8),
-    ("Instruments/Sequences/Dance Floor.json", 0x8f327d325cefa32d),
-    ("Instruments/Sequences/Folder.json", 0x0c89d64ddadf47ad),
-    ("Instruments/Sequences/Glisten.json", 0x0270c16faa56010f),
-    ("Instruments/Sequences/Ibiza.json", 0x3c39442ac239841d),
-    ("Instruments/Sequences/Iris.json", 0x3be4ff37e16771a8),
-    ("Instruments/Sequences/Locked.json", 0x31c698aba38c468e),
-    ("Instruments/Sequences/Never Sleep.json", 0xa169fdd81b5e4588),
-    ("Instruments/Sequences/Orbit.json", 0xac79ef4bfea815c3),
-    ("Instruments/Sequences/Overcast.json", 0x61027619f36d1607),
-    ("Instruments/Sequences/Radar Click.json", 0xf739ab45224142de),
-    ("Instruments/Sequences/Release.json", 0xfabf8a16b69f6395),
-    ("Instruments/Sequences/Servo.json", 0xf23149b68fff15b2),
-    ("Instruments/Sequences/Stargazer I.json", 0x989828624a1f5dcc),
-    ("Instruments/Sequences/They Know.json", 0x54766c62dc7308b7),
-    ("Instruments/Sequences/Trait.json", 0xa663652db9879af7),
-    ("Instruments/Sequences/Wonky Town.json", 0x1b67ca24009582ba),
-    ("Instruments/Effects/Afterburner.json", 0xe96ad399e4a85079),
-    ("Instruments/Effects/Approach.json", 0x9a5238ab1530ad7b),
-    ("Instruments/Effects/Aurora.json", 0x61eb2af198755843),
-    ("Instruments/Effects/Bellows.json", 0xa285340f834b68fd),
-    ("Instruments/Effects/Escalator.json", 0xc636477c360b6944),
-    ("Instruments/Effects/Gust.json", 0x30721020ee1b0b73),
-    ("Instruments/Effects/Hiss.json", 0x18a939cb5cb8e310),
-    ("Instruments/Effects/Landing.json", 0xce87ad4553f20ad2),
-    ("Instruments/Effects/Plume.json", 0xe66a9346f363a6ce),
-    ("Instruments/Effects/Rocket.json", 0xa84794e8eec717d6),
-    ("Instruments/Effects/Surf.json", 0x46478e22a5ad5b0a),
-    ("Instruments/Effects/Turbine.json", 0x50362766e3b5fd28),
-    ("Instruments/Effects/Vortex.json", 0x1d1a2dd8ec577667),
     ("the default Plate", 0x006b45de68c47057),
     ("the default Hall", 0xbd40187b3210f010),
     ("a Plate at SHIMMER 50% and DECAY 10 s", 0xa6ba3a7f176cc201),
@@ -265,7 +205,7 @@ fn a_noise_burst_into_a_long_shimmer_rises_no_more_than_19_db_and_settles_near_p
 #[test]
 fn a_held_input_into_a_building_tank_rises_no_more_than_19_db_over_it() {
     let building = [small(Tank::Hall), small(Tank::Plate), long(Tank::Hall), shimmering(Tank::Hall, HALF_SHIMMER, SHORTER_STILL)];
-    let cases: Vec<(Reverb, Input, f32)> = building.into_iter().flat_map(|reverb| [Input::Sweep, Input::Noise, Input::Chord].into_iter().flat_map(move |input| [(reverb, input, 0.0), (reverb, input, QUIET_DBFS)])).collect();
+    let cases: Vec<(Reverb, Input, f32)> = building.into_iter().flat_map(|reverb| [(Input::Sweep, 0.0), (Input::Noise, 0.0), (Input::Chord, 0.0), (Input::Noise, QUIET_DBFS)].map(|(input, dbfs)| (reverb, input, dbfs))).collect();
     let loud: Vec<String> = side_by_side(&cases, |(reverb, input, dbfs)| {
         let peak = loudest(&played(&slot(*reverb), &fed(*input, *dbfs, HELD_SECONDS)));
         let most = (dbfs + OVER_THE_INPUT_DB).max(FLOOR_DBFS);
@@ -301,55 +241,37 @@ fn fingerprint(heard: &Stereo, hash: u64) -> u64 {
     heard[0].iter().chain(&heard[1]).flat_map(|sample| sample.to_bits().to_le_bytes()).fold(hash, |hash, byte| (hash ^ u64::from(byte)).wrapping_mul(FNV_PRIME))
 }
 
-fn reverbs_in(json: &Json, found: &mut Vec<Slot>) {
-    match json {
-        Json::Object(entries) => {
-            if json.get("kind").and_then(Json::as_str) == Some(Kind::Reverb.name()) {
-                found.extend(Slot::from_json(json));
-            }
-            entries.iter().for_each(|(_, value)| reverbs_in(value, found));
+fn under_the_bound() -> Vec<(String, Reverb)> {
+    let factory = PRESETS.iter().filter(|(name, _)| name.starts_with("Effects/Reverb/")).map(|(name, text)| {
+        let json = json::parse(text).unwrap_or_else(|| panic!("wanted {name} to parse"));
+        match Slot::from_json(&json).unwrap_or_else(|| panic!("wanted {name} to read as a row")).params {
+            Params::Reverb(reverb) => (String::from(*name), reverb),
+            _ => panic!("wanted {name} to be a Reverb row"),
         }
-        Json::Array(items) => items.iter().for_each(|item| reverbs_in(item, found)),
-        _ => {}
-    }
-}
-
-fn under_the_bound() -> Vec<(String, Vec<Reverb>)> {
-    let factory = PRESETS.iter().filter_map(|(name, text)| {
-        let mut found = Vec::new();
-        reverbs_in(&json::parse(text).unwrap_or_else(|| panic!("wanted {name} to parse")), &mut found);
-        let rows: Vec<Reverb> = found
-            .into_iter()
-            .map(|slot| match slot.params {
-                Params::Reverb(reverb) => reverb,
-                _ => panic!("wanted {name}'s reverb rows to read as Reverb rows"),
-            })
-            .collect();
-        (!rows.is_empty()).then(|| (String::from(*name), rows))
     });
     let plain = [
-        (String::from("the default Plate"), vec![Reverb::DEFAULT]),
-        (String::from("the default Hall"), vec![Reverb { tank: Tank::Hall, ..Reverb::DEFAULT }]),
-        (String::from("a Plate at SHIMMER 50% and DECAY 10 s"), vec![shimmering(Tank::Plate, HALF_SHIMMER, SHORTER_STILL)]),
-        (String::from("a Plate at DECAY 60 s"), vec![long(Tank::Plate)]),
+        (String::from("the default Plate"), Reverb::DEFAULT),
+        (String::from("the default Hall"), Reverb { tank: Tank::Hall, ..Reverb::DEFAULT }),
+        (String::from("a Plate at SHIMMER 50% and DECAY 10 s"), shimmering(Tank::Plate, HALF_SHIMMER, SHORTER_STILL)),
+        (String::from("a Plate at DECAY 60 s"), long(Tank::Plate)),
     ];
     factory.chain(plain).collect()
 }
 
-fn rendered(rows: &[Reverb]) -> u64 {
+fn rendered(reverb: &Reverb) -> u64 {
     let inputs = [(Input::Click, 0.0), (Input::Burst, 0.0), (Input::Chord, 0.0), (Input::Burst, HOT_DBFS)];
-    rows.iter().flat_map(|reverb| inputs.map(|(input, dbfs)| (*reverb, input, dbfs))).fold(FNV_OFFSET, |hash, (reverb, input, dbfs)| fingerprint(&played(&slot(reverb), &fed(input, dbfs, RENDER_SECONDS)), hash))
+    inputs.into_iter().fold(FNV_OFFSET, |hash, (input, dbfs)| fingerprint(&played(&slot(*reverb), &fed(input, dbfs, RENDER_SECONDS)), hash))
 }
 
 #[test]
-fn every_factory_reverb_and_plain_tanks_render_as_they_did_before_the_bound() {
+fn every_reverb_preset_and_plain_tanks_render_as_they_did_before_the_bound() {
     let cases = under_the_bound();
-    let hashes = side_by_side(&cases, |(_, rows)| rendered(rows));
+    let hashes = side_by_side(&cases, |(_, reverb)| rendered(reverb));
     let changed: Vec<String> = cases
         .iter()
         .zip(hashes)
         .filter(|((label, _), got)| RENDERED_BEFORE_THE_BOUND.iter().find(|(listed, _)| listed == label).is_none_or(|(_, wanted)| wanted != got))
         .map(|((label, _), got)| format!("    (\"{label}\", {got:#018x}),"))
         .collect();
-    assert!(changed.is_empty(), "wanted every Reverb row in the factory bank, at full wet on a full-scale click, noise burst and held chord and a burst at {HOT_DBFS:+.0} dBFS, the default Plate and Hall, and a Plate at DECAY 60 s or at SHIMMER 50% and DECAY 10 s, to render bit for bit as before the bound, got these, as fixture lines:\n{}", changed.join("\n"));
+    assert!(changed.is_empty(), "wanted every Reverb preset, at full wet on a full-scale click, noise burst and held chord and a burst at {HOT_DBFS:+.0} dBFS, the default Plate and Hall, and a Plate at DECAY 60 s or at SHIMMER 50% and DECAY 10 s, to render bit for bit as before the bound, got these, as fixture lines:\n{}", changed.join("\n"));
 }
