@@ -265,7 +265,7 @@ fn a_noise_burst_into_a_long_shimmer_rises_no_more_than_19_db_and_settles_near_p
 #[test]
 fn a_held_input_into_a_building_tank_rises_no_more_than_19_db_over_it() {
     let building = [small(Tank::Hall), small(Tank::Plate), long(Tank::Hall), shimmering(Tank::Hall, HALF_SHIMMER, SHORTER_STILL)];
-    let cases: Vec<(Reverb, Input, f32)> = building.into_iter().flat_map(|reverb| [(Input::Sweep, 0.0), (Input::Noise, 0.0), (Input::Chord, 0.0), (Input::Noise, QUIET_DBFS)].map(|(input, dbfs)| (reverb, input, dbfs))).collect();
+    let cases: Vec<(Reverb, Input, f32)> = building.into_iter().flat_map(|reverb| [Input::Sweep, Input::Noise, Input::Chord].into_iter().flat_map(move |input| [0.0, QUIET_DBFS].map(|dbfs| (reverb, input, dbfs)))).collect();
     let loud: Vec<String> = side_by_side(&cases, |(reverb, input, dbfs)| {
         let peak = loudest(&played(&slot(*reverb), &fed(*input, *dbfs, HELD_SECONDS)));
         let most = (dbfs + OVER_THE_INPUT_DB).max(FLOOR_DBFS);
