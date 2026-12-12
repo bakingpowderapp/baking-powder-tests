@@ -276,7 +276,7 @@ fn lift(app: &mut App, node: Rect, by: i32) {
 }
 
 #[test]
-fn a_drag_on_a_fades_middle_node_bends_it_and_a_shift_press_on_it_straightens_it() {
+fn a_drag_on_a_fades_middle_node_bends_it_along_with_its_node_and_a_shift_press_straightens_it() {
     let body = body();
     let mut app = trimmed();
     risen(&mut app, body, 2.0);
@@ -287,8 +287,9 @@ fn a_drag_on_a_fades_middle_node_bends_it_and_a_shift_press_on_it_straightens_it
     lift(&mut app, node, LIFT);
     let lifted = bend(&mut app);
     assert!(lifted > 0.0, "wanted a drag up on the middle node to lift the level sooner, got a bend of {lifted}");
-    let node = middle_node(&mut app, body);
-    lift(&mut app, node, -2 * LIFT);
+    let bent = middle_node(&mut app, body);
+    assert!(bent.x == node.x && bent.y < node.y, "wanted the middle node to stay halfway along the fade and rise with its bent line, from {node:?} to {bent:?}");
+    lift(&mut app, bent, -2 * LIFT);
     let held = bend(&mut app);
     assert!(held < lifted, "wanted a drag down on the middle node to hold the level back, got a bend of {held} after {lifted}");
     assert_eq!(fade(&mut app, "fadeIn"), ends, "wanted the bend to leave the rise's two ends where they were");
