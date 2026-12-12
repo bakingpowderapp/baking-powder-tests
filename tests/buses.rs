@@ -7,7 +7,7 @@ use bp::fx::Kind;
 use bp::json;
 use bp::keyboard::Key;
 use bp::project::{Aim, Bus, Clip, Cores, Node, Project, Row, TICKS_PER_BEAT, settled_rack};
-use bp::rack::{Offer, Rack};
+use bp::rack::{Bound, Offer, Rack, SHOWN};
 use support::{AUDIBLE, CHORD, GRIP_LINE, GRIP_LINE_INSET, HEIGHT, LEVEL, WIDTH, core, effect, face_rect, frames, half_wet, midi, mixed, painted, peak_of, remembered, song_render, worst_delta, unseeded};
 
 const W: i32 = 200;
@@ -220,7 +220,7 @@ fn audio_group_return_and_master_racks_refuse_a_bus_row() {
 #[test]
 fn a_midi_rack_lists_one_bus_at_a_time_under_two_tabs() {
     let mut rows = vec![midi(Arp::DEFAULT), core(LEVEL), effect(Kind::Reverb), bus(FULL), core(QUIET), effect(Kind::Delay)];
-    let mut rack = Rack::new(W);
+    let mut rack = Rack::new(W, SHOWN);
     assert_eq!(name_at(&mut rack, TABS, &rows), None, "wanted the first slot kept for the tabs, no row under it");
     assert_eq!(name_at(&mut rack, MASTER_SLOT, &rows), Some(0), "wanted the first MIDI row in the second slot, beneath the tabs");
     let first: Vec<Option<usize>> = (LIST..LIST + 3).map(|slot| name_at(&mut rack, slot, &rows)).collect();
@@ -233,16 +233,16 @@ fn a_midi_rack_lists_one_bus_at_a_time_under_two_tabs() {
     assert_eq!(name_at(&mut rack, LIST, &rows), Some(1), "wanted tab 1 pressed again to list bus 1");
     assert_eq!(rows.len(), 6, "wanted a pressed tab to change no row, got {} rows", rows.len());
     let plain = vec![effect(Kind::Eq), effect(Kind::Utility)];
-    assert_eq!(name_at(&mut Rack::new(W), 0, &plain), Some(0), "wanted a rack with no MIDI row to list from its first slot, with no tabs");
+    assert_eq!(name_at(&mut Rack::new(W, SHOWN), 0, &plain), Some(0), "wanted a rack with no MIDI row to list from its first slot, with no tabs");
 }
 
 #[test]
 fn a_dragged_tab_sets_its_bus_level_and_a_second_press_restores_it() {
     let mut rows = vec![midi(Arp::DEFAULT), core(LEVEL)];
-    let mut rack = Rack::new(W);
+    let mut rack = Rack::new(W, SHOWN);
     let (x, y) = tab(0);
     rack.down(x, y, 1, false, offer(), &mut rows);
-    assert!(rack.moved(x, y + DRAG, offer(), &mut rows, false), "a tab dragged down changed nothing");
+    assert!(rack.moved(x, y + DRAG, offer(), &mut rows, Bound::Here), "a tab dragged down changed nothing");
     rack.up(x, y + DRAG, &rows, offer());
     assert_eq!(rows, vec![midi(Arp::DEFAULT), core(LEVEL), bus([DRAGGED, 1.0])], "wanted tab 1 dragged {DRAG} down to hold bus 1 at {DRAGGED} in a bus row");
     let (changed, action) = rack.down(x, y, 2, false, offer(), &mut rows);
@@ -342,7 +342,7 @@ fn a_copied_midi_row_pasted_with_the_first_midi_row_picked_takes_its_place_setti
 #[test]
 fn picking_a_row_of_the_other_bus_turns_the_rack_to_its_tab() {
     let mut rows = vec![midi(Arp::DEFAULT), core(LEVEL), bus(FULL), core(QUIET)];
-    let mut rack = Rack::new(W);
+    let mut rack = Rack::new(W, SHOWN);
     press_tab(&mut rack, 1, &mut rows);
     assert_eq!(rack.bus(), 1, "wanted tab 2 showing after its press");
     rack.pick(&rows, vec![MASTER, 1]);
@@ -354,7 +354,7 @@ fn picking_a_row_of_the_other_bus_turns_the_rack_to_its_tab() {
 #[test]
 fn the_first_midi_row_is_drawn_beneath_the_tabs_framed_alone_as_every_other_row() {
     let mut rows = vec![midi(Arp::DEFAULT), core(LEVEL), effect(Kind::Reverb)];
-    let mut rack = Rack::new(W);
+    let mut rack = Rack::new(W, SHOWN);
     let (handle, name) = inner_lines();
     let lined = |list: &DrawList| list.fills().iter().any(|fill| fill.rect == handle || fill.rect == name);
     let resting = drawn(&mut rack, &rows);
@@ -372,7 +372,7 @@ fn a_rows_handle_shows_its_lines_at_one_and_no_lines_above_one() {
     let mut twice = effect(Kind::Utility);
     twice.set_times(2);
     let rows = vec![effect(Kind::Eq), twice];
-    let list = drawn(&mut Rack::new(W), &rows);
+    let list = drawn(&mut Rack::new(W, SHOWN), &rows);
     let inked = |rect: Rect| list.fills().iter().any(|fill| fill.rect == rect && fill.tone == Tone::Ink100);
     assert!(inked(lines(0)), "wanted the three lines on the handle of a row at 1");
     assert!(!inked(lines(1)), "wanted the handle of a row at 2 to show its number in place of the lines");

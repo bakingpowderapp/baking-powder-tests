@@ -6,7 +6,7 @@ use bp::fx::{self, Kind, Slot};
 use bp::json::{self, Json};
 use bp::keyboard::Key;
 use bp::project::{Aim, Bus, Clip, Cores, Denial, Host, LaneLfo, Node, Plan, Preset, Project, RACK_ROWS, Row, Sound, TICKS_PER_BEAT, Timing, next_times};
-use bp::rack::{Action, Offer, Rack};
+use bp::rack::{Action, Bound, Offer, Rack, SHOWN};
 use support::{AUDIBLE, CHORD, CORE_ROW, HEIGHT, LEVEL, SAMPLE_RATE, WIDTH, call, channels_apart, core, effect, face_rect, frames, half_wet, midi, painted, peak_of, remembered, song_render, unseeded, worst_delta};
 
 const SECONDS: f64 = 2.0;
@@ -263,13 +263,13 @@ fn a_handle_dragged_still_moves_its_row_and_a_shift_press_only_picks_it() {
 #[test]
 fn a_handle_press_asks_for_its_rows_times_and_a_moved_one_does_not() {
     let mut rows = vec![effect(Kind::Eq), effect(Kind::Utility)];
-    let mut rack = Rack::new(W);
+    let mut rack = Rack::new(W, SHOWN);
     let (x, y) = (CELL / 2, PITCH + CELL / 2);
     rack.down(x, y, 1, false, offer(), &mut rows);
     let (_, action) = rack.up(x, y, &rows, offer());
     assert_eq!(action, Some(Action::Times(1)), "wanted a handle pressed and let go in place to ask for its row's times");
     rack.down(x, y, 1, false, offer(), &mut rows);
-    rack.moved(x, y - PITCH, offer(), &mut rows, false);
+    rack.moved(x, y - PITCH, offer(), &mut rows, Bound::Here);
     let (_, action) = rack.up(x, y - PITCH, &rows, offer());
     assert_eq!(action, Some(Action::Move(1, 0)), "wanted a handle let go a row higher to move its row and ask for no times");
 }
@@ -277,10 +277,10 @@ fn a_handle_press_asks_for_its_rows_times_and_a_moved_one_does_not() {
 #[test]
 fn the_add_box_leaves_once_forty_rows_are_taken_with_every_copy_counted() {
     let full: Vec<Row> = (0..RACK_ROWS / MOST).map(|_| timed(effect(Kind::Utility), MOST)).collect();
-    assert!(!Rack::new(W).search(&full), "wanted no room to add a row to {} rows at {MOST}, {RACK_ROWS} taken", full.len());
+    assert!(!Rack::new(W, SHOWN).search(&full), "wanted no room to add a row to {} rows at {MOST}, {RACK_ROWS} taken", full.len());
     let mut short = full.clone();
     short[0] = timed(effect(Kind::Utility), MOST - 1);
-    assert!(Rack::new(W).search(&short), "wanted room to add a row with {} of {RACK_ROWS} taken", RACK_ROWS - 1);
+    assert!(Rack::new(W, SHOWN).search(&short), "wanted room to add a row with {} of {RACK_ROWS} taken", RACK_ROWS - 1);
 }
 
 fn nearly_full(rest: usize) -> Vec<Row> {

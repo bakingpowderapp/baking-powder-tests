@@ -24,7 +24,7 @@ fn name_at(rack: &mut Rack, slot: usize, rows: &[Row]) -> Option<usize> {
 fn the_rack_shows_fifteen_of_forty_rows_and_the_wheel_reaches_the_rest() {
     assert_eq!((RACK_ROWS, SHOWN), (EXPECTED_ROWS, EXPECTED_SHOWN), "wanted {EXPECTED_ROWS} rows a rack with {EXPECTED_SHOWN} shown");
     let rows = rows(RACK_ROWS);
-    let mut rack = Rack::new(W);
+    let mut rack = Rack::new(W, SHOWN);
     assert_eq!(name_at(&mut rack, 0, &rows), Some(0), "wanted the first row at the top before any scroll");
     assert_eq!(name_at(&mut rack, SHOWN - 1, &rows), Some(SHOWN - 1), "wanted row {SHOWN} at the bottom of the view");
     assert!(rack.wheel(-PITCH, &rows, offer()), "a wheel notch did not scroll the rack");
@@ -40,7 +40,7 @@ fn the_rack_shows_fifteen_of_forty_rows_and_the_wheel_reaches_the_rest() {
 fn picking_a_row_out_of_view_scrolls_it_into_view() {
     let rows = rows(SHOWN + 2);
     let last = rows.len() - 1;
-    let mut rack = Rack::new(W);
+    let mut rack = Rack::new(W, SHOWN);
     rack.pick(&rows, vec![last]);
     assert_eq!(name_at(&mut rack, SHOWN - 1, &rows), Some(last), "wanted the picked last row at the bottom of the view");
     rack.pick(&rows, vec![0]);
@@ -50,7 +50,7 @@ fn picking_a_row_out_of_view_scrolls_it_into_view() {
 #[test]
 fn the_add_cell_waits_after_the_last_row_until_the_rack_scrolls_to_it() {
     let rows = rows(SHOWN + 1);
-    let mut rack = Rack::new(W);
+    let mut rack = Rack::new(W, SHOWN);
     let bottom = (SHOWN as i32 - 1) * PITCH + CELL / 2;
     let mut pressed = rows.clone();
     rack.down(W / 2, bottom, 1, false, offer(), &mut pressed);
