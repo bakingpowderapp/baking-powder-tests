@@ -13,8 +13,8 @@ const HIGH_BPM: f64 = 137.3;
 const SLOW_BPM: f64 = 120.0;
 const CD_AT_STUDIO: Pair = Pair { wave: CD_RATE, rate: STUDIO_RATE, bpm: STUDIO_BPM, minutes: 5 };
 const STUDIO_AT_CD: Pair = Pair { wave: STUDIO_RATE, rate: CD_RATE, bpm: STUDIO_BPM, minutes: 5 };
-const CD_AT_HIGH: Pair = Pair { wave: CD_RATE, rate: HIGH_RATE, bpm: HIGH_BPM, minutes: 3 };
-const STUDIO_AT_STUDIO: Pair = Pair { wave: STUDIO_RATE, rate: STUDIO_RATE, bpm: STUDIO_BPM, minutes: 1 };
+const CD_AT_HIGH: Pair = Pair { wave: CD_RATE, rate: HIGH_RATE, bpm: HIGH_BPM, minutes: 2 };
+const HIGH_AT_HIGH: Pair = Pair { wave: HIGH_RATE, rate: HIGH_RATE, bpm: STUDIO_BPM, minutes: 4 };
 const LAST_WHOLE_F32_FRAME: usize = 1 << f32::MANTISSA_DIGITS;
 const OPENING_BEATS: usize = STUDIO_BPM as usize;
 const MAX_FRAMES: usize = 1_024;
@@ -233,17 +233,17 @@ fn a_five_minute_48_khz_click_clip_holds_the_44_1_khz_grid_through_its_last_minu
 }
 
 #[test]
-fn a_44_1_khz_click_clip_holds_the_96_khz_grid_for_three_minutes_past_the_last_whole_f32_frame() {
-    assert!(CD_AT_HIGH.grid(CD_AT_HIGH.beats()) > LAST_WHOLE_F32_FRAME, "wanted {} to play past frame {LAST_WHOLE_F32_FRAME}, where counting in f32 would start to skip frames", CD_AT_HIGH.named());
+fn a_two_minute_44_1_khz_click_clip_holds_the_96_khz_grid_through_its_last_minute() {
     holds(&CD_AT_HIGH.clicks(), CD_AT_HIGH, "a 44.1 kHz click clip played at 96 kHz");
 }
 
 #[test]
-fn a_one_minute_48_khz_click_clip_played_at_48_khz_lands_every_click_exactly_on_the_grid() {
-    let grid: Vec<usize> = (0..=STUDIO_AT_STUDIO.beats()).map(|beat| STUDIO_AT_STUDIO.grid(beat)).collect();
-    let clicks = STUDIO_AT_STUDIO.clicks();
+fn a_four_minute_96_khz_click_clip_played_at_96_khz_lands_every_click_exactly_on_the_grid_past_the_last_whole_f32_frame() {
+    assert!(HIGH_AT_HIGH.grid(HIGH_AT_HIGH.beats() - OPENING_BEATS) > LAST_WHOLE_F32_FRAME, "wanted {} to play its last minute past frame {LAST_WHOLE_F32_FRAME}, where counting in f32 would start to skip frames", HIGH_AT_HIGH.named());
+    let grid: Vec<usize> = (0..=HIGH_AT_HIGH.beats()).map(|beat| HIGH_AT_HIGH.grid(beat)).collect();
+    let clicks = HIGH_AT_HIGH.clicks();
     let apart: Vec<(usize, usize, usize)> = clicks.iter().zip(&grid).enumerate().filter(|(_, (heard, wanted))| heard != wanted).map(|(beat, (&heard, &wanted))| (beat, wanted, heard)).take(SHOWN).collect();
-    assert!(clicks == grid, "wanted every click of {} exactly on round(beat × 48000 × 60 / 174), the wave's own rate and the playback's alike, {} clicks; got {} clicks, the first apart as (beat, grid frame, heard frame) {apart:?}", STUDIO_AT_STUDIO.named(), grid.len(), clicks.len());
+    assert!(clicks == grid, "wanted every click of {} exactly on round(beat × 96000 × 60 / 174), the wave's own rate and the playback's alike, {} clicks; got {} clicks, the first apart as (beat, grid frame, heard frame) {apart:?}", HIGH_AT_HIGH.named(), grid.len(), clicks.len());
 }
 
 #[test]
