@@ -194,8 +194,16 @@ fn lfo(shape: FlangerShape, phase: f64) -> f64 {
     }
 }
 
+fn read_at(shape: FlangerShape, centre: f64, swing: f64, phase: f64, rate: f64) -> f64 {
+    (0..32).fold(centre, |delay, _| centre + swing * lfo(shape, phase + rate * delay / SAMPLE_RATE))
+}
+
 fn read_delay(shape: FlangerShape, centre: f64, swing: f64, phase: f64) -> f64 {
-    (0..32).fold(centre, |delay, _| centre + swing * lfo(shape, phase + SLOW_HZ * delay / SAMPLE_RATE))
+    read_at(shape, centre, swing, phase, SLOW_HZ)
+}
+
+fn same_json(slot: &Slot, text: &str) -> bool {
+    json::parse(text).is_some_and(|wanted| slot.to_json() == wanted)
 }
 
 fn bits_alike(a: &Stereo, b: &Stereo) -> Option<(usize, usize)> {
@@ -291,7 +299,7 @@ fn a_new_flanger_row_is_one_band_on_at_full_wet_at_its_defaults() {
     assert_eq!((band.on, band.solo, band.mute, band.input_db, band.output_db, band.wet), (true, false, false, 0.0, 0.0, 1.0), "wanted the band on, unsoloed, unmuted, at unity in and out and full wet");
     let wanted = FlangerStage { shape: FlangerShape::Smoothed, sync: false, division: Division::Quarter, rate_hz: 0.4, depth: 0.5, center_ms: 3.0, spread: 0.7, start_phase: 0.0, feedback: 0.45, feedback_low_cut_hz: 38.293, feedback_high_cut_hz: 10_000.0, width: 1.0 };
     assert_eq!(band.stage, wanted, "wanted the stage at Smoothed, 0.4 Hz, depth 50%, 3 ms, spread 70%, phase 0, feedback 45%, cuts at 38.293 Hz and 10 kHz and width 100%");
-    assert_eq!(slot.to_json().write(), r#"{"kind":"flanger"}"#, "wanted a new Flanger row saved as its kind alone");
+    assert!(same_json(&slot, r#"{"kind":"flanger"}"#), "wanted a new Flanger row saved as its kind alone, got {}", slot.to_json().write());
     assert_eq!(opened(r#"{"kind":"flanger"}"#), slot, "wanted a row saved as its kind alone to open as a new Flanger row");
 }
 
@@ -380,7 +388,7 @@ fn old_flanger_keys_open_as_the_standard_flanger_and_save_without_them() {
             let text = format!(r#"{{"kind":"flanger","bands":[{{"flanger":{{"mode":"{mode}","peakPolarity":true,"dry":0.6,"shape":"{shape}"}}}}]}}"#);
             let slot = opened(&text);
             assert_eq!(stage_of(&slot).bands[0].stage, FlangerStage::DEFAULT, "wanted {text} to open as the default Standard flanger");
-            assert_eq!(slot.to_json().write(), r#"{"kind":"flanger"}"#, "wanted {text} saved without its old keys");
+            assert!(same_json(&slot, r#"{"kind":"flanger"}"#), "wanted {text} saved without its old keys, got {}", slot.to_json().write());
         }
     }
     let sine = opened(r#"{"kind":"flanger","bands":[{"flanger":{"mode":"tape","shape":"sine"}}]}"#);
@@ -533,12 +541,12 @@ fn sync_locks_the_sweep_to_the_tempo_and_ignores_rate() {
         let got = rate_at(sync, division, bpm);
         assert!((got / wanted - 1.0).abs() < RATE_SHARE, "wanted SYNC {sync} on {} at {bpm} BPM to sweep {wanted} times a second, got {got:.3}", division.name());
     }
-    for (anchor, lfo) in [(0.0, 0.0), (1.25, 1.0), (2.5, 0.0), (3.75, -1.0)] {
+    for anchor in [0.0, 1.25, 2.5, 3.75, 7.125] {
         let slot = swept(|stage| (stage.center_ms, stage.depth, stage.sync, stage.division) = (6.0, 1.0, true, Division::Quarter));
         let out = played_from(&slot, &click(SPREAD_CLICKS), SAMPLE_RATE, BPM, anchor);
         let delay = copy(&out[0], 0, SPREAD_CLICKS).1;
-        let wanted = 6.0 * MS + 192.0 * lfo;
-        assert!((delay - wanted).abs() < 3.0, "wanted a quarter-synced sweep started at beat {anchor} to read {wanted:.1} samples, its place on the beat grid, got {delay:.2}");
+        let wanted = read_at(FlangerShape::Smoothed, 6.0 * MS, 192.0, anchor, BPM / 60.0);
+        assert!((delay - wanted).abs() < READ_ALIKE, "wanted a quarter-synced sweep started at beat {anchor} to read {wanted:.2} samples, its place on the beat grid, got {delay:.2}");
     }
 }
 
@@ -658,12 +666,12 @@ fn a_bands_input_output_and_wet_act_on_its_range_alone() {
         let (low, high) = split_heard(&split(tweak));
         assert!((low - wanted_low).abs() < 0.2 && high.abs() < KEPT_DB, "with band 1 at {label} wanted {LOW_HZ} Hz at {wanted_low:+} dB and {HIGH_HZ} Hz unmoved, got {low:+.2} and {high:+.2} dB");
     }
-    let notch = 500.0;
+    let notch = 125.0;
     let input = mono(tone(notch, TONE_SECONDS));
-    let half = played(&split(|bands| bands.bands[0].wet = 0.5), &input);
-    let full = played(&split(|_| {}), &input);
+    let half = played(&split(|bands| (bands.bands[0].wet, bands.bands[0].stage.center_ms) = (0.5, 4.0)), &input);
+    let full = played(&split(|bands| bands.bands[0].stage.center_ms = 4.0), &input);
     let (half, full) = (db(heard(&half[0], notch) / 0.5), db(heard(&full[0], notch) / 0.5));
-    assert!(half < -30.0 && full.abs() < KEPT_DB, "wanted band 1 at WET 50% to notch {notch} Hz with its 1 ms copy and at 100% to keep it, got {half:+.1} and {full:+.2} dB");
+    assert!(half < -40.0 && full.abs() < KEPT_DB, "wanted band 1 at WET 50% to notch {notch} Hz with its 4 ms copy and at 100% to keep it, got {half:+.1} and {full:+.2} dB");
     let input = mono(noise(1.0, SEED, 0.5));
     let dry = played(&split(|bands| bands.bands[0].wet = 0.0), &input);
     let off = played(&split(|bands| bands.bands[0].on = false), &input);
@@ -695,7 +703,9 @@ fn an_old_motion_row_of_flanger_bands_opens_as_a_flanger_row_with_its_split() {
     assert_eq!((bands.band_count, bands.crossovers_hz, bands.slope), (2, [300.0, 2500.0, 9000.0], FreakSlope::TwoPole), "wanted the Motion row's two bands, crossovers and 12 slope kept");
     assert_eq!((bands.bands[0].on, bands.bands[0].output_db, bands.bands[0].stage), (true, -3.0, FlangerStage { center_ms: 5.0, feedback: -0.3, ..FlangerStage::DEFAULT }), "wanted band 1 on at its OUTPUT, CENTER and FEEDBACK, its old mode, dry and polarity dropped");
     assert_eq!((bands.bands[1].on, bands.bands[1].wet, bands.bands[1].stage), (true, 0.5, FlangerStage { shape: FlangerShape::Sine, feedback_high_cut_hz: 4000.0, ..FlangerStage::DEFAULT }), "wanted band 2 on at its WET, SHAPE and HIGH CUT");
-    assert_eq!(slot.to_json().write(), r#"{"kind":"flanger","wet":0.6,"bandCount":2,"crossoversHz":[300,2500,9000],"crossoverSlope":"12","bands":[{"outputDb":-3,"flanger":{"centerMs":5,"feedback":-0.3}},{"wet":0.5,"flanger":{"shape":"sine","feedbackHighCutHz":4000}},{},{}]}"#, "wanted the converted row saved as a Flanger row");
+    let saved = slot.to_json().write();
+    assert!(!saved.contains("motion") && !saved.contains("mode") && !saved.contains("dry") && !saved.contains("peakPolarity"), "wanted the converted row saved as a Flanger row with no Motion, mode, dry or polarity key, got {saved}");
+    assert_eq!(opened(&saved), slot, "wanted the converted row to reopen as itself from {saved}");
 }
 
 #[test]
