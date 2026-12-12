@@ -41,6 +41,11 @@ const ECHO_TRIM_DB: f64 = 12.0;
 const RAISED_DB: f32 = 12.0;
 const ECHOES_SECONDS: f64 = 8.5;
 const SECOND_ECHO_SECONDS: f64 = 6.0;
+const FALL_DB_PER_SECOND: f32 = 3.0;
+const TAP_MS: f64 = 2_000.0;
+const TAP_GAIN_DB: f64 = 24.0;
+const TAPPED_SECONDS: f64 = 3.5;
+const TANK_HOLD_SECONDS: f32 = 0.5;
 const POISONED: [usize; 3] = [17, 18, 100];
 const POISON_BLOCKS: usize = 4;
 const RUNAWAY_BLOCKS: usize = 40;
@@ -295,22 +300,43 @@ fn echoing() -> Row {
     row(&format!(r#"{{"kind":"delay","mode":"clean","leftTimeMs":{ECHO_MS},"rightTimeMs":{ECHO_MS},"feedback":1,"drive":0,"width":1,"wetTrimDb":{ECHO_TRIM_DB}}}"#))
 }
 
-#[test]
-fn a_hot_echo_seconds_after_its_input_plays_sample_for_sample_as_the_delay_alone() {
+fn late_and_heard(effect: Row, late_seconds: f64, seconds: f64) -> (f32, f32, Vec<String>) {
     let waves = [burst()];
-    let frames = (ECHOES_SECONDS * SAMPLE_RATE) as usize;
+    let frames = (seconds * SAMPLE_RATE) as usize;
     let input = live(&burst_into(&[], &[]), &waves, frames);
     let raised = through(utility(RAISED_DB), &input);
-    let echoed = through(echoing(), &raised);
-    let wanted = through(lower(), &through(lower(), &echoed));
-    let input_db = db(loudest(&raised));
-    let late = (f64::from(LEAD_BEATS) * FRAMES_PER_BEAT / SAMPLE_RATE + SECOND_ECHO_SECONDS) * SAMPLE_RATE;
-    let echo_db = db(loudest(&[echoed[0][late as usize..].to_vec(), echoed[1][late as usize..].to_vec()]));
-    let short_hold_db = FLOOR_DBFS.max(input_db + HEADROOM_DB - 3.0 * SECOND_ECHO_SECONDS as f32);
-    assert!(echo_db > short_hold_db + SHOULDER_DB, "wanted the Delay's second echo, {SECOND_ECHO_SECONDS} s after a {input_db:+.1} dBFS burst, at {echo_db:+.1} dBFS, over the {short_hold_db:+.1} dBFS a net holding its input for only 20 ms would allow");
-    let heard = live(&burst_into(&[utility(RAISED_DB), echoing()], &[lower(), lower()]), &waves, frames);
-    let apart: Vec<String> = (0..2).filter_map(|side| heard[side].iter().zip(&wanted[side]).position(|(got, want)| got != want).map(|at| format!("side {side} from {:.3} s: {} against {}", at as f64 / SAMPLE_RATE, heard[side][at], wanted[side][at]))).collect();
+    let played = through(effect.clone(), &raised);
+    let wanted = through(lower(), &through(lower(), &played));
+    let late = ((f64::from(LEAD_BEATS) * FRAMES_PER_BEAT / SAMPLE_RATE + late_seconds) * SAMPLE_RATE) as usize;
+    let late_db = db(loudest(&[played[0][late..].to_vec(), played[1][late..].to_vec()]));
+    let heard = live(&burst_into(&[utility(RAISED_DB), effect], &[lower(), lower()]), &waves, frames);
+    let apart = (0..2).filter_map(|side| heard[side].iter().zip(&wanted[side]).position(|(got, want)| got != want).map(|at| format!("side {side} from {:.3} s: {} against {}", at as f64 / SAMPLE_RATE, heard[side][at], wanted[side][at]))).collect();
+    (db(loudest(&raised)), late_db, apart)
+}
+
+fn short_hold_db(input_db: f32, held_seconds: f32, late_seconds: f64) -> f32 {
+    FLOOR_DBFS.max(input_db + HEADROOM_DB - FALL_DB_PER_SECOND * (late_seconds as f32 - held_seconds))
+}
+
+#[test]
+fn a_hot_echo_seconds_after_its_input_plays_sample_for_sample_as_the_delay_alone() {
+    let (input_db, echo_db, apart) = late_and_heard(echoing(), SECOND_ECHO_SECONDS, ECHOES_SECONDS);
+    let line_db = short_hold_db(input_db, 0.0, SECOND_ECHO_SECONDS);
+    assert!(echo_db > line_db + SHOULDER_DB, "wanted the Delay's second echo, {SECOND_ECHO_SECONDS} s after a {input_db:+.1} dBFS burst, at {echo_db:+.1} dBFS, over the {line_db:+.1} dBFS a net holding its input for only 20 ms would allow");
     assert!(apart.is_empty(), "wanted a Delay whose echoes of a {input_db:+.1} dBFS burst ring at {echo_db:+.1} dBFS seconds later to play through the engine exactly as it runs alone, got:\n{}", apart.join("\n"));
+}
+
+fn tapping() -> Row {
+    row(&format!(r#"{{"kind":"reverb","wet":1,"forwardLevel":0,"tap1Ms":{TAP_MS},"tap1Level":1,"tapGainDb":{TAP_GAIN_DB}}}"#))
+}
+
+#[test]
+fn a_hot_reverb_tap_seconds_after_its_input_plays_sample_for_sample_as_the_reverb_alone() {
+    let tap_seconds = TAP_MS * 0.001;
+    let (input_db, tap_db, apart) = late_and_heard(tapping(), tap_seconds, TAPPED_SECONDS);
+    let line_db = short_hold_db(input_db, TANK_HOLD_SECONDS, tap_seconds);
+    assert!(tap_db > line_db + SHOULDER_DB, "wanted the Reverb's tap, {tap_seconds} s after a {input_db:+.1} dBFS burst, at {tap_db:+.1} dBFS, over the {line_db:+.1} dBFS a net holding its input for {TANK_HOLD_SECONDS} s would allow");
+    assert!(apart.is_empty(), "wanted a Reverb whose free tap sounds a {input_db:+.1} dBFS burst at {tap_db:+.1} dBFS {tap_seconds} s later to play through the engine exactly as it runs alone, got:\n{}", apart.join("\n"));
 }
 
 fn tone_block(at: usize) -> Stereo {
