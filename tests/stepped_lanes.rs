@@ -226,7 +226,7 @@ fn a_stepped_cell_is_the_same_cell_wherever_in_its_steps_band_a_lane_puts_it() {
                 for travel in [low + NUDGE, high - NUDGE] {
                     let mut turned = row;
                     turned.set_travel(band, name, travel);
-                    let spelled = faced(&turned).spelling(band, name, travel).map(|(spelled, _)| spelled);
+                    let spelled = faced(&turned).spelling(band, name, travel);
                     if turned != centred || spelled.as_deref() != Some(*word) {
                         failures.push(format!("{} {band} {name} at travel {travel}: wanted the row left exactly as step {step}, {word}, leaves it, and that word said, got {spelled:?}", row.label()));
                     }

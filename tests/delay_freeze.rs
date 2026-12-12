@@ -145,8 +145,8 @@ fn the_freeze_cell_arms_a_lane_and_the_lane_saves_by_key() {
     assert!(frozen.params.set_travel("LOOP", "FREEZE", 1.0));
     assert_eq!(frozen.params.travel_of("LOOP", "FREEZE"), Some(ON));
     assert!(matches!(frozen.params, Params::Delay(Delay { freeze: true, .. })));
-    assert_eq!(slot.spelling("LOOP", "FREEZE", 1.0).map(|(word, _)| word), Some(String::from("ON")));
-    assert_eq!(slot.spelling("LOOP", "FREEZE", 0.0).map(|(word, _)| word), Some(String::from("OFF")));
+    assert_eq!(slot.spelling("LOOP", "FREEZE", 1.0), Some(String::from("ON")));
+    assert_eq!(slot.spelling("LOOP", "FREEZE", 0.0), Some(String::from("OFF")));
     let knob = Kind::Delay.knobs().iter().find(|knob| knob.band == "LOOP" && knob.name == "FREEZE").expect("FREEZE should be a knob a lane saves by");
     assert_eq!(knob.path, "freeze");
 }

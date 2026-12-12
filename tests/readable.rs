@@ -40,7 +40,7 @@ const ARP_TABLE: [(&str, &str); 4] = [("ARP", "TIME"), ("ARP", "GATE"), ("ARP", 
 
 const CELLS: usize = 1024;
 
-const BAND_SWITCHES: [(Kind, &str, &str); 5] = [(Kind::Freak, "BAND 1", "LINKED"), (Kind::Freak, "BAND 4", "BIAS PRE"), (Kind::Motion, "BAND 1", "ON"), (Kind::Motion, "BAND 4", "MUTE"), (Kind::Motion, "BAND 2", "SOLO")];
+const BAND_SWITCHES: [(Kind, &str, &str); 5] = [(Kind::Freak, "BAND 1", "LINKED"), (Kind::Freak, "BAND 4", "BIAS PRE"), (Kind::Motion, "BAND 1", "MODE"), (Kind::Motion, "PHASER 4", "VINTAGE"), (Kind::Motion, "CHORUS 2", "CROSSFADE")];
 
 const HELD: [(Kind, &str, &str); 9] = [
     (Kind::Compressor, "DETECT", "LOOKAHEAD"),

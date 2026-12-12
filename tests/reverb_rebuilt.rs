@@ -326,11 +326,11 @@ fn the_damps_start_off_and_spell_off_at_their_ends() {
     let rest = Slot::new(Kind::Reverb);
     for (name, travel) in [("LOW DAMP", 0.0), ("HIGH DAMP", 1.0)] {
         assert_eq!(rest.params.travel_of("DAMPING", name), Some(travel), "wanted {name} to start at travel {travel}");
-        assert_eq!(rest.spelling("DAMPING", name, travel).map(|(word, _)| word), Some(String::from("off")), "wanted {name} to read off at travel {travel}");
+        assert_eq!(rest.spelling("DAMPING", name, travel), Some(String::from("off")), "wanted {name} to read off at travel {travel}");
     }
     for (band, name, travel) in [("IN", "LOW CUT", 0.0), ("IN", "HIGH CUT", 1.0), ("TAPS", "LOW CUT", 0.0), ("TAPS", "HIGH CUT", 1.0)] {
         assert_eq!(rest.params.travel_of(band, name), Some(travel), "wanted {band} {name} to start off, at travel {travel}");
-        assert_eq!(rest.spelling(band, name, travel).map(|(word, _)| word), Some(String::from("off")), "wanted {band} {name} to read off at travel {travel}");
+        assert_eq!(rest.spelling(band, name, travel), Some(String::from("off")), "wanted {band} {name} to read off at travel {travel}");
     }
 }
 

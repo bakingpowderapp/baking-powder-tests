@@ -259,7 +259,7 @@ fn a_lane_spells_slots_one_to_fifteen_and_its_top_is_the_last_slot() {
     assert_eq!(laned(set(Division::Bars2, Division::Sixteenth, 7), 1.0).position, 0, "wanted the lane's top to seat the last slot");
     assert_eq!(laned(wide, lane_travel(3) + 0.02).position, 3, "wanted a lane between two slots rounded to the nearer");
     let slot = row(wide);
-    let spelled: Vec<String> = [1, 8, 15, 16].into_iter().map(|at| slot.spelling(BAND, POSITION, lane_travel(at)).map(|(value, _)| value).unwrap_or_default()).collect();
+    let spelled: Vec<String> = [1, 8, 15, 16].into_iter().map(|at| slot.spelling(BAND, POSITION, lane_travel(at)).unwrap_or_default()).collect();
     assert_eq!(spelled, ["1", "8", "15", "16"], "wanted the lane spelled in whole numbers from 1 to 16");
 }
 
