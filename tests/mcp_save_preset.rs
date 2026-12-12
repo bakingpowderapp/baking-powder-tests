@@ -100,7 +100,7 @@ fn a_rack_row_is_saved_as_a_one_row_preset_with_its_lfo_lanes_and_its_descriptio
     let path = format!("{root}/Slap.json");
     let (landed, preset, reply) = saved(&mut app, &asked("tracks/0/rack/2", &path, ""));
     assert_eq!(landed, path, "wanted the preset handed over for the path asked");
-    assert_eq!(reply, format!("Writing the delay row at tracks/0/rack/2 as a preset to {path}; the song stays as it is"), "wanted the reply to say what was written and where");
+    assert_eq!(reply, format!("Wrote the delay row at tracks/0/rack/2 as a preset to {path}; the song stays as it is"), "wanted the reply to say what was written and where");
     assert_eq!((preset.get("kind").and_then(Json::as_str), preset.get("description").and_then(Json::as_str)), (Some("delay"), Some(WORDS)), "wanted the row's kind and the description given, got {}", preset.write());
     let wanted = built(Host::Track(0), Keeping::Row(DELAY));
     assert!(matches!(&wanted, Preset::Row(Row::Effect(_), lfos) if lfos.len() == 1), "wanted the save panel's own routine to keep the delay with its one LFO lane");
@@ -113,10 +113,10 @@ fn a_whole_rack_or_a_tracks_effects_alone_are_saved_as_a_rack_preset() {
     let root = folder("save_preset_rack");
     let mut app = open(&root);
     let (_, whole, reply) = saved(&mut app, &asked("tracks/0", &format!("{root}/Whole.json"), ""));
-    assert!(reply.starts_with("Writing the rack of tracks/0 as a preset to "), "wanted the reply to say the whole rack was written, got {reply}");
+    assert!(reply.starts_with("Wrote the rack of tracks/0 as a preset to "), "wanted the reply to say the whole rack was written, got {reply}");
     assert_eq!(read_as(&whole), built(Host::Track(0), Keeping::Rack), "wanted the file to hold the preset the save panel builds for the whole rack");
     let (_, effects, reply) = saved(&mut app, &asked("tracks/0", &format!("{root}/Effects.json"), r#","effects":true"#));
-    assert!(reply.starts_with("Writing the effects of tracks/0 as a preset to "), "wanted the reply to say the effects alone were written, got {reply}");
+    assert!(reply.starts_with("Wrote the effects of tracks/0 as a preset to "), "wanted the reply to say the effects alone were written, got {reply}");
     let wanted = built(Host::Track(0), Keeping::Effects);
     assert!(matches!(&wanted, Preset::Rack(sound) if sound.rack.len() == 2 && sound.rack.iter().all(Row::is_effect) && sound.lfos.len() == 1), "wanted the save panel's own routine to keep the two effects and the delay's lane");
     assert_eq!(read_as(&effects), wanted, "wanted the file to hold the preset the save panel builds for the effects alone");

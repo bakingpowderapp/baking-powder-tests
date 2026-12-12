@@ -69,6 +69,7 @@ const RAIL_W: i32 = 1900;
 const TICK: f32 = 1.0 / 60.0;
 const PATIENCE: Duration = Duration::from_secs(120);
 const KEPT_DIFFERENTLY: &str = "Kept differently";
+const LANDED_ELSEWHERE: &str = "Nodes and entries landed elsewhere";
 const TOO_LOW_DB: f64 = -80.0;
 const TOO_HIGH_DB: f64 = 4.0;
 const TOO_SHORT_SECONDS: f64 = 0.005;
@@ -764,8 +765,12 @@ fn read_ceilings(app: &mut App, wave: &str) -> Vec<(f64, f64, f64)> {
     }).collect()).unwrap_or_default()
 }
 
+fn listed_under<'a>(reply: &'a str, heading: &str) -> Vec<&'a str> {
+    reply.lines().skip_while(|line| !line.starts_with(heading)).skip(1).take_while(|line| line.starts_with(' ')).map(str::trim).collect()
+}
+
 fn kept_differently(reply: &str) -> Vec<&str> {
-    reply.lines().skip_while(|line| !line.starts_with(KEPT_DIFFERENTLY)).skip(1).take_while(|line| line.starts_with(' ')).map(str::trim).collect()
+    listed_under(reply, KEPT_DIFFERENTLY)
 }
 
 #[test]
@@ -783,7 +788,9 @@ fn boxes_an_agent_writes_out_of_order_are_kept_sorted_by_start_and_the_reply_say
     let reply = write_ceilings(&mut app, &[LOWER, BOX]);
     let wanted: Vec<(f64, f64, f64)> = [BOX, LOWER].iter().map(|ceiling| (ceiling.from, ceiling.to, ceiling.level)).collect();
     assert_eq!(read_ceilings(&mut app, WAVE), wanted, "wanted the boxes read back sorted by start");
-    assert!(kept_differently(&reply).iter().any(|line| line.starts_with(CEILINGS)), "wanted the reply to say the boxes were kept in another order, got {reply}");
+    let moved = format!("{CEILINGS}: ceilings written 0, 1 sit at 1, 0");
+    assert!(listed_under(&reply, LANDED_ELSEWHERE).iter().any(|line| line.starts_with(&moved)), "wanted the reply to say the boxes were kept in another order, {moved}, got {reply}");
+    assert!(kept_differently(&reply).iter().all(|line| !line.starts_with(CEILINGS)), "wanted no box told as kept differently when each was kept as sent, only sorted, got {reply}");
 }
 
 #[test]
