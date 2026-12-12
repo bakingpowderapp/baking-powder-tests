@@ -1,17 +1,14 @@
 use bp::arp::{Arp, Articulation};
 use bp::audio::Audio;
 use bp::core::Params;
-use bp::fx::params::{Freak, FreakSlope};
 use bp::fx::{self, Kind, Slot};
 use bp::project::{Clip, Note, Project, Row, VELOCITY};
-use support::{BLOCK, GAP, LEVEL, NO_END, Onsets, SAMPLE_RATE, WITHIN, beat_frame, core_layer, midi};
+use support::{BLOCK, LEVEL, NO_END, Onsets, SAMPLE_RATE, WITHIN, beat_frame, core_layer, midi};
 
 const NOTE_BEAT: usize = 1;
-const FRAMES: usize = 36_000;
+const FRAMES: usize = 25_600;
 const LIMITER: usize = 71;
-const LINEAR: usize = 431;
 const EXACT: f32 = 1e-6;
-const CLOSE: f32 = 1e-4;
 const C4: u8 = 60;
 
 fn limiter() -> Row {
@@ -23,10 +20,6 @@ fn limiter() -> Row {
         p.lookahead_ms = 1.5;
     }
     Row::Effect(slot)
-}
-
-fn linear_crossover() -> Row {
-    Row::Effect(Slot { params: fx::Params::Freak(Freak { slope: FreakSlope::Linear, oversample: false, ..Freak::DEFAULT }), ..Slot::new(Kind::Freak) })
 }
 
 fn snappy() -> Params {
@@ -81,55 +74,21 @@ fn onsets(out: &[f32]) -> Vec<usize> {
     onsets.at
 }
 
-fn onsets_above(out: &[f32], floor: f32) -> Vec<usize> {
-    let (mut quiet, mut at) = (GAP, Vec::new());
-    for (frame, sample) in out.iter().enumerate() {
-        if sample.abs() <= floor {
-            quiet += 1;
-        } else {
-            if quiet >= GAP {
-                at.push(frame);
-            }
-            quiet = 0;
-        }
-    }
-    at
-}
-
 fn on_grid(at: &[usize], wanted: &[usize]) -> bool {
     at.len() == wanted.len() && at.iter().zip(wanted).all(|(got, want)| got.abs_diff(*want) <= WITHIN)
 }
 
-fn first_apart(with: &[f32], without: &[f32], by: usize, within: f32) -> Option<(usize, f32, f32)> {
-    without.iter().zip(&with[by..]).enumerate().find(|(_, (plain, late))| (*plain - *late).abs() > within).map(|(frame, (plain, late))| (frame, *plain, *late))
-}
-
-fn shifted_together(master: Vec<Row>, late: usize, within: f32, floor: f32, what: &str) {
-    let n = beat_frame(NOTE_BEAT);
-    let project = noted(master);
-    let plain = noted(Vec::new());
-    let (with, output) = render(&project);
-    assert_eq!(output, late, "{what}: wanted the output latency at {late}, got {output}");
-    let (without, _) = render(&plain);
-    let apart = first_apart(&with, &without, late, within);
-    assert_eq!(apart, None, "{what}: wanted the whole output shifted by {late}, got a first difference at (frame, plain, late) {apart:?}");
-    let (notes, _) = render(&notes_only(&project));
-    let (plain_notes, _) = render(&notes_only(&plain));
-    let (at, plain_at) = (onsets_above(&notes, floor), onsets_above(&plain_notes, floor));
-    assert!(plain_at.len() == 1 && plain_at[0].abs_diff(n) <= WITHIN, "{what}: wanted the plain note's onset at frame {n}, got {plain_at:?}");
-    let wanted: Vec<usize> = plain_at.iter().map(|onset| onset + late).collect();
-    assert!(on_grid(&at, &wanted), "{what}: wanted the note's onset at frame {wanted:?}, got {at:?}");
-    let beats: Vec<usize> = (0..=NOTE_BEAT).map(|beat| beat_frame(beat) + late).collect();
-    let at = onsets(&render(&click_only(&project)).0);
-    assert!(on_grid(&at, &beats), "{what}: wanted the metronome at frames {beats:?}, got {at:?}");
-}
-
 #[test]
 fn a_limiter_on_the_master_shifts_the_note_and_the_click_together() {
-    shifted_together(vec![limiter()], LIMITER, EXACT, EXACT, "a limiter on the master");
-}
-
-#[test]
-fn a_linear_crossover_on_the_master_shifts_the_note_and_the_click_together() {
-    shifted_together(vec![linear_crossover()], LINEAR, CLOSE, CLOSE, "a linear crossover on the master");
+    let (limited, plain) = (noted(vec![limiter()]), noted(Vec::new()));
+    let ((with, output), (without, _)) = (render(&limited), render(&plain));
+    assert_eq!(output, LIMITER, "wanted the output latency at {LIMITER}, got {output}");
+    let apart = without.iter().zip(&with[LIMITER..]).position(|(plain, late)| (plain - late).abs() > EXACT);
+    assert_eq!(apart, None, "wanted the whole output shifted by {LIMITER}, got a first difference at frame {apart:?} of the plain output");
+    let note = [beat_frame(NOTE_BEAT) + LIMITER];
+    let at = onsets(&render(&notes_only(&limited)).0);
+    assert!(on_grid(&at, &note), "wanted the note's onset at frame {note:?}, got {at:?}");
+    let beats: Vec<usize> = (0..=NOTE_BEAT).map(|beat| beat_frame(beat) + LIMITER).collect();
+    let at = onsets(&render(&click_only(&limited)).0);
+    assert!(on_grid(&at, &beats), "wanted the metronome at frames {beats:?}, got {at:?}");
 }

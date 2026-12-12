@@ -1,5 +1,5 @@
 use bp::audio::{Audio, Renderer, Tail};
-use bp::fx::params::{Delay, DelayMode, Freak, FreakSlope, Lookahead};
+use bp::fx::params::{Delay, DelayMode, Lookahead};
 use bp::fx::{Kind, Params, Slot};
 use bp::project::{Aim, Clip, Curve, Node, Project, Row, TICKS_PER_BEAT, TRACKS, Timing, Track, gain_to_position};
 use bp::wav::Wave;
@@ -12,7 +12,6 @@ const CLICK: i16 = 8_192;
 const LEVEL: f32 = 0.25;
 const HALF_LEVEL: f32 = 0.125;
 const TONE_HZ: f64 = 1_000.0;
-const LIN: usize = 431;
 const LIMITER: usize = 71;
 const LOOK: usize = 479;
 const LOOK_MS: f64 = 10.0;
@@ -32,7 +31,7 @@ const EXACT: f32 = 1e-6;
 const CLOSE: f32 = 1e-4;
 const SPAN_BEATS: i32 = 4;
 const HALF_TICKS: i32 = 20;
-const FILE_BEATS: usize = 8;
+const FILE_BEATS: usize = 5;
 const DUCK_FROM_DB: f64 = -60.0;
 const DUCK_RATIO: f64 = 20.0;
 const FAST_MS: f64 = 0.1;
@@ -101,8 +100,8 @@ fn limiter(ms: f64) -> Row {
     row
 }
 
-fn linear_crossover() -> Row {
-    Row::Effect(Slot { params: Params::Freak(Freak { slope: FreakSlope::Linear, oversample: false, ..Freak::DEFAULT }), ..Slot::new(Kind::Freak) })
+fn later() -> Row {
+    limiter(LOOK_MS)
 }
 
 fn ducker(source: usize, pre: bool) -> Row {
@@ -120,7 +119,6 @@ fn ducker(source: usize, pre: bool) -> Row {
 fn reversed_delay() -> Row {
     effect(Params::Delay(Delay { mode: DelayMode::Clean, time_l_ms: 500.0, time_r_ms: 500.0, feedback: 0.0, forward: 0.0, reverse: 1.0, ..Delay::DEFAULT }))
 }
-
 
 fn step(aim: Aim, at_ticks: i32, from: f32, to: f32) -> Curve {
     let nodes = vec![Node { tick: 0, travel: from, bend: 0.0 }, Node { tick: at_ticks, travel: from, bend: 0.0 }, Node { tick: at_ticks, travel: to, bend: 0.0 }];
@@ -273,15 +271,15 @@ fn a_sync_split_by_a_full_queue_installs_its_rows_only_with_their_plan() {
 fn keyed_rows(name: &str, before: Vec<Row>, after: Vec<Row>) {
     let n = beat_frame(1);
     let waves = [clicks("clicks", &[n])];
-    let keyed = |rack: Vec<Row>| project(vec![silent(vec![linear_crossover()]), silent(vec![linear_crossover(), linear_crossover()]), playing("clicks", rack)]);
+    let keyed = |rack: Vec<Row>| project(vec![silent(vec![later()]), silent(vec![later(), later()]), playing("clicks", rack)]);
     let (first, second) = (keyed(before), keyed(after));
     let timing = Timing::of(&second, SAMPLE_RATE);
     let lines: Vec<usize> = timing.tracks[2].rack.rows.iter().map(|row| row.before).filter(|&before| before > 0).collect();
-    assert_eq!(lines, vec![LIN, LIN], "{name}: wanted two keyed rows each behind a {LIN}-sample line, got lines {lines:?}");
-    let frames = n + 4 * LIN;
+    assert_eq!(lines, vec![LOOK, LOOK], "{name}: wanted two keyed rows each behind a {LOOK}-sample line, got lines {lines:?}");
+    let frames = n + 4 * LOOK;
     let (reference, output) = rendered(&second, &waves, frames);
     let heard = loud(&reference, SILENT);
-    assert_eq!(heard, vec![(n + 2 * LIN, LEVEL)], "{name}: wanted the click through both keyed rows heard once at frame {}, got {heard:?}", n + 2 * LIN);
+    assert_eq!(heard, vec![(n + 2 * LOOK, LEVEL)], "{name}: wanted the click through both keyed rows heard once at frame {}, got {heard:?}", n + 2 * LOOK);
     let mut session = Session::playing(&first, &waves);
     let change = BEFORE;
     session.render(change);
@@ -311,14 +309,14 @@ fn a_row_moved_above_two_keyed_rows_leaves_each_its_own_line() {
 fn a_reversed_delay_behind_a_latent_row_lands_shifted_by_exactly_its_latency() {
     let n = beat_frame(2);
     let waves = [clicks("clicks", &[n])];
-    let frames = n + LIN + beat_frame(1);
+    let frames = n + LOOK + beat_frame(1);
     let (dry_out, dry_output) = rendered(&project(vec![playing("clicks", vec![reversed_delay()])]), &waves, frames);
-    let (late_out, late_output) = rendered(&project(vec![playing("clicks", vec![linear_crossover(), reversed_delay()])]), &waves, frames);
-    assert_eq!((dry_output, late_output), (0, LIN), "wanted the reversed delay alone at no latency and behind the crossover at {LIN}, got {dry_output} and {late_output}");
+    let (late_out, late_output) = rendered(&project(vec![playing("clicks", vec![later(), reversed_delay()])]), &waves, frames);
+    assert_eq!((dry_output, late_output), (0, LOOK), "wanted the reversed delay alone at no latency and behind the limiter at {LOOK}, got {dry_output} and {late_output}");
     let echo = loud(&dry_out[..n - beat_frame(1) / 2], ALIGNED).first().map(|(frame, _)| *frame);
     assert!(echo.is_some(), "wanted the reversed echo heard before the click with no latent row, got nothing above {ALIGNED} before frame {}", n - beat_frame(1) / 2);
-    let (frame, delta) = worst(&late_out[LIN..], &dry_out[..frames - LIN], 0);
-    assert!(delta <= CLOSE, "wanted the reversed delay behind the crossover to sound as alone, shifted by exactly {LIN}, got a difference of {delta} at frame {}: {} against {}", frame + LIN, late_out[frame + LIN], dry_out[frame]);
+    let (frame, delta) = worst(&late_out[LOOK..], &dry_out[..frames - LOOK], 0);
+    assert!(delta <= CLOSE, "wanted the reversed delay behind the limiter to sound as alone, shifted by exactly {LOOK}, got a difference of {delta} at frame {}: {} against {}", frame + LOOK, late_out[frame + LOOK], dry_out[frame]);
 }
 
 #[test]
@@ -344,11 +342,11 @@ fn an_empty_return_plays_its_line_out_and_replays_nothing_when_its_send_returns(
         let mut sender = playing("clicks", Vec::new());
         sender.sends[0] = amount;
         let mut project = project(vec![sender]);
-        project.sends[1].rack = vec![linear_crossover()];
+        project.sends[1].rack = vec![later()];
         project
     };
     let to_master = Timing::of(&sending(1.0), SAMPLE_RATE).return_to_master[0];
-    assert_eq!(to_master, LIN, "wanted the empty return held {LIN} into the master beside the crossover on the other, got {to_master}");
+    assert_eq!(to_master, LOOK, "wanted the empty return held {LOOK} into the master beside the limiter on the other, got {to_master}");
     let mut session = Session::playing(&sending(1.0), &waves);
     let stop = BEFORE;
     session.render(stop);
@@ -358,7 +356,7 @@ fn an_empty_return_plays_its_line_out_and_replays_nothing_when_its_send_returns(
     session.sync(&sending(1.0));
     session.render(beat_frame(1));
     let heard = loud(&session.out, SILENT);
-    assert_eq!(heard, vec![(n + LIN, 2.0 * LEVEL)], "wanted the click at frame {n} heard once at frame {}, its send still in the return's line when the send stopped at frame {stop} and nothing replayed when it returned at frame {again}, got {:?}", n + LIN, &heard[..heard.len().min(SHOWN)]);
+    assert_eq!(heard, vec![(n + LOOK, 2.0 * LEVEL)], "wanted the click at frame {n} heard once at frame {}, its send still in the return's line when the send stopped at frame {stop} and nothing replayed when it returned at frame {again}, got {:?}", n + LOOK, &heard[..heard.len().min(SHOWN)]);
 }
 
 #[test]

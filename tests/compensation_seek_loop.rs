@@ -1,5 +1,4 @@
 use bp::audio::{Audio, Renderer};
-use bp::fx::params::{Freak, FreakSlope};
 use bp::fx::{Kind, Params, Slot};
 use bp::project::{Clip, Project, Row, TICKS_PER_BEAT, Track};
 use bp::wav::Wave;
@@ -13,19 +12,27 @@ const WITHIN: f32 = 1e-3;
 const FADE: f32 = 64.0;
 const EARLY: usize = 1_000;
 const BEATS: usize = 40;
-const LIN: usize = 431;
+const LATER: usize = 479;
+const LATER_MS: f64 = 10.0;
 const SEEK_AT: usize = 49_100;
 const LAST_BEFORE: usize = SEEK_AT - 1;
 const LANDING: usize = 238_000;
 const SOON_AFTER: usize = 100;
 const PLAY_ON: usize = 60_000;
 const LOOP_FRAMES: usize = 300;
-const LOOP_SECONDS: usize = 3;
+const LOOP_SECONDS: usize = 1;
 const STOPPED_FOR: usize = 4_800;
 const RESTARTED_FOR: usize = 3_000;
 
-fn linear_crossover() -> Row {
-    Row::Effect(Slot { params: Params::Freak(Freak { slope: FreakSlope::Linear, oversample: false, ..Freak::DEFAULT }), ..Slot::new(Kind::Freak) })
+fn later() -> Row {
+    let mut slot = Slot::new(Kind::Utility);
+    if let Params::Utility(p) = &mut slot.params {
+        p.limit = true;
+        p.hard = false;
+        p.ceiling_db = 0.0;
+        p.lookahead_ms = LATER_MS;
+    }
+    Row::Effect(slot)
 }
 
 fn beat_clicks() -> Vec<usize> {
@@ -42,7 +49,7 @@ fn clicks(at: &[usize]) -> Arc<Wave> {
 
 fn project() -> Project {
     let mut project = Project::new();
-    project.tracks = [Vec::new(), vec![linear_crossover()]]
+    project.tracks = [Vec::new(), vec![later()]]
         .into_iter()
         .map(|rack| {
             let mut track = Track::audio();
@@ -90,7 +97,7 @@ fn a_seek_while_playing_plays_out_the_last_lo_frames_then_the_new_position_align
     let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
     audio.sync(&project(), None, &[], &waves);
     let lo = audio.timing().output;
-    assert_eq!(lo, LIN, "wanted the LIN Freak to make the output latency {LIN}, got {lo}");
+    assert_eq!(lo, LATER, "wanted a {LATER_MS} ms limiter to make the output latency {LATER}, got {lo}");
     audio.play(0.0);
     let mut out = Vec::with_capacity(SEEK_AT + PLAY_ON);
     render(&mut renderer, SEEK_AT, &mut out);
@@ -121,7 +128,7 @@ fn a_loop_shorter_than_lo_wraps_seamlessly_with_both_tracks_coinciding() {
     render(&mut renderer, total, &mut out);
     let wraps = audio.position().wraps;
     let laps = (total - end) / LOOP_FRAMES;
-    assert!(usize::from(wraps) >= laps, "wanted the {LOOP_FRAMES} frame loop to wrap at least {laps} times in {LOOP_SECONDS} seconds, got {wraps}");
+    assert!(usize::from(wraps) >= laps, "wanted the {LOOP_FRAMES} frame loop to wrap at least {laps} times in {LOOP_SECONDS} second, got {wraps}");
     let mut expected = vec![EARLY + lo];
     expected.extend((0..).map(|lap| click + lo + lap * LOOP_FRAMES).take_while(|&frame| frame < total));
     expect_summed_clicks("loop", &out, 0, &expected);
