@@ -7,6 +7,7 @@ use support::call;
 
 const GROWL: &str = "Instruments/Basses/Growl.json";
 const SEAR: &str = "Effects/Freak/Sear.json";
+const GATE: f64 = 0.3;
 
 fn open(name: &str, stocked: fn(&str) -> bool) -> App {
     let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name).join("Factory");
@@ -49,6 +50,10 @@ fn under_the_midi_row(rack: Option<&Json>) -> Vec<String> {
     std::iter::once(String::from("midi")).chain(kinds(rack)).collect()
 }
 
+fn lane_rows(lanes: Option<&Json>) -> Vec<f64> {
+    lanes.and_then(Json::as_array).unwrap_or(&[]).iter().filter_map(|lane| lane.get("row")).filter_map(Json::as_f64).collect()
+}
+
 fn count(list: Option<&Json>) -> usize {
     list.and_then(Json::as_array).map_or(0, <[Json]>::len)
 }
@@ -70,15 +75,23 @@ fn a_track_written_with_a_preset_takes_its_rows_and_lfo_lanes() {
 }
 
 #[test]
-fn a_preset_written_at_a_tracks_preset_path_swaps_its_sound_and_keeps_its_clips() {
+fn a_preset_written_at_a_tracks_preset_path_swaps_its_sound_and_keeps_its_name_clips_and_midi_row() {
     let mut app = open("preset_swapped_sound", |path| path == GROWL);
-    written(&mut app, r#"{"path":"tracks/0","value":{"name":"Lead","kind":"midi","clips":[{"startBeat":0,"lengthBeats":4,"name":"one","notes":[{"pitch":60,"startBeat":0,"lengthBeats":1}]}]}}"#);
-    let reply = written(&mut app, &format!(r#"{{"path":"tracks/0/preset","value":"{GROWL}"}}"#));
+    written(&mut app, &format!(r#"{{"path":"tracks/0","value":{{"name":"Lead","kind":"midi","rack":[{{"kind":"midi","arp":{{"on":true,"gate":{GATE}}}}},{{"kind":"core"}}],"clips":[{{"startBeat":0,"lengthBeats":4,"name":"one","notes":[{{"pitch":60,"startBeat":0,"lengthBeats":1}}]}}]}}}}"#));
+    let reply = written(&mut app, &format!(r#"{{"path":"tracks/0/preset","value":"{GROWL}","details":true}}"#));
+    let sound = preset(GROWL);
+    let wanted = under_the_midi_row(sound.get("rack"));
     assert!(reply.starts_with("Written at tracks/0 as revision"), "wanted the sound landed on the track at tracks/0, got {reply}");
+    assert!(reply.contains(&format!("tracks/0: {GROWL}, {} rows, midi, ", wanted.len())), "wanted the detailed reply to count the kept MIDI row first among the rows that landed, got {reply}");
     let track = answered(&mut app, "read", r#"{"path":"tracks/0","notes":true}"#);
     assert_eq!(track.get("name").and_then(Json::as_str), Some("Lead"), "wanted the track's own name kept, got {}", track.write());
     assert_eq!(count(track.get("clips")), 1, "wanted the track's clip kept, got {}", track.write());
-    assert_eq!(kinds(track.get("rack")), under_the_midi_row(preset(GROWL).get("rack")), "wanted the preset's rows in place of the old sound under the track's MIDI row, got {}", track.write());
+    assert_eq!(kinds(track.get("rack")), wanted, "wanted the preset's rows in place of the old sound under the track's MIDI row, got {}", track.write());
+    let arp = track.get("rack").and_then(Json::as_array).and_then(<[Json]>::first).and_then(|row| row.get("arp"));
+    assert_eq!((arp.and_then(|arp| arp.get("on")).and_then(Json::as_bool), arp.and_then(|arp| arp.get("gate")).and_then(Json::as_f64)), (Some(true), Some(GATE)), "wanted the kept MIDI row's arp still on and its gate as it was set, got {}", track.write());
+    let lowered: Vec<f64> = lane_rows(sound.get("lfos")).into_iter().map(|row| row + 1.0).collect();
+    assert!(!lowered.is_empty(), "wanted {GROWL} to carry LFO lanes to move");
+    assert_eq!(lane_rows(track.get("lfos")), lowered, "wanted the preset's LFO lanes one row down, on the rows they named under the kept MIDI row, got {}", track.write());
 }
 
 #[test]

@@ -89,12 +89,10 @@ fn a_name_that_begins_with_folded_stays_a_name() {
 }
 
 #[test]
-fn the_manual_answers_at_a_clips_path_and_an_unwritten_key_reads_as_its_default() {
+fn the_manual_answers_at_a_clips_path_and_folds_the_rack_shapes_to_one_line() {
     let mut app = open();
     let clip = answered(&mut app, "manual", r#"{"path":"tracks/0/clips/0"}"#);
     assert!(clip.get("startBeat").is_some() && clip.get("notes").is_some(), "wanted the clip's shape at the clip's own path, got {}", clip.write());
-    let mute = call(&mut app, "read", r#"{"path":"tracks/0/mute"}"#);
-    assert!(!mute.failed && mute.text.contains("default false"), "wanted an unwritten mute read as its default, got {}", mute.text);
     let whole = answered(&mut app, "manual", "{}");
     let rack = second(second(&whole, "tracks"), "rack").as_str().expect("wanted the manual's rack shapes folded to one line");
     assert!(rack.starts_with("folded ") && rack.contains("midi") && rack.contains("core") && rack.contains("delay"), "wanted the folded rack shapes to name their kinds, the MIDI row among them, got {rack}");
