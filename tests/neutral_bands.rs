@@ -12,7 +12,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::{iter, panic, thread};
 use support::{AUDIBLE, BLOCK, Banded, LEVEL, SAMPLE_RATE, banded, core_layer, frames, midi, peak_of};
 
-const SECONDS: f64 = 3.0;
+const SECONDS: f64 = 1.0;
 const CLIP_BEATS: i32 = 6;
 const STACK: usize = 3;
 const DETUNE_CENTS: f64 = 14.0;

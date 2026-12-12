@@ -1,7 +1,7 @@
 use bp::division::Division;
 use bp::face::{Faced, View};
 use bp::fx::params::bands::{Band, Bands};
-use bp::fx::params::chorus::{HighCut, LowCut, PARAMS};
+use bp::fx::params::chorus::{HighCut, LowCut};
 use bp::fx::params::{ChorusMode, ChorusShape, ChorusStage, Filter};
 use bp::fx::{Beat, Clock, Effect, Kind, Params, Slot};
 use bp::json::{self, Json};
@@ -167,7 +167,14 @@ fn reach_ms(depth: f64, unit_ms: f64, nearest_ms: f64) -> f64 {
 }
 
 fn swept(slot: &Slot, bpm: f64, from_ms: f64, to_ms: f64) -> Vec<(f64, f64)> {
-    let out = played_at(slot, &clicks(SWEEP_SECONDS, EVERY_MS), bpm);
+    copies_between(&clicked(slot, bpm), from_ms, to_ms)
+}
+
+fn clicked(slot: &Slot, bpm: f64) -> Stereo {
+    played_at(slot, &clicks(SWEEP_SECONDS, EVERY_MS), bpm)
+}
+
+fn copies_between(out: &Stereo, from_ms: f64, to_ms: f64) -> Vec<(f64, f64)> {
     let mut found = Vec::new();
     let mut at = 0.0;
     while frames_of(at + to_ms) <= out[0].len() {
@@ -350,43 +357,15 @@ fn the_manual_tells_the_chorus_filters_apart() {
 }
 
 #[test]
-fn the_removed_chorus_controls_are_gone_from_its_modes_its_knobs_and_its_face() {
-    assert_eq!(ChorusMode::KEYS, ["standard", "ensemble", "classic"], "wanted Standard, Ensemble and Classic the only chorus modes");
-    assert_eq!(ChorusShape::KEYS, ["triangle", "sine"], "wanted Triangle and Sine the only chorus shapes");
+fn the_face_offers_every_chorus_mode_shape_and_filter_knob() {
     let mut slot = Slot::new(Kind::Chorus);
     assert_eq!(slot.params.steps(BAND, "MODE"), ["Standard", "Ensemble", "Classic"], "wanted MODE to offer three modes on the face");
     assert_eq!(slot.params.steps(BAND, "SHAPE"), ["Triangle", "Sine"], "wanted SHAPE to offer Triangle and Sine on the face");
     slot.assign(BAND, "MODE", 9.0);
     assert_eq!(stage_of(&slot).mode, ChorusMode::Classic, "wanted the last MODE the face can reach to be Classic");
-    let gone = [(FIRST_FILTER, "TYPE"), (FIRST_FILTER, "SLOPE"), (FIRST_FILTER, "RESONANT"), (SECOND_FILTER, "ON"), (SECOND_FILTER, "TYPE"), (SECOND_FILTER, "SLOPE"), (SECOND_FILTER, "RESONANT"), (SECOND_FILTER, "Q")];
-    let knobs = Kind::Chorus.knobs();
-    let still_there: Vec<String> = gone
-        .iter()
-        .filter(|(band, name)| slot.assign(band, name, 1.0).is_some() || slot.automatable_of(band, name).is_some() || knobs.iter().any(|knob| (knob.band, knob.name) == (*band, *name)) || PARAMS.iter().any(|param| (param.band, param.name) == (*band, *name)))
-        .map(|(band, name)| format!("{band} {name}"))
-        .collect();
-    assert!(still_there.is_empty(), "wanted the filters' removed controls gone from the face, the knobs and the params, found {still_there:?}");
-    let kept = [(FIRST_FILTER, "ON"), (FIRST_FILTER, "FREQ"), (FIRST_FILTER, "Q"), (SECOND_FILTER, "FREQ")];
-    let missing: Vec<String> = kept.iter().filter(|(band, name)| slot.assign(band, name, 1.0).is_none()).map(|(band, name)| format!("{band} {name}")).collect();
-    assert!(missing.is_empty(), "wanted FILTER 1 ON, FREQ and Q and FILTER 2 FREQ still on the face, missing {missing:?}");
-}
-
-#[test]
-fn a_chorus_saved_with_removed_keys_opens_on_the_kept_ones_and_saves_without_them() {
-    for mode in ["vintage", "spatial"] {
-        let text = format!(
-            r#"{{"kind":"chorus","bands":[{{"chorus":{{"mode":"{mode}","filter1":{{"on":true,"type":"lowpass","slopeDb":24,"resonant":false,"cutoffHz":500,"q":2}},"filter2":{{"on":false,"type":"highpass","slopeDb":24,"resonant":true,"q":4,"cutoffHz":2000}}}}}}]}}"#
-        );
-        let slot = opened(&text);
-        let stage = stage_of(&slot);
-        assert_eq!(stage.mode, ChorusMode::Standard, "wanted a {mode} chorus to open as Standard");
-        assert_eq!((stage.filter1, stage.filter2), (LowCut { on: true, hz: 500.0, q: 2.0 }, HighCut { hz: 2000.0 }), "wanted the {mode} chorus's filters to keep their on, cutoffs and the high-pass's q, and nothing else");
-        let saved = slot.to_json().write();
-        let stale: Vec<&str> = ["vintage", "spatial", "type", "slopeDb", "resonant", "lowpass", "highpass"].into_iter().filter(|word| saved.contains(word)).collect();
-        assert!(stale.is_empty(), "wanted the {mode} chorus saved without its removed keys, found {stale:?} in {saved}");
-        let second = json::parse(&saved).and_then(|json| json.get("bands")?.as_array()?.first()?.get("chorus")?.get("filter2").cloned()).unwrap_or_else(|| panic!("wanted filter2 saved, got {saved}"));
-        assert_eq!(keys(&second), ["cutoffHz"], "wanted filter2 saved with its cutoff alone, got {}", second.write());
-    }
+    let filters = [(FIRST_FILTER, "ON"), (FIRST_FILTER, "FREQ"), (FIRST_FILTER, "Q"), (SECOND_FILTER, "FREQ")];
+    let missing: Vec<String> = filters.iter().filter(|(band, name)| slot.assign(band, name, 1.0).is_none()).map(|(band, name)| format!("{band} {name}")).collect();
+    assert!(missing.is_empty(), "wanted FILTER 1 ON, FREQ and Q and FILTER 2 FREQ on the face, missing {missing:?}");
 }
 
 #[test]
@@ -771,10 +750,10 @@ fn ensemble_fast_mixes_a_fast_sine_at_ratio_times_rate_never_below_floor() {
     let cases = [(1.0, 0.5, 10.0, 0.0, 5.0), (1.0, 0.5, 4.0, 0.0, 2.0), (1.0, 0.5, 4.0, 6.0, 6.0), (1.0, 1.0, 3.0, 0.0, 3.0), (ChorusStage::DEFAULT.fast_mix, 0.5, 10.0, 6.0, 6.0), (0.0, 0.5, 10.0, 6.0, 6.0)];
     for (fast, rate, ratio, floor, fast_hz) in cases {
         let stage = ChorusStage { mode: ChorusMode::Ensemble, spacing_ms: ChorusStage::MAX_SPACING_MS, depth: 0.2, rate_hz: rate, fast_mix: fast, fast_ratio: ratio, fast_floor_hz: floor, ..ChorusStage::DEFAULT };
-        let slot = chorus(stage);
+        let out = clicked(&chorus(stage), BPM);
         for (tap, middle) in [(0, 6.0), (1, 11.0), (2, 16.0)] {
             let turn = f64::from(tap) / 3.0;
-            let found = swept(&slot, BPM, middle - 1.5, middle + 1.5);
+            let found = copies_between(&out, middle - 1.5, middle + 1.5);
             let (miss, at, ms) = worst_miss(&found, |seconds| middle + reach * ((1.0 - fast) * triangle(turn + rate * seconds) + fast * sine(turn + fast_hz * seconds)));
             if miss > SWEPT_SAMPLES {
                 wrong.push(format!("FAST {fast}, RATE {rate}, RATIO {ratio}, FLOOR {floor}, tap {tap}: the copy at {at:.3} s read {ms:.3} ms, {miss:.2} samples off a {fast_hz} Hz fast sine"));

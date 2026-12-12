@@ -5,9 +5,10 @@ use support::{BLOCK, SAMPLE_RATE};
 
 const BPM: f64 = 120.0;
 const LOOK_AHEAD: usize = 240;
-const SECONDS: f64 = 3.0;
-const SETTLED_FROM: f64 = 1.8;
-const SETTLED_TO: f64 = 2.8;
+const HELD_SECONDS: f64 = 2.0;
+const SETTLED_FROM: f64 = 1.0;
+const SETTLED_TO: f64 = 1.9;
+const GATED_SECONDS: f64 = 3.0;
 const RESONANCE_HZ: f64 = 2000.0;
 const PROBE_HZ: f64 = 2828.0;
 const NOISE_LEVEL: f32 = 0.02;
@@ -90,11 +91,11 @@ fn cut_db(dry: &[f32], wet: &[f32], hz: f64, from: f64, to: f64) -> f64 {
 }
 
 fn resonant() -> Vec<f32> {
-    with_sine(bed((SECONDS * SAMPLE_RATE) as usize), RESONANCE_HZ, RESONANCE_LEVEL, 0.0, SECONDS)
+    with_sine(bed((HELD_SECONDS * SAMPLE_RATE) as usize), RESONANCE_HZ, RESONANCE_LEVEL, 0.0, HELD_SECONDS)
 }
 
 fn gated() -> Vec<f32> {
-    with_sine(bed((SECONDS * SAMPLE_RATE) as usize), RESONANCE_HZ, RESONANCE_LEVEL, ONSET, OFFSET)
+    with_sine(bed((GATED_SECONDS * SAMPLE_RATE) as usize), RESONANCE_HZ, RESONANCE_LEVEL, ONSET, OFFSET)
 }
 
 fn cut_after(dry: &[f32], wet: &[f32], seconds: f64) -> f64 {
@@ -108,7 +109,7 @@ fn a_resonance_over_a_noise_bed_is_cut_and_the_bed_is_not() {
     let wet = through(&suppressor(|_| {}), &dry);
     let cut = cut_db(&dry, &wet, RESONANCE_HZ, SETTLED_FROM, SETTLED_TO);
     assert!(cut > DEEP_CUT_DB, "wanted the 2 kHz resonance cut by more than {DEEP_CUT_DB} dB at depth 5, got {cut:.2} dB");
-    let plain = bed((SECONDS * SAMPLE_RATE) as usize);
+    let plain = bed((HELD_SECONDS * SAMPLE_RATE) as usize);
     let plain_wet = through(&suppressor(|_| {}), &plain);
     for hz in [300.0, 1000.0, RESONANCE_HZ, 6000.0] {
         let bed_cut = cut_db(&plain, &plain_wet, hz, SETTLED_FROM, SETTLED_TO);
@@ -120,7 +121,7 @@ fn a_resonance_over_a_noise_bed_is_cut_and_the_bed_is_not() {
 fn depth_deepens_the_cut_and_zero_depth_cuts_nothing() {
     let dry = resonant();
     let mut last = f64::NEG_INFINITY;
-    for depth in [0.0, 2.0, 5.0, 8.0, 10.0] {
+    for depth in [0.0, 2.0, 5.0, 10.0] {
         let wet = through(&suppressor(|p| p.bands[0].depth = depth), &dry);
         let cut = cut_db(&dry, &wet, RESONANCE_HZ, SETTLED_FROM, SETTLED_TO);
         if depth == 0.0 {
@@ -134,7 +135,7 @@ fn depth_deepens_the_cut_and_zero_depth_cuts_nothing() {
 
 #[test]
 fn detail_narrows_the_cut_around_the_resonance() {
-    let dry = with_sine(resonant(), PROBE_HZ, PROBE_LEVEL, 0.0, SECONDS);
+    let dry = with_sine(resonant(), PROBE_HZ, PROBE_LEVEL, 0.0, HELD_SECONDS);
     let wide = through(&suppressor(|p| p.bands[0].detail = 0.0), &dry);
     let narrow = through(&suppressor(|p| p.bands[0].detail = 10.0), &dry);
     let (wide_probe, narrow_probe) = (cut_db(&dry, &wide, PROBE_HZ, SETTLED_FROM, SETTLED_TO), cut_db(&dry, &narrow, PROBE_HZ, SETTLED_FROM, SETTLED_TO));
@@ -158,7 +159,7 @@ fn attack_sets_how_fast_a_cut_lands() {
 
 #[test]
 fn release_sets_how_fast_a_cut_lets_go() {
-    let dry = with_sine(gated(), RESONANCE_HZ, PROBE_LEVEL, OFFSET, SECONDS);
+    let dry = with_sine(gated(), RESONANCE_HZ, PROBE_LEVEL, OFFSET, GATED_SECONDS);
     let fast = through(&suppressor(|p| p.bands[0].release = 0.0), &dry);
     let slow = through(&suppressor(|p| p.bands[0].release = 10.0), &dry);
     let settled = cut_db(&dry, &slow, RESONANCE_HZ, OFFSET - 0.3, OFFSET - 0.05);

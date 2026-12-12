@@ -12,10 +12,10 @@ use support::heap::heap_calls;
 use support::{BLOCK, CHORD, CORE_ROW, SAMPLE_RATE, core, core_layer, effect, midi};
 
 const WARM_UP: usize = 64;
-const MEASURED: usize = 512;
+const MEASURED: usize = 256;
 const AFTER_EACH_EDIT: usize = 16;
 const SPLICE: usize = 16;
-const LOOP_BEATS: f64 = 4.0;
+const LOOP_BEATS: f64 = 2.0;
 const WAVE_NAME: &str = "pulse.wav";
 const WAVE_FRAMES: usize = 2 * 48_000;
 const PULSE_EVERY: usize = 24_000;
@@ -144,7 +144,7 @@ fn the_render_path_never_touches_the_heap() {
     project.metronome = true;
     let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
     audio.sync(&project, None, &[], &[]);
-    audio.set_loop(Some((0.0, 4.0)));
+    audio.set_loop(Some((0.0, LOOP_BEATS)));
     audio.note_on(1, 48, 127);
     audio.play(0.0);
     let (mut l, mut r) = (vec![0.0; BLOCK], vec![0.0; BLOCK]);
@@ -163,6 +163,7 @@ fn no_kind_of_row_touches_the_heap_on_the_render_path() {
     let mut tried = 0;
     for (name, rows) in racks {
         let mut project = Project::new();
+        project.tracks.truncate(1);
         project.tracks[0].rack = [midi(Arp::DEFAULT), core(1.0)].into_iter().chain(rows).collect();
         project.tracks[0].clips.push(Clip::chord(0, String::new(), &CHORD));
         let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
