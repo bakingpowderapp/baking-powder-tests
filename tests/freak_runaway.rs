@@ -13,7 +13,6 @@ const BPM: f64 = 120.0;
 const BLOCK: usize = 256;
 const MAX_FRAMES: usize = 1024;
 const SECONDS: f64 = 2.0;
-const PUSHED_SECONDS: f64 = 1.0;
 const FALL_SECONDS: f64 = 12.0;
 const TONE_HZ: f64 = 997.0;
 const BASS_HZ: f64 = 60.0;
@@ -194,8 +193,6 @@ const BEFORE_ANY_BOUND: [(&str, u64); 156] = [
 
 type Stereo = [Vec<f32>; 2];
 
-const TOPLESS: [Option<Curve>; 5] = [Some(Curve::HalfRect), Some(Curve::FullRect), Some(Curve::Limit), Some(Curve::Phase), None];
-
 #[derive(Clone, Copy, Debug)]
 enum Input {
     Tone,
@@ -331,27 +328,20 @@ fn hardest(oversample: bool) -> [Setting; 5] {
     ]
 }
 
-fn hardest_by_turns(curve_at: usize) -> impl Iterator<Item = Setting> {
-    hardest(true).into_iter().enumerate().map(move |(at, setting)| Setting { oversample: (curve_at + at) % 2 == 0, ..setting })
-}
-
 type Push = (Option<Curve>, Setting, Gains, Input);
 
-const LOUDEST: Gains = Gains { level_db: GAIN_TOP_DB, out_db: GAIN_TOP_DB };
+const GAINS: [Gains; 2] = [Gains { level_db: 0.0, out_db: 0.0 }, Gains { level_db: GAIN_TOP_DB, out_db: GAIN_TOP_DB }];
 
-fn every_curve_at_its_hardest(turn: usize) -> impl Iterator<Item = Push> {
-    iter::once(None).chain(Curve::ALL.iter().copied().map(Some)).enumerate().flat_map(move |(curve_at, curve)| hardest_by_turns(curve_at + turn).enumerate().map(move |(at, setting)| (curve, setting, LOUDEST, INPUTS[(curve_at / 2 + at + turn) % INPUTS.len()])))
-}
-
-fn the_topless_at_their_hardest() -> impl Iterator<Item = Push> {
-    every_curve_at_its_hardest(1).filter(|(curve, ..)| TOPLESS.contains(curve))
+fn every_curve_at_its_hardest() -> impl Iterator<Item = Push> {
+    let curves = iter::once(None).chain(Curve::ALL.iter().copied().map(Some));
+    curves.flat_map(|curve| [true, false].into_iter().flat_map(hardest).flat_map(move |setting| GAINS.into_iter().flat_map(move |gains| INPUTS.map(|input| (curve, setting, gains, input)))))
 }
 
 fn phase_and_empty_bands_driven_four_times() -> impl Iterator<Item = Push> {
     [Some(Curve::Phase), None].into_iter().flat_map(|curve| {
         [true, false].into_iter().flat_map(move |oversample| {
             let setting = Setting { drive_db: 0.0, bias: 0.0, times: Freak::MAX_TIMES, input_db: INPUT_TOP_DB, oversample };
-            [Gains { level_db: 0.0, out_db: 0.0 }, LOUDEST].map(|gains| (curve, setting, gains, Input::Tone))
+            GAINS.map(|gains| (curve, setting, gains, Input::Tone))
         })
     })
 }
@@ -362,19 +352,19 @@ fn named(curve: Option<Curve>) -> &'static str {
 
 fn over(pushes: impl Iterator<Item = Push>, level: f32, top: f32) -> Vec<String> {
     let cases: Vec<Push> = pushes.collect();
-    let peaks = side_by_side(&cases, |(curve, setting, gains, input)| loudest(&played(&pushed(*curve, *setting, *gains), &fed_for(*input, level, PUSHED_SECONDS))));
+    let peaks = side_by_side(&cases, |(curve, setting, gains, input)| loudest(&played(&pushed(*curve, *setting, *gains), &fed(*input, level))));
     cases.iter().zip(peaks).filter(|(_, peak)| *peak > top).map(|((curve, setting, gains, input), peak)| format!("{} on {input:?} at {setting:?}, {gains:?}: {:+.1} dBFS", named(*curve), db(peak))).collect()
 }
 
 #[test]
 fn no_curve_pushed_its_hardest_lifts_a_full_scale_input_past_plus_25_dbfs() {
-    let loud = over(every_curve_at_its_hardest(0).chain(the_topless_at_their_hardest()).chain(phase_and_empty_bands_driven_four_times()), 1.0, FULL_SCALE_TOP);
+    let loud = over(every_curve_at_its_hardest().chain(phase_and_empty_bands_driven_four_times()), 1.0, FULL_SCALE_TOP);
     assert!(loud.is_empty(), "wanted every curve and an empty band, at band DRIVE +60 dB, BIAS either way or INPUT +24 dB at TIMES 4, band LEVEL and OUT at +12 dB, oversampled or not, to keep a full-scale input under +25 dBFS, where Phase and an empty band at INPUT +24 and TIMES 4 reached +100 dBFS, got {loud:#?}");
 }
 
 #[test]
 fn no_curve_pushed_its_hardest_lifts_a_quiet_input_past_plus_13_dbfs() {
-    let loud = over(every_curve_at_its_hardest(1), QUIET, FLOOR_TOP);
+    let loud = over(every_curve_at_its_hardest(), QUIET, FLOOR_TOP);
     assert!(loud.is_empty(), "wanted every curve and an empty band pushed their hardest to keep an input at -18 dBFS under +13 dBFS, got {loud:#?}");
 }
 
