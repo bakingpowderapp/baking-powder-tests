@@ -18,6 +18,12 @@ fn note(start: f32, length: f32) -> Note {
 }
 
 #[test]
+fn a_take_ending_inside_the_clip_leaves_the_clips_length_alone() {
+    let joined = flatten::overdub(&[clip(Vec::new())], &[played(0.0, 1.0)]);
+    assert_eq!(joined, vec![clip(vec![note(0.0, 1.0)])], "wanted the clip to keep its {CLIP_BEATS} beats with the one-beat take laid inside it");
+}
+
+#[test]
 fn a_take_running_past_the_clip_stretches_it_to_the_beat_after_the_take() {
     let joined = flatten::overdub(&[clip(Vec::new())], &[played(3.0, 5.5)]);
     assert_eq!(joined, vec![Clip { length: 6 * TICKS_PER_BEAT, ..clip(vec![note(3.0, 2.5)]) }], "wanted the clip stretched to beat 6 to hold a take ending at beat 5.5");

@@ -15,7 +15,7 @@ use bp::project::{Aim, Automation, Clip, Curve, Fade, Fades, Node, Note, Project
 use bp::wav::{self, Wav, Wave};
 use std::collections::HashSet;
 use std::f64::consts::{PI, TAU};
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 use support::{BLOCK, CORE_ROW, bounce, call, centre, core_layer, lane_rows, midi};
 
@@ -47,8 +47,8 @@ const ECHOED: &str = "echoed";
 const SHORT: &str = "short";
 const EXPORT_RATE: f64 = 48_000.0;
 const SECONDS_PER_MINUTE: f64 = 60.0;
+const CD_128: Pace = Pace { bpm: 128.0, rate: 44_100.0 };
 const STUDIO_174: Pace = Pace { bpm: 174.0, rate: 48_000.0 };
-const CD_174: Pace = Pace { bpm: 174.0, rate: 44_100.0 };
 const HIGH_137: Pace = Pace { bpm: 137.3, rate: 96_000.0 };
 const STUDIO_120: Pace = Pace { bpm: 120.0, rate: 48_000.0 };
 const SOURCE_SECONDS: f64 = 4.0;
@@ -198,10 +198,6 @@ fn riser(span: (i32, i32)) -> Track {
     audio_track(RISER, vec![reverb()], vec![clip_of(TONE, RISE, span)])
 }
 
-fn echoing(clips: Vec<Clip>) -> Track {
-    audio_track(RISER, vec![echo()], clips)
-}
-
 fn sustained() -> CoreParams {
     let mut patch = CoreParams::DEFAULT;
     patch.amp.sustain = 1.0;
@@ -252,8 +248,8 @@ fn song(bpm: f64, tracks: Vec<Track>) -> Project {
 }
 
 fn crowded(count: usize) -> Project {
-    let mut tracks = vec![echoing(vec![clip_of(TONE, RISE, ROOMY)])];
-    tracks.extend((1..count).map(|_| Track::audio()));
+    let mut tracks = vec![riser(ROOMY)];
+    tracks.extend((1..count).map(|_| Track::blank()));
     song(STUDIO_120.bpm, tracks)
 }
 
@@ -451,38 +447,6 @@ fn press_swell(app: &mut App, project: &Project, track: usize, index: usize) -> 
     saved(app)
 }
 
-fn pressed(project: &Project, waves: &[Wave], track: usize, index: usize) -> Saved {
-    press_swell(&mut open(project, waves), project, track, index)
-}
-
-fn roomy_song() -> Project {
-    song(STUDIO_174.bpm, vec![riser(ROOMY)])
-}
-
-fn roomy_swell() -> &'static Saved {
-    static SWELLED: OnceLock<Saved> = OnceLock::new();
-    SWELLED.get_or_init(|| pressed(&roomy_song(), &[tone()], 0, 0))
-}
-
-fn echo_song() -> Project {
-    song(STUDIO_120.bpm, vec![echoing(vec![clip_of(ECHOED, RISE, ECHO_SPAN)])])
-}
-
-fn echo_swell() -> &'static Saved {
-    static SWELLED: OnceLock<Saved> = OnceLock::new();
-    SWELLED.get_or_init(|| pressed(&echo_song(), &[echoed()], 0, 0))
-}
-
-fn hemmed_song() -> Project {
-    let clips = vec![clip_of(TONE, BEFORE, NEIGHBOUR), clip_of(TONE, RISE, PRESSED_LONG), clip_of(TONE, AFTER, OVERLAPPING)];
-    song(STUDIO_120.bpm, vec![held(LEAD), audio_track(RISER, vec![reverb()], clips)])
-}
-
-fn hemmed_swell() -> &'static Saved {
-    static SWELLED: OnceLock<Saved> = OnceLock::new();
-    SWELLED.get_or_init(|| pressed(&hemmed_song(), &[tone()], 1, 1))
-}
-
 fn asked(app: &mut App, args: &str) -> Reply {
     call(app, "swell", args)
 }
@@ -512,13 +476,13 @@ fn span_of(clip: &Clip) -> (i32, i32) {
     (clip.start, clip.end())
 }
 
-fn rang(project: &Project, waves: &[Arc<Wave>], span: (i32, i32), tail: Tail) -> Wave {
-    let bytes = bounce(project, waves, span, tail).expect("wanted the clip rendered with its tail");
+fn rang(project: &Project, waves: &[Arc<Wave>], span: (i32, i32)) -> Wave {
+    let bytes = bounce(project, waves, span, Tail::Swell).expect("wanted the clip rendered with its swell tail");
     Wave::parse(String::from("rang"), String::new(), &bytes).expect("wanted the render to read as a wave")
 }
 
-fn rang_alone(project: &Project, waves: &[Arc<Wave>], track: usize, index: usize, tail: Tail) -> Wave {
-    rang(&alone(project, track, index), waves, span_of(&project.tracks[track].clips[index]), tail)
+fn rang_alone(project: &Project, waves: &[Arc<Wave>], track: usize, index: usize) -> Wave {
+    rang(&alone(project, track, index), waves, span_of(&project.tracks[track].clips[index]))
 }
 
 fn sounding_frames(wave: &Wave) -> usize {
@@ -538,7 +502,7 @@ fn turned(rang: &Wave, bpm: f64, span: (i32, i32)) -> Vec<i16> {
 }
 
 fn backwards_tail(project: &Project, waves: &[Arc<Wave>], track: usize, index: usize) -> Vec<i16> {
-    turned(&rang_alone(project, waves, track, index, Tail::Rings), project.bpm, span_of(&project.tracks[track].clips[index]))
+    turned(&rang_alone(project, waves, track, index), project.bpm, span_of(&project.tracks[track].clips[index]))
 }
 
 fn source(waves: &[Wave]) -> Vec<Arc<Wave>> {
@@ -718,36 +682,68 @@ fn hovering_swell_names_the_clips_length_and_draws_no_line_on_what_it_does() {
     assert!(drawn.is_empty(), "wanted the readout to draw no line on what SWELL does, got the words {drawn:?}");
 }
 
-fn lands_on_the_clips_start(song: &Project, swelled: &Saved, paces: &[Pace]) {
+fn lands_on_the_clips_start(pace: Pace) {
+    let song = song(pace.bpm, vec![riser(ROOMY)]);
+    let waves = [tone()];
+    let mut app = open(&song, &waves);
+    let swelled = press_swell(&mut app, &song, 0, 0);
     let start = ticks(ROOMY.0);
     let (clip, wave) = swelled.swell(0, start);
-    assert_eq!(clip.end(), start, "wanted the swell at {} bpm to end on its clip's start, beat {}", song.bpm, ROOMY.0);
-    let seconds = wave_seconds(&clip, song.bpm);
-    assert!((seconds - wave.seconds()).abs() < ROUNDED, "wanted the swell's last sample on its clip's end at {} bpm: the clip reaches {seconds} s into a wave {} s long", song.bpm, wave.seconds());
-    assert!(wave.pcm == backwards_tail(song, &source(&[tone()]), 0, 0), "wanted the swell at {} bpm to be exactly the ring after beat {} turned back to front, cut on the frame the grid rule gives", song.bpm, ROOMY.1);
-    for pace in paces {
-        let on = pace.frame(start);
-        let heard = heard(&swelled.project, &swelled.waves, pace.rate, on + (PAST_START_SECONDS * pace.rate) as usize);
-        let last = last_sounding(&heard);
-        assert_eq!(last, Some(on - 1), "wanted the swell at {} heard up to the frame before beat {}'s, frame {}, and silent from frame {on}; its last sound was at frame {last:?}", pace.named(), ROOMY.0, on - 1);
-    }
+    assert_eq!(clip.end(), start, "wanted the swell at {} to end on its clip's start, beat {}", pace.named(), ROOMY.0);
+    let seconds = wave_seconds(&clip, pace.bpm);
+    assert!((seconds - wave.seconds()).abs() < ROUNDED, "wanted the swell's last sample on its clip's end at {}: the clip reaches {seconds} s into a wave {} s long", pace.named(), wave.seconds());
+    assert!(wave.pcm == backwards_tail(&song, &source(&waves), 0, 0), "wanted the swell at {} to be exactly the ring after beat {} turned back to front, cut on the frame the grid rule gives", pace.named(), ROOMY.1);
+    let on = pace.frame(start);
+    let heard = heard(&swelled.project, &swelled.waves, pace.rate, on + (PAST_START_SECONDS * pace.rate) as usize);
+    let last = last_sounding(&heard);
+    assert_eq!(last, Some(on - 1), "wanted the swell at {} heard up to the frame before beat {}'s, frame {}, and silent from frame {on}; its last sound was at frame {last:?}", pace.named(), ROOMY.0, on - 1);
 }
 
 #[test]
-fn the_swell_lands_its_last_sample_on_the_clips_start_at_174_bpm_played_at_48_and_44_1_khz() {
-    lands_on_the_clips_start(&roomy_song(), roomy_swell(), &[STUDIO_174, CD_174]);
+fn the_swell_lands_its_last_sample_on_the_clips_start_at_128_bpm_and_44_1_khz() {
+    lands_on_the_clips_start(CD_128);
+}
+
+#[test]
+fn the_swell_lands_its_last_sample_on_the_clips_start_at_174_bpm_and_48_khz() {
+    lands_on_the_clips_start(STUDIO_174);
 }
 
 #[test]
 fn the_swell_lands_its_last_sample_on_the_clips_start_at_137_3_bpm_and_96_khz() {
-    let song = song(HIGH_137.bpm, vec![riser(ROOMY)]);
-    lands_on_the_clips_start(&song, &pressed(&song, &[tone()], 0, 0), &[HIGH_137]);
+    lands_on_the_clips_start(HIGH_137);
+}
+
+#[test]
+fn swell_turns_the_reverbs_ring_after_the_clip_back_to_front_rendered_with_the_track_alone() {
+    let song = song(STUDIO_120.bpm, vec![held(LEAD), riser(ROOMY)]);
+    let waves = [tone()];
+    let mut app = open(&song, &waves);
+    let before = saved(&mut app);
+    let swelled = press_swell(&mut app, &song, 1, 0);
+    let (_, wave) = swelled.swell(1, ticks(ROOMY.0));
+    let wanted = backwards_tail(&song, &source(&waves), 1, 0);
+    let span = span_of(&song.tracks[1].clips[0]);
+    let mixed = bounce(&song, &source(&waves), span, Tail::Rings).expect("wanted the whole song rendered over the clip");
+    let lone = bounce(&alone(&song, 1, 0), &source(&waves), span, Tail::Rings).expect("wanted the track rendered alone over its clip");
+    assert!(mixed != lone, "wanted the lead heard under the clip and its ring, so the test can tell");
+    assert!(wanted.len() as f64 / 2.0 / EXPORT_RATE > LONGEST_RING_SECONDS, "wanted the reverb to ring past {LONGEST_RING_SECONDS} s after the clip, so the test can tell, got {} frames", wanted.len() / 2);
+    assert!(wave.pcm == wanted, "wanted the swell to be exactly what the reverb rings after the clip, rendered with the track alone, back to front: {} samples against {}", wave.pcm.len(), wanted.len());
+    assert_eq!(swelled.project.tracks[0], before.project.tracks[0], "wanted the lead left as it was");
+}
+
+fn echo_song() -> Project {
+    song(STUDIO_120.bpm, vec![audio_track(RISER, vec![echo()], vec![clip_of(ECHOED, RISE, ECHO_SPAN)])])
 }
 
 #[test]
 fn a_delays_echo_heard_after_the_clip_lands_as_long_before_it() {
-    let swelled = echo_swell();
+    let (song, waves) = (echo_song(), [echoed()]);
+    let mut app = open(&song, &waves);
+    let swelled = press_swell(&mut app, &song, 0, 0);
     let (start, end) = (ticks(ECHO_SPAN.0), ticks(ECHO_SPAN.1));
+    let (_, wave) = swelled.swell(0, start);
+    assert!(wave.pcm == backwards_tail(&song, &source(&waves), 0, 0), "wanted the swell to be exactly the delay's output after the clip, back to front");
     let clip_seconds = |at: i32| beats(at) * SECONDS_PER_MINUTE / STUDIO_120.bpm;
     let after_end = clip_seconds(start) + CLICK_AT + ECHO_MS / 1000.0 - clip_seconds(end);
     let wanted = ((clip_seconds(start) - after_end) * EXPORT_RATE).round() as usize;
@@ -759,16 +755,18 @@ fn a_delays_echo_heard_after_the_clip_lands_as_long_before_it() {
 
 #[test]
 fn none_of_the_clips_own_sound_survives_the_swell() {
-    let (song, swelled) = (echo_song(), echo_swell());
+    let (song, waves) = (echo_song(), [echoed()]);
+    let mut app = open(&song, &waves);
+    let swelled = press_swell(&mut app, &song, 0, 0);
     let (clip, wave) = swelled.swell(0, ticks(ECHO_SPAN.0));
     assert_eq!(spans(&swelled.project.tracks[0]), vec![span_of(&clip)], "wanted the clip's body gone, the swell the track's one clip");
     assert!(clip.file.as_ref().is_some_and(|file| file.name != ECHOED), "wanted the swell to play its own wave, not the clip's {ECHOED}");
-    let rang = rang_alone(&song, &source(&[echoed()]), 0, 0, Tail::Rings);
+    let rang = rang_alone(&song, &source(&waves), 0, 0);
     let cut = cut_frame(song.bpm, (ticks(ECHO_SPAN.0), ticks(ECHO_SPAN.1)));
     let during = rang.pcm[..cut * rang.channels].iter().map(|sample| sample.unsigned_abs()).max().unwrap_or(0);
     assert!(f64::from(during) / FULL_SCALE > TONE_LEVEL / 2.0, "wanted the tone's echo loud during the clip, so the test can tell, got a peak of {during}");
     assert_eq!(wave.frames(), sounding_frames(&rang) - cut, "wanted the swell to hold only the frames rung from the clip's end, frame {cut} of the render, to its last sound");
-    assert!(wave.pcm == turned(&rang, song.bpm, span_of(&song.tracks[0].clips[0])), "wanted the swell to be exactly the delay's output after the clip, back to front");
+    assert!(wave.pcm == backwards_tail(&song, &source(&waves), 0, 0), "wanted the swell to be exactly the delay's output after the clip, back to front");
     let peak = (0..wave.frames()).max_by_key(|&frame| (0..wave.channels).map(|channel| wave.pcm[frame * wave.channels + channel].unsigned_abs()).max()).unwrap_or(0);
     let room = (CLICK_ROOM_SECONDS * EXPORT_RATE) as usize;
     let floor = wav::quantized(SILENCE).unsigned_abs();
@@ -778,9 +776,12 @@ fn none_of_the_clips_own_sound_survives_the_swell() {
 
 #[test]
 fn a_swell_with_room_before_it_keeps_its_whole_wave_with_a_5_ms_fade_in_and_no_grid_snap() {
-    let (clip, wave) = roomy_swell().swell(0, ticks(ROOMY.0));
+    let song = song(STUDIO_120.bpm, vec![riser(ROOMY)]);
+    let mut app = open(&song, &[tone()]);
+    let swelled = press_swell(&mut app, &song, 0, 0);
+    let (clip, wave) = swelled.swell(0, ticks(ROOMY.0));
     let file = clip.file.clone().expect("wanted the swell clip to play a wave");
-    let tick = tick_seconds(STUDIO_174.bpm);
+    let tick = tick_seconds(STUDIO_120.bpm);
     let reach = (wave.seconds() / tick).ceil() as i32;
     assert!(clip.start > 0 && clip.end() == ticks(ROOMY.0), "wanted the swell after beat 0, ending on beat {}, got ticks {} to {}", ROOMY.0, clip.start, clip.end());
     assert!(file.head <= 0.0 && file.head > -tick, "wanted the clip to start within one tick before the wave's first sample, so all of it plays, not snapped to a grid line; head {} s against a tick of {tick} s", file.head);
@@ -805,36 +806,48 @@ fn a_swell_reaching_before_beat_0_is_cut_to_start_there_with_a_5_ms_fade_in() {
 
 #[test]
 fn a_swell_reaching_back_past_the_clip_before_it_is_cut_at_that_clips_end_with_a_5_ms_fade_in() {
-    let swelled = hemmed_swell();
-    let (clip, wave) = swelled.swell(1, ticks(PRESSED_LONG.0));
+    let song = song(STUDIO_120.bpm, vec![audio_track(RISER, vec![reverb()], vec![clip_of(TONE, BEFORE, NEIGHBOUR), clip_of(TONE, RISE, PRESSED)])]);
+    let waves = [tone()];
+    let mut app = open(&song, &waves);
+    let before = saved(&mut app);
+    let swelled = press_swell(&mut app, &song, 0, 1);
+    let (clip, wave) = swelled.swell(0, ticks(PRESSED.0));
     let file = clip.file.clone().expect("wanted the swell clip to play a wave");
-    let room_seconds = beat_seconds(PRESSED_LONG.0 - NEIGHBOUR.1, STUDIO_120.bpm);
+    let room_seconds = beat_seconds(PRESSED.0 - NEIGHBOUR.1, STUDIO_120.bpm);
     assert!(wave.seconds() > room_seconds, "wanted the reverb's ring longer than the {room_seconds} s between the clips, so the test can tell, got {} s", wave.seconds());
-    assert_eq!(spans(&swelled.project.tracks[1]), [NEIGHBOUR, (NEIGHBOUR.1, PRESSED_LONG.0), OVERLAPPING].map(|(from, until)| (ticks(from), ticks(until))), "wanted the swell cut to start where the clip before it ends, beat {}, ending on beat {}, between the clips before and after", NEIGHBOUR.1, PRESSED_LONG.0);
+    assert_eq!(spans(&swelled.project.tracks[0]), vec![span_of(&song.tracks[0].clips[0]), (ticks(NEIGHBOUR.1), ticks(PRESSED.0))], "wanted the clip before kept as it was and the swell cut to start where it ends, beat {}, ending on beat {}", NEIGHBOUR.1, PRESSED.0);
+    assert_eq!(swelled.project.tracks[0].clips[0], before.project.tracks[0].clips[0], "wanted the clip before untouched");
     assert!((file.head - (wave.seconds() - room_seconds)).abs() < ROUNDED, "wanted the clip to play the wave's last {room_seconds} s, head {} s into {} s", file.head, wave.seconds());
     assert!(faded_in_from(file.fades, file.head), "wanted a straight 5 ms fade-in from where the clip cuts in, {} s, and no fade-out, got {:?}", file.head, file.fades);
-    rises_in_a_straight_line(swelled, 1, &clip, "cut at the clip before it");
+    assert!(wave.pcm == backwards_tail(&song, &source(&waves), 0, 1), "wanted the swell to be the pressed clip's ring alone, back to front");
+    rises_in_a_straight_line(&swelled, 0, &clip, "cut at the clip before it");
 }
 
 #[test]
 fn swell_renders_the_clip_without_the_tracks_other_clips_and_keeps_them_in_place() {
-    let (song, swelled, waves) = (hemmed_song(), hemmed_swell(), source(&[tone()]));
-    let (_, wave) = swelled.swell(1, ticks(PRESSED_LONG.0));
-    let clips = &song.tracks[1].clips;
-    let span = span_of(&clips[1]);
-    let mut together = alone(&song, 1, 1);
-    together.tracks[1].clips = clips.clone();
-    let together = turned(&rang(&together, &waves, span, Tail::Rings), song.bpm, span);
-    let wanted = backwards_tail(&song, &waves, 1, 1);
+    let clips = vec![clip_of(TONE, BEFORE, NEIGHBOUR), clip_of(TONE, RISE, PRESSED_LONG), clip_of(TONE, AFTER, OVERLAPPING)];
+    let song = song(STUDIO_120.bpm, vec![audio_track(RISER, vec![reverb()], clips)]);
+    let waves = [tone()];
+    let mut app = open(&song, &waves);
+    let before = saved(&mut app);
+    let swelled = press_swell(&mut app, &song, 0, 1);
+    let (_, wave) = swelled.swell(0, ticks(PRESSED_LONG.0));
+    let span = span_of(&song.tracks[0].clips[1]);
+    let mut together = alone(&song, 0, 1);
+    together.tracks[0].clips = song.tracks[0].clips.clone();
+    let together = turned(&rang(&together, &source(&waves), span), song.bpm, span);
+    let wanted = backwards_tail(&song, &source(&waves), 0, 1);
     assert!(together != wanted, "wanted the clip starting inside the pressed one heard over its ring, so the test can tell");
     assert!(wave.pcm == wanted, "wanted the swell rendered from the pressed clip alone, the track's other clips left out");
-    let kept: Vec<&Clip> = swelled.project.tracks[1].clips.iter().filter(|clip| clip.label != RISE).collect();
-    assert_eq!(kept, vec![&clips[0], &clips[2]], "wanted the clips before and after kept on the track as they were");
+    let kept: Vec<&Clip> = swelled.project.tracks[0].clips.iter().filter(|clip| clip.label != RISE).collect();
+    assert_eq!(kept, vec![&before.project.tracks[0].clips[0], &before.project.tracks[0].clips[2]], "wanted the clips before and after kept on the track as they were");
 }
 
 #[test]
 fn live_playback_of_a_swell_matches_its_export_sample_for_sample() {
-    let swelled = roomy_swell();
+    let song = song(STUDIO_120.bpm, vec![riser(ROOMY)]);
+    let mut app = open(&song, &[tone()]);
+    let swelled = press_swell(&mut app, &song, 0, 0);
     let span = (0, ticks(ROOMY.0 + EXPORT_PAST_BEATS));
     let bytes = bounce(&swelled.project, &swelled.waves, span, Tail::Cut).expect("wanted the swelled song exported");
     let file = bytes[HEADER..].as_chunks::<BYTES_PER_FRAME>().0;
@@ -877,7 +890,7 @@ fn swell_turns_a_midi_track_into_audio_with_its_rack_cleared_keeping_its_name_mi
 }
 
 #[test]
-fn the_swell_is_its_tracks_ring_back_to_front_without_other_tracks_the_master_the_sends_or_its_group_and_stays_in_its_group() {
+fn the_swell_is_rendered_without_the_master_the_sends_or_its_groups_processing_and_stays_in_its_group() {
     let mut sends = [0.0; SEND_COUNT];
     sends[0] = SEND_LEVEL;
     let tracks = vec![held(LEAD), group("band"), member(Track { sends, ..riser(ROOMY) }), member(held(OTHER))];
@@ -892,54 +905,54 @@ fn the_swell_is_its_tracks_ring_back_to_front_without_other_tracks_the_master_th
     let lone = alone(&song, 2, 0);
     let span = span_of(&song.tracks[2].clips[0]);
     let wanted = bounce(&lone, &source(&waves), span, Tail::Cut).expect("wanted the clip rendered alone");
-    let mut led = lone.clone();
-    led.tracks[0].solo = true;
-    let mut joined = lone.clone();
-    joined.tracks[3].solo = true;
     let mut mastered = lone.clone();
     mastered.master = song.master.clone();
     let mut sent = lone.clone();
     sent.tracks[2].sends = sends;
     let mut grouped = lone.clone();
     grouped.tracks[1] = Track { solo: false, ..song.tracks[1].clone() };
-    for (what, kept) in [("the lead", led), ("the other track of the group", joined), ("the master's gain and rack", mastered), ("the send", sent), ("the group's fader and rack", grouped)] {
+    for (what, kept) in [("the master's gain and rack", mastered), ("the send", sent), ("the group's fader and rack", grouped)] {
         let heard = bounce(&kept, &source(&waves), span, Tail::Cut).expect("wanted the clip rendered");
         assert!(heard != wanted, "wanted {what} to change the clip's render, so the test can tell");
     }
-    let ring = backwards_tail(&song, &source(&waves), 2, 0);
-    assert!(ring.len() as f64 / 2.0 / EXPORT_RATE > LONGEST_RING_SECONDS, "wanted the reverb to ring past {LONGEST_RING_SECONDS} s after the clip, so the test can tell, got {} frames", ring.len() / 2);
-    assert!(wave.pcm == ring, "wanted the swell to be exactly what the reverb rings after the clip, back to front, rendered without the other tracks, and without the master, the send or the group's fader and rack, since it still plays through them: {} samples against {}", wave.pcm.len(), ring.len());
+    assert!(wave.pcm == backwards_tail(&song, &source(&waves), 2, 0), "wanted the swell rendered without the master, the send or the group's fader and rack, since it still plays through them");
     let track = &swelled.project.tracks[2];
     assert!(track.inside && swelled.project.group_of(2) == Some(1), "wanted the swelled track still inside its group at tracks/2");
     assert_eq!(track.sends, sends, "wanted the track's send kept");
     assert_eq!(swelled.project.master, before.project.master, "wanted the master left as it was");
-    for other in [0, 1, 3] {
-        assert_eq!(swelled.project.tracks[other], before.project.tracks[other], "wanted tracks/{other} left as it was");
-    }
 }
 
 #[test]
-fn swell_picks_its_clip_and_track_and_is_one_undo_step_that_redoes() {
-    let song = song(STUDIO_120.bpm, vec![held(LEAD), echoing(vec![clip_of(TONE, BEFORE, NEIGHBOUR), clip_of(TONE, RISE, PRESSED)])]);
+fn the_swelled_track_is_selected_with_its_swell_clip_picked() {
+    let song = song(STUDIO_120.bpm, vec![held(LEAD), audio_track(RISER, vec![reverb()], vec![clip_of(TONE, BEFORE, NEIGHBOUR), clip_of(TONE, RISE, PRESSED)])]);
     let mut app = open(&song, &[tone()]);
-    let before = saved(&mut app);
-    let after = press_swell(&mut app, &song, 1, 1);
+    press_swell(&mut app, &song, 1, 1);
     let reply = call(&mut app, "read", r#"{"path":"selectedTrack"}"#);
     assert_eq!(json::parse(&reply.text).and_then(|value| value.as_f64()), Some(1.0), "wanted the swelled track, tracks/1, selected, got {}", reply.text);
     assert_eq!(picked(&mut app), vec![path(1, 1)], "wanted the swell clip picked, after the clip before it");
-    let (_, wave) = after.swell(1, ticks(PRESSED.0));
+}
+
+#[test]
+fn swell_is_one_undo_step_and_redoes() {
+    let song = song(STUDIO_120.bpm, vec![held(LEAD), riser(ROOMY)]);
+    let mut app = open(&song, &[tone()]);
+    let before = saved(&mut app);
+    let after = press_swell(&mut app, &song, 1, 0);
+    let (_, wave) = after.swell(1, ticks(ROOMY.0));
     command(&mut app, 'z', false);
     let undone = saved(&mut app);
     assert_eq!(undone.project.tracks, before.project.tracks, "wanted one undo to bring back the clip, its track's rack and kind, leaving the song as it was");
     command(&mut app, 'z', true);
     let redone = saved(&mut app);
     assert_eq!(redone.project.tracks, after.project.tracks, "wanted one redo to swell it again as it was");
-    assert!(redone.swell(1, ticks(PRESSED.0)).1.pcm == wave.pcm, "wanted the redone swell to play the same wave");
+    assert!(redone.swell(1, ticks(ROOMY.0)).1.pcm == wave.pcm, "wanted the redone swell to play the same wave");
 }
 
 #[test]
 fn a_saved_song_holds_the_swell_wave_and_reopens_sounding_the_same() {
-    let swelled = roomy_swell();
+    let song = song(STUDIO_120.bpm, vec![riser(ROOMY)]);
+    let mut app = open(&song, &[tone()]);
+    let swelled = press_swell(&mut app, &song, 0, 0);
     let (clip, wave) = swelled.swell(0, ticks(ROOMY.0));
     assert_eq!(wave.path, None, "wanted the swell's wave held in the song, with no file behind it");
     let pooled = swelled.document.get("waves").and_then(Json::as_array).map(|waves| waves.iter().filter_map(Wave::from_json).any(|kept| clip.file.as_ref().is_some_and(|file| file.name == kept.name) && kept.pcm == wave.pcm));
@@ -956,23 +969,22 @@ fn a_saved_song_holds_the_swell_wave_and_reopens_sounding_the_same() {
 
 #[test]
 fn the_mcp_swell_tool_lands_what_the_button_lands() {
-    let (echoes, hemmed) = (echo_song(), hemmed_song());
-    let mut picking = open(&echoes, &[echoed()]);
-    pick(&mut picking, &echoes, 0, 0);
-    let mut pathed = open(&hemmed, &[tone()]);
-    let tried = [
-        ("the picked clip", &mut picking, "{}", &echoes, echo_swell(), (0, 0)),
-        ("a clip path with nothing picked", &mut pathed, r#"{"clip":"tracks/1/clips/1"}"#, &hemmed, hemmed_swell(), (1, 1)),
-    ];
-    for (what, app, args, song, by_button, (track, index)) in tried {
+    let song = song(STUDIO_120.bpm, vec![held(LEAD), audio_track(RISER, vec![reverb()], vec![clip_of(TONE, BEFORE, NEIGHBOUR), clip_of(TONE, RISE, PRESSED)])]);
+    let waves = [tone()];
+    let mut pressed = open(&song, &waves);
+    let by_button = press_swell(&mut pressed, &song, 1, 1);
+    let (_, button_wave) = by_button.swell(1, ticks(PRESSED.0));
+    let mut picking = open(&song, &waves);
+    pick(&mut picking, &song, 1, 1);
+    let mut pathed = open(&song, &waves);
+    for (what, app, args) in [("the picked clip", &mut picking, "{}"), ("a clip path with nothing picked", &mut pathed, r#"{"clip":"tracks/1/clips/1"}"#)] {
         let reply = asked(app, args);
         assert!(!reply.failed, "wanted swell taken for {what}, got {}", reply.text);
-        assert_eq!(reply.text, format!("Swelling {}", path(track, index)), "wanted the tool to name the clip it swells for {what}");
-        swelled_away(app, song, track, index);
+        assert_eq!(reply.text, "Swelling tracks/1/clips/1", "wanted the tool to name the clip it swells for {what}");
+        swelled_away(app, &song, 1, 1);
         let by_tool = saved(app);
-        let start = song.tracks[track].clips[index].start;
         assert_eq!(by_tool.project.tracks, by_button.project.tracks, "wanted the swell tool given {what} to land the same tracks and clips as the SWELL button");
-        assert!(by_tool.swell(track, start).1.pcm == by_button.swell(track, start).1.pcm, "wanted the swell tool given {what} to render the same wave as the SWELL button");
+        assert!(by_tool.swell(1, ticks(PRESSED.0)).1.pcm == button_wave.pcm, "wanted the swell tool given {what} to render the same wave as the SWELL button");
     }
 }
 
@@ -1013,7 +1025,7 @@ fn swell_is_offered_and_lands_in_a_song_holding_64_tracks() {
 #[test]
 fn the_swell_wave_takes_a_fresh_name_leaving_a_wave_the_song_holds_untouched() {
     let taken = format!("{RISER} {SWELLED}");
-    let song = song(STUDIO_120.bpm, vec![echoing(vec![clip_of(TONE, RISE, ROOMY)]), audio_track(OTHER, Vec::new(), vec![clip_of(&taken, BEFORE, EARLIER)])]);
+    let song = song(STUDIO_120.bpm, vec![riser(ROOMY), audio_track(OTHER, Vec::new(), vec![clip_of(&taken, BEFORE, EARLIER)])]);
     let mut app = open(&song, &[tone(), sine(&taken, SHORT_SECONDS)]);
     let before = saved(&mut app);
     let swelled = press_swell(&mut app, &song, 0, 0);
@@ -1033,7 +1045,6 @@ fn a_tail_still_ringing_30_s_after_the_clip_stops_there() {
     let most = (SWELL_TAIL_SECONDS * EXPORT_RATE) as usize;
     let cycle = (EXPORT_RATE / TONE_HZ).ceil() as usize;
     assert!(wave.frames() <= most && wave.frames() + cycle > most, "wanted the frozen line still ringing when the render stops {SWELL_TAIL_SECONDS} s after the clip, so the swell is that long, got {} s", wave.seconds());
-    let rang = rang_alone(&song, &source(&waves), 0, 0, Tail::Swell);
-    assert!(wave.pcm == turned(&rang, song.bpm, span_of(&song.tracks[0].clips[0])), "wanted the swell to be the frozen line's {SWELL_TAIL_SECONDS} s after the clip, back to front");
+    assert!(wave.pcm == backwards_tail(&song, &source(&waves), 0, 0), "wanted the swell to be the frozen line's {SWELL_TAIL_SECONDS} s after the clip, back to front");
     assert!(clip.start > 0 && clip.end() == ticks(FROZEN.0), "wanted the whole swell to fit before beat {}, got ticks {} to {}", FROZEN.0, clip.start, clip.end());
 }

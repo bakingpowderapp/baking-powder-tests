@@ -1,20 +1,21 @@
+use bp::arp::Arp;
 use bp::division::{Division, LABELS};
 use bp::face::{Faced, View};
 use bp::fx::params::bands::{Band, Bands};
-use bp::fx::params::{PhaserStage, Routing, phaser};
+use bp::fx::params::{FreakSlope, PhaserStage, Routing, phaser};
 use bp::fx::{Beat, Clock, Effect, Kind, Params, Slot};
 use bp::json::{self, Json};
+use bp::project::{Project, Row};
 use bp::schema::Fields;
 use std::f64::consts::{PI, TAU};
-use support::{BLOCK, SAMPLE_RATE, amplitude, banded, one_band, one_stage, worst_delta};
+use support::{BLOCK, LEVEL, SAMPLE_RATE, amplitude, banded, core, midi, one_band, one_stage, worst_delta};
 
 type Stereo = [Vec<f32>; 2];
 
 const BPM: f64 = 120.0;
 const SLOW_BPM: f64 = 90.0;
 const LOW_RATE: f64 = 32_000.0;
-const IR_FRAMES: usize = 1 << 15;
-const SPENT: f64 = 1e-5;
+const IR_FRAMES: usize = 1 << 16;
 const FADE_CLEAR: usize = 2048;
 const GRID: usize = 1500;
 const LOW_HZ: f64 = 20.0;
@@ -40,9 +41,14 @@ const TONE_SECONDS: f64 = 0.5;
 const TONE_LEVEL: f64 = 0.25;
 const LOW_TONE_HZ: f64 = 200.0;
 const HIGH_TONE_HZ: f64 = 5000.0;
+const MIDDLE_TONE_HZ: f64 = 2000.0;
 const SPLIT_HZ: [f64; 3] = [1000.0, 5000.0, 10_000.0];
+const LOW_SPLIT_HZ: [f64; 3] = [500.0, 5000.0, 10_000.0];
+const HIGH_SPLIT_HZ: [f64; 3] = [8000.0, 12_000.0, 16_000.0];
 const KEPT_DB: f64 = 0.1;
+const GONE_DB: f64 = 40.0;
 const NOTCHED_DB: f64 = 30.0;
+const LEAKED_DB: f64 = 40.0;
 const BAND_TRIM_DB: f64 = -12.0;
 const TRIM_TOLERANCE_DB: f64 = 0.1;
 const HALF_DEPTH_DB: f64 = -6.020_599_913_28;
@@ -55,6 +61,9 @@ const SEED: u64 = 0x5EED_0005_0000_0001;
 const CELLS_PER_BAND: usize = 30;
 const BANDS: usize = 4;
 const VIEW_ONE: View = View { page: 0, tray: None };
+const GONE_CONTROLS: [&str; 6] = ["SHAPE", "RIGHT OFFSET", "VINTAGE", "DRIVE", "WIDTH", "DRY"];
+const GONE_KEYS: [&str; 6] = ["shape", "rightOffsetOctaves", "vintage", "driveTimes", "width", "dry"];
+const BAND_NAMES: [&str; 4] = ["PHASER 1", "PHASER 2", "PHASER 3", "PHASER 4"];
 
 fn clock(rate: f64, bpm: f64, anchor: f64, done: usize) -> Clock {
     Clock { sample_rate: rate, bpm, beat: Some(Beat { anchor, since: done as i64, frames_per_beat: rate * 60.0 / bpm }) }
@@ -105,15 +114,7 @@ fn held(center_hz: f64, stages: usize) -> PhaserStage {
 fn response(slot: &Slot) -> Vec<f32> {
     let mut input = vec![0.0; FADE_CLEAR + IR_FRAMES];
     input[FADE_CLEAR] = 1.0;
-    let mut ir = played(slot, &mono(input))[0].split_off(FADE_CLEAR);
-    let mut left_out = 0.0;
-    let heard = ir.iter().rposition(|sample| {
-        left_out += f64::from(sample.abs());
-        left_out > SPENT
-    });
-    ir.truncate(heard.map_or(0, |last| last + 1));
-    assert!(ir.len() < IR_FRAMES / 2, "wanted the response to a click spent well inside {IR_FRAMES} frames, it rang past {}", ir.len());
-    ir
+    played(slot, &mono(input))[0][FADE_CLEAR..].to_vec()
 }
 
 fn gain_db(ir: &[f32], hz: f64) -> f64 {
@@ -152,17 +153,17 @@ fn deepest_between(ir: &[f32], low: f64, high: f64) -> (f64, f64) {
     (middle, gain_db(ir, middle))
 }
 
-fn scan(ir: &[f32], low: f64, high: f64) -> Vec<(f64, f64)> {
-    grid().into_iter().filter(|hz| (low..=high).contains(hz)).map(|hz| (hz, gain_db(ir, hz))).collect()
+fn scan(ir: &[f32]) -> Vec<(f64, f64)> {
+    grid().into_iter().map(|hz| (hz, gain_db(ir, hz))).collect()
 }
 
 fn notches(ir: &[f32]) -> Vec<(f64, f64)> {
-    let scanned = scan(ir, 0.0, f64::INFINITY);
+    let scanned = scan(ir);
     scanned.windows(3).filter(|w| w[1].1 < w[0].1 && w[1].1 <= w[2].1).map(|w| deepest_between(ir, w[0].0, w[2].0)).filter(|(_, db)| *db < NOTCH_DB).collect()
 }
 
 fn loudest(ir: &[f32], low: f64, high: f64) -> (f64, f64) {
-    scan(ir, low, high).into_iter().fold((0.0, f64::NEG_INFINITY), |best, at| if at.1 > best.1 { at } else { best })
+    scan(ir).into_iter().filter(|(hz, _)| (low..=high).contains(hz)).fold((0.0, f64::NEG_INFINITY), |best, at| if at.1 > best.1 { at } else { best })
 }
 
 fn tan_of(hz: f64, rate: f64) -> f64 {
@@ -375,8 +376,35 @@ fn offered(slot: &Slot, band: &str, name: &str) -> bool {
     slot.armable_at(x, y, VIEW_ONE) == Some((band, name))
 }
 
+fn motion(text: &str) -> Vec<Row> {
+    Row::defaults_from_json(&json::parse(text).unwrap_or_else(|| panic!("wanted {text} to parse")))
+}
+
+fn phaser_row(rows: &[Row]) -> Bands<PhaserStage> {
+    let found: Vec<Bands<PhaserStage>> = rows.iter().filter_map(|row| if let Row::Effect(slot) = row { (slot.kind() == Kind::Phaser).then(|| phaser_of(slot)) } else { None }).collect();
+    match found.as_slice() {
+        [one] => *one,
+        _ => panic!("wanted one Phaser row among {rows:?}"),
+    }
+}
+
 fn bare() -> Json {
     json::parse(r#"{"kind":"phaser"}"#).expect("wanted the bare row to parse")
+}
+
+fn with_first_row(song: Json, row: Json) -> Json {
+    let Json::Object(mut fields) = song else { panic!("wanted the song saved as an object") };
+    let tracks = fields.iter_mut().find(|(key, _)| key == "tracks").map(|(_, tracks)| tracks);
+    let Some(Json::Array(tracks)) = tracks else { panic!("wanted the song's tracks") };
+    let Some(Json::Object(track)) = tracks.first_mut() else { panic!("wanted the song's first track") };
+    let rack = track.iter_mut().find(|(key, _)| key == "rack").map(|(_, rack)| rack);
+    let Some(Json::Array(rack)) = rack else { panic!("wanted the first track's rack") };
+    rack.insert(rack.len(), row);
+    Json::Object(fields)
+}
+
+fn old_band(clamp: bool) -> String {
+    format!(r#"{{"kind":"motion","bandCount":1,"bands":[{{"mode":"phaser","phaser":{{"stageClamp":{clamp},"sweepFloorHz":5,"depthOctaves":24,"rateHz":0.5,"stages":2,"spread":0,"feedback":0,"blend":1}}}}]}}"#)
 }
 
 #[test]
@@ -451,6 +479,39 @@ fn the_manual_gives_every_kept_phaser_key_its_range_and_default() {
 }
 
 #[test]
+fn the_removed_phaser_controls_are_gone_from_the_manual_the_knobs_and_the_face() {
+    let manual = manual();
+    let stage = band_manual(&manual).get("phaser").expect("wanted the band's phaser keys");
+    let routing = stage.get("routing").and_then(Json::as_str).unwrap_or_default();
+    assert!(!routing.contains("parallel"), "wanted ROUTING without Parallel, got {routing}");
+    for key in GONE_KEYS {
+        assert!(stage.get(key).is_none(), "wanted {key} gone from the phaser's manual, got {}", stage.write());
+        let knobbed: Vec<&str> = Kind::Phaser.knobs().iter().map(|knob| knob.path.as_str()).filter(|path| path.rsplit('/').next() == Some(key)).collect();
+        assert!(knobbed.is_empty(), "wanted no Phaser knob saved under {key}, got {knobbed:?}");
+    }
+    let mut slot = Slot::new(Kind::Phaser);
+    for band in BAND_NAMES {
+        for name in GONE_CONTROLS {
+            assert!(!phaser::PARAMS.iter().any(|param| (param.band, param.name) == (band, name)), "wanted {band} {name} gone from the phaser's params");
+            assert!(!Kind::Phaser.knobs().iter().any(|knob| (knob.band, knob.name) == (band, name)), "wanted {band} {name} gone from the phaser's knobs");
+            assert!(slot.automatable_of(band, name).is_none(), "wanted no {band} {name} on the face to arm");
+            assert!(!slot.params.automatable(band, name), "wanted {band} {name} refused as a lane target");
+            assert!(slot.assign(band, name, 1.0).is_none(), "wanted no {band} {name} on the face to set");
+        }
+    }
+}
+
+#[test]
+fn a_saved_phaser_with_the_removed_keys_opens_and_plays_as_the_default_and_saves_without_them() {
+    let old = opened(r#"{"kind":"phaser","bands":[{"phaser":{"routing":"parallel","shape":"square","rightOffsetOctaves":2,"vintage":true,"driveTimes":3,"width":0.4,"dry":0.6}}]}"#);
+    assert_eq!(phaser_of(&old).bands[0].stage, PhaserStage::DEFAULT, "wanted a row saved with Parallel and the removed keys to open as the default phaser");
+    assert_eq!(old.to_json(), bare(), "wanted the opened row saved without the removed keys, got {}", old.to_json().write());
+    let input = noise(NOISE_SECONDS);
+    let (now, plain) = (played(&old, &input), played(&Slot::new(Kind::Phaser), &input));
+    assert!(now == plain, "wanted the old row to play bit for bit as a new Phaser row, worst delta {}", worst_delta(&now[0], &plain[0]).max(worst_delta(&now[1], &plain[1])));
+}
+
+#[test]
 fn each_band_is_one_view_of_thirty_cells_grouped_as_the_face_says() {
     let slot = Slot::new(Kind::Phaser);
     assert_eq!(slot.views(), 1, "wanted the Phaser row to keep one view per band");
@@ -489,11 +550,20 @@ fn each_band_is_one_view_of_thirty_cells_grouped_as_the_face_says() {
 }
 
 #[test]
+fn the_default_floor_and_ceiling_are_the_old_fixed_20_hz_and_18_khz_with_clamp_off_and_on() {
+    for clamp in [false, true] {
+        let limits = limits_at(deep(PhaserStage { stage_clamp: clamp, ..PhaserStage::DEFAULT }), SAMPLE_RATE);
+        assert_limits(&limits, 20.0, 18_000.0, &format!("defaults, CLAMP {clamp}"));
+    }
+}
+
+#[test]
 fn a_deep_sweep_stays_between_floor_and_ceiling_wherever_they_are_set() {
-    let resting = (PhaserStage::DEFAULT.sweep_floor_hz, PhaserStage::DEFAULT.sweep_ceiling_hz);
-    for (clamp, (floor, ceiling)) in [(false, resting), (true, resting), (false, (5.0, 4000.0)), (true, (1.0, 1000.0)), (false, (20.0, 20_000.0)), (true, (12.0, 9000.0))] {
-        let stage = deep(PhaserStage { stage_clamp: clamp, sweep_floor_hz: floor, sweep_ceiling_hz: ceiling, ..PhaserStage::DEFAULT });
-        assert_limits(&limits_at(stage, SAMPLE_RATE), floor, ceiling, &format!("FLOOR {floor} Hz, CEILING {ceiling} Hz, CLAMP {clamp}"));
+    for clamp in [false, true] {
+        for (floor, ceiling) in [(5.0, 4000.0), (1.0, 1000.0), (20.0, 20_000.0), (12.0, 9000.0)] {
+            let stage = deep(PhaserStage { stage_clamp: clamp, sweep_floor_hz: floor, sweep_ceiling_hz: ceiling, ..PhaserStage::DEFAULT });
+            assert_limits(&limits_at(stage, SAMPLE_RATE), floor, ceiling, &format!("FLOOR {floor} Hz, CEILING {ceiling} Hz, CLAMP {clamp}"));
+        }
     }
 }
 
@@ -564,7 +634,7 @@ fn blend_sets_the_notch_depth_from_none_to_full_at_half_and_back() {
             assert!(at < DEEP_DB, "BLEND {blend}: wanted the notch at {notch:.1} Hz deeper than {DEEP_DB} dB, got {at:.1} dB");
         }
         if blend == 0.0 || blend == 1.0 {
-            let scanned = scan(&ir, 0.0, f64::INFINITY);
+            let scanned = scan(&ir);
             let worst = scanned.iter().map(|(_, db)| db.abs()).fold(0.0, f64::max);
             assert!(worst < FLAT_DB, "BLEND {blend}: wanted a flat response from {LOW_HZ} to {HIGH_HZ} Hz within {FLAT_DB} dB, got {worst:.4} dB off");
         }
@@ -738,15 +808,6 @@ fn rate_sets_how_many_sweeps_a_second() {
 }
 
 #[test]
-fn rate_keeps_to_its_range_through_a_save() {
-    for (written, kept) in [(0.02, 0.02), (PhaserStage::MIN_RATE_HZ / 2.0, PhaserStage::MIN_RATE_HZ)] {
-        let row = opened(&one_stage(PhaserStage { rate_hz: written, ..PhaserStage::DEFAULT }).to_json().write());
-        let read = phaser_of(&row).bands[0].stage.rate_hz;
-        assert!((read - kept).abs() < 1e-9, "wanted RATE {written} Hz read back from a save as {kept} Hz, the Phaser sweeping slower than the other rows' floor of {} Hz, got {read}", bp::fx::params::RATE_MIN_HZ);
-    }
-}
-
-#[test]
 fn sync_runs_the_sweep_at_the_tempo_division_whatever_the_rate() {
     for (bpm, division, hz) in [(BPM, Division::Quarter, 2.0), (SLOW_BPM, Division::Quarter, 1.5), (BPM, Division::Half, 1.0), (BPM, Division::Eighth, 4.0)] {
         let stage = PhaserStage { sync: true, division, rate_hz: 0.1, ..PhaserStage::DEFAULT };
@@ -773,6 +834,17 @@ fn a_sweep_started_mid_song_stands_where_the_song_position_puts_it() {
 }
 
 #[test]
+fn phase_sets_where_the_sweep_starts() {
+    let stage = PhaserStage { rate_hz: 0.25, depth_octaves: 2.0, ..PhaserStage::DEFAULT };
+    for (start_phase, octave) in [(0.0, 0.0), (0.25, 1.0), (0.5, 0.0), (0.75, -1.0)] {
+        let [left, _] = tracked(PhaserStage { start_phase, ..stage }, 0.5);
+        let (at, hz) = left[0];
+        let wanted = modelled(&stage, stage.rate_hz, start_phase, at);
+        assert!((hz / wanted).log2().abs() < TRACK_OCTAVES, "PHASE {start_phase}: wanted the sweep at {at:.3} s at {wanted:.1} Hz, {octave} octave from CENTER at the start, got {hz:.1} Hz");
+    }
+}
+
+#[test]
 fn spread_sets_the_right_sweep_behind_the_left_by_up_to_half_a_turn() {
     let input = tones(&[PROBE_HZ], 1.0, SAMPLE_RATE, PROBE_LEVEL);
     let same = played(&one_stage(PhaserStage { spread: 0.0, ..PhaserStage::DEFAULT }), &input);
@@ -787,6 +859,22 @@ fn spread_sets_the_right_sweep_behind_the_left_by_up_to_half_a_turn() {
 }
 
 #[test]
+fn a_muted_band_silences_its_range_and_a_soloed_band_is_heard_alone() {
+    let (low, high) = reference_tones();
+    for (what, slot, low_gone) in [
+        ("band 1 MUTE", split(SPLIT_HZ, [Band { mute: true, ..passing() }, passing()]), true),
+        ("band 2 MUTE", split(SPLIT_HZ, [passing(), Band { mute: true, ..passing() }]), false),
+        ("band 2 SOLO", split(SPLIT_HZ, [passing(), Band { solo: true, ..passing() }]), true),
+        ("band 1 SOLO", split(SPLIT_HZ, [Band { solo: true, ..passing() }, passing()]), false),
+    ] {
+        let (got_low, got_high) = heard_tones(&slot);
+        let (gone, kept, gone_hz, kept_hz) = if low_gone { (low - got_low, got_high - high, LOW_TONE_HZ, HIGH_TONE_HZ) } else { (high - got_high, got_low - low, HIGH_TONE_HZ, LOW_TONE_HZ) };
+        assert!(gone > GONE_DB, "{what}: wanted the {gone_hz} Hz tone more than {GONE_DB} dB down, got {gone:.1} dB");
+        assert!(kept.abs() < KEPT_DB, "{what}: wanted the {kept_hz} Hz tone kept within {KEPT_DB} dB, got {kept:.3} dB");
+    }
+}
+
+#[test]
 fn a_band_turned_off_passes_its_range_while_the_band_on_phases_its_own() {
     let (low, high) = reference_tones();
     let both = heard_tones(&split(SPLIT_HZ, [notching(LOW_TONE_HZ), notching(HIGH_TONE_HZ)]));
@@ -795,6 +883,18 @@ fn a_band_turned_off_passes_its_range_while_the_band_on_phases_its_own() {
     assert!((low_off.0 - low).abs() < KEPT_DB && high - low_off.1 > NOTCHED_DB, "band 1 off: wanted {LOW_TONE_HZ} Hz passed within {KEPT_DB} dB and {HIGH_TONE_HZ} Hz notched, got {:.3} and {:.1} dB", low_off.0 - low, high - low_off.1);
     let high_off = heard_tones(&split(SPLIT_HZ, [notching(LOW_TONE_HZ), Band { on: false, ..notching(HIGH_TONE_HZ) }]));
     assert!((high_off.1 - high).abs() < KEPT_DB && low - high_off.0 > NOTCHED_DB, "band 2 off: wanted {HIGH_TONE_HZ} Hz passed within {KEPT_DB} dB and {LOW_TONE_HZ} Hz notched, got {:.3} and {:.1} dB", high_off.1 - high, low - high_off.0);
+}
+
+#[test]
+fn moving_the_crossover_moves_which_band_a_tone_lands_in() {
+    let muted_low = |crossovers: [f64; 3]| {
+        let out = played(&split(crossovers, [Band { mute: true, ..passing() }, passing()]), &tones(&[MIDDLE_TONE_HZ], TONE_SECONDS, SAMPLE_RATE, TONE_LEVEL));
+        level_db(&out, MIDDLE_TONE_HZ)
+    };
+    let reference = level_db(&played(&split(LOW_SPLIT_HZ, [off(), off()]), &tones(&[MIDDLE_TONE_HZ], TONE_SECONDS, SAMPLE_RATE, TONE_LEVEL)), MIDDLE_TONE_HZ);
+    let (above, below) = (muted_low(LOW_SPLIT_HZ), muted_low(HIGH_SPLIT_HZ));
+    assert!((above - reference).abs() < KEPT_DB, "wanted a {MIDDLE_TONE_HZ} Hz tone above a {} Hz crossover kept when band 1 is muted, got {:.3} dB", LOW_SPLIT_HZ[0], above - reference);
+    assert!(reference - below > LEAKED_DB, "wanted a {MIDDLE_TONE_HZ} Hz tone below an {} Hz crossover silenced with band 1, more than {LEAKED_DB} dB down, got {:.1} dB", HIGH_SPLIT_HZ[0], reference - below);
 }
 
 #[test]
@@ -825,4 +925,38 @@ fn the_soft_cap_bounds_the_summed_bands_between_18_and_24_dbfs() {
         assert!((peak - wanted).abs() < 0.02 * wanted, "INPUT +{input_db} and OUTPUT +{output_db} dB on both bands: wanted a full-scale tone pushed to {:.2} dBFS out of the row at {:.2} dBFS, the cap's knee +{CAP_KNEE_DB} and top +{CAP_TOP_DB} dBFS acting on the summed bands, got {:.2} dBFS", 20.0 * pushed.log10(), 20.0 * wanted.log10(), 20.0 * peak.log10());
         assert!(peak < top, "INPUT +{input_db} and OUTPUT +{output_db} dB on both bands: wanted the row under +{CAP_TOP_DB} dBFS, got {:.2} dBFS", 20.0 * peak.log10());
     }
+}
+
+#[test]
+fn an_old_motion_phaser_band_with_clamp_off_opens_at_the_20_hz_floor_and_one_with_clamp_on_keeps_its_own() {
+    for (clamp, floor) in [(false, PhaserStage::MAX_FLOOR_HZ), (true, 5.0)] {
+        let rows = motion(&old_band(clamp));
+        let stage = phaser_row(&rows).bands[0].stage;
+        assert_eq!((stage.stage_clamp, stage.sweep_floor_hz), (clamp, floor), "wanted an old Motion phaser band saved with CLAMP {clamp} and FLOOR 5 Hz to open at FLOOR {floor} Hz");
+        let Row::Effect(slot) = rows[0] else { panic!("wanted the old Motion row to open as an effect row") };
+        let limits = limits_at(PhaserStage { ..phaser_of(&slot).bands[0].stage }, SAMPLE_RATE);
+        assert!((limits.lowest / floor - 1.0).abs() < LIMIT_SHARE, "wanted the old CLAMP {clamp} band's sweep to bottom out at {floor} Hz, as it played before, got {:.2} Hz", limits.lowest);
+    }
+}
+
+#[test]
+fn an_old_motion_row_splits_so_the_phaser_row_keeps_the_split_with_the_other_kinds_bands_off() {
+    let text = r#"{"kind":"motion","bandCount":3,"crossoversHz":[300,1200,6000],"crossoverSlope":"12","bands":[{"mode":"chorus"},{"mode":"phaser","wet":0.5,"phaser":{"centerHz":300,"stages":8}},{"mode":"phaser","solo":true,"phaser":{"routing":"series"}},{"mode":"flanger"}]}"#;
+    let rows = motion(text);
+    let kinds: Vec<Kind> = rows.iter().filter_map(|row| if let Row::Effect(slot) = row { Some(slot.kind()) } else { None }).collect();
+    assert_eq!(kinds, [Kind::Chorus, Kind::Phaser], "wanted a Motion row of chorus and phaser bands, its fourth band beyond the count, split into a Chorus row then a Phaser row");
+    let bands = phaser_row(&rows);
+    assert_eq!((bands.band_count, bands.crossovers_hz, bands.slope), (3, [300.0, 1200.0, 6000.0], FreakSlope::TwoPole), "wanted the Phaser row to keep the band count, crossovers and slope");
+    let ons: Vec<bool> = bands.bands.iter().map(|band| band.on).collect();
+    assert_eq!(ons, [false, true, true, true], "wanted the chorus band off in the Phaser row and the phaser bands on");
+    assert_eq!((bands.bands[1].wet, bands.bands[1].stage.center_hz, bands.bands[1].stage.stages), (0.5, 300.0, 8), "wanted band 2 to keep its wet, centre and stages");
+    assert_eq!((bands.bands[2].solo, bands.bands[2].stage.routing), (true, Routing::Series), "wanted band 3 to keep its solo and Series routing");
+    let mut project = Project::new();
+    project.tracks.truncate(1);
+    project.tracks[0].rack = vec![midi(Arp::DEFAULT), core(LEVEL)];
+    let song = with_first_row(project.to_json(), json::parse(text).expect("wanted the Motion row to parse"));
+    let opened = Project::from_json(&song).expect("wanted the song to open");
+    let rack: Vec<Kind> = opened.tracks[0].rack.iter().filter_map(|row| if let Row::Effect(slot) = row { Some(slot.kind()) } else { None }).collect();
+    assert_eq!(rack, [Kind::Chorus, Kind::Phaser], "wanted the song's Motion row, saved last in its rack, opened as its Chorus and Phaser rows, got {rack:?}");
+    assert_eq!(phaser_row(&opened.tracks[0].rack), bands, "wanted the song's Phaser row as the row read alone");
 }

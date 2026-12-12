@@ -11,7 +11,7 @@ use bp::rack::{Bound, Offer, Rack, SHOWN};
 use support::{AUDIBLE, CHORD, GRIP_LINE, GRIP_LINE_INSET, HEIGHT, LEVEL, WIDTH, core, effect, face_rect, frames, half_wet, midi, mixed, painted, peak_of, remembered, song_render, worst_delta, unseeded};
 
 const W: i32 = 200;
-const SECONDS: f64 = 1.0;
+const SECONDS: f64 = 2.0;
 const QUIET: f64 = 0.125;
 const CLOSE: f32 = 1e-5;
 const LEVELS: [f64; 2] = [0.5, 0.25];
@@ -172,7 +172,7 @@ fn a_bus_level_scales_its_own_bus_alone() {
 }
 
 #[test]
-fn a_bus_row_at_full_levels_with_nothing_under_it_changes_nothing() {
+fn a_rack_without_a_bus_row_plays_as_it_did_with_one_at_full_level_after_it() {
     let plain = heard(vec![midi(Arp::DEFAULT), core(LEVEL), half_wet(Kind::Delay)]);
     let trailing = heard(vec![midi(Arp::DEFAULT), core(LEVEL), half_wet(Kind::Delay), bus(FULL)]);
     let off = apart(&trailing, &plain);

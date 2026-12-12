@@ -8,9 +8,9 @@ use bp::ruler;
 use support::{BLOCK, FRAMES_PER_BEAT, Onsets, SAMPLE_RATE, WITHIN, beat_frame, frames, painted};
 
 const MAX_FRAMES: usize = 4_096;
-const PLAYED_BEATS: usize = 1_800;
-const PAUSE_SECONDS: f64 = 15.0 * 60.0;
-const IDLE_SECONDS: f64 = 60.0;
+const IDLE_SECONDS: f64 = 30.0 * 60.0;
+const PLAYED_BEATS: usize = 3_600;
+const PAUSE_SECONDS: f64 = 2.0;
 const WATCHED_BEATS: usize = 16;
 const SHOWN_BEATS: usize = 8;
 
@@ -22,9 +22,7 @@ fn project() -> Project {
 
 fn open() -> (Audio, Renderer) {
     let (mut audio, renderer) = Audio::open(SAMPLE_RATE, MAX_FRAMES, support::inline());
-    let mut trackless = project();
-    trackless.tracks.clear();
-    audio.sync(&trackless, None, &[], &[]);
+    audio.sync(&project(), None, &[], &[]);
     (audio, renderer)
 }
 
@@ -117,7 +115,17 @@ fn beat_x(start: Rect, beats: usize) -> i32 {
 }
 
 #[test]
-fn play_pressed_again_after_fifteen_minutes_of_playing_and_fifteen_stopped_shows_the_frame_just_rendered() {
+fn play_pressed_after_thirty_idle_minutes_shows_the_frame_just_rendered() {
+    let (mut audio, mut renderer) = open();
+    render_stopped(&audio, &mut renderer, frames(IDLE_SECONDS));
+    audio.play(0.0);
+    reads_start(&audio);
+    let onsets = watch(&audio, &mut renderer, WATCHED_BEATS, BLOCK);
+    check(&onsets.at, WATCHED_BEATS);
+}
+
+#[test]
+fn play_pressed_again_after_thirty_minutes_of_playing_starts_over_at_once() {
     let (mut audio, mut renderer) = open();
     audio.play(0.0);
     watch(&audio, &mut renderer, PLAYED_BEATS, MAX_FRAMES);
@@ -131,7 +139,7 @@ fn play_pressed_again_after_fifteen_minutes_of_playing_and_fifteen_stopped_shows
 }
 
 #[test]
-fn the_playhead_line_follows_the_audio_after_a_press_an_idle_minute_in() {
+fn the_playhead_line_follows_the_audio_after_a_press_thirty_idle_minutes_in() {
     let mut app = open_app();
     let mut renderer = app.audio_started(SAMPLE_RATE, MAX_FRAMES, BLOCK as u32);
     app.take_requests();

@@ -164,8 +164,12 @@ fn assert_curve_kept(name: &str, host: &str, row: usize) {
 }
 
 #[test]
-fn a_freak_preset_loaded_onto_a_delay_row_of_a_track_or_the_master_keeps_the_rows_curve_on_dry_with_its_nodes() {
+fn a_freak_preset_loaded_onto_a_delay_row_keeps_the_rows_curve_on_dry_with_its_nodes() {
     assert_curve_kept("row_presets_curve", TRACK, DELAY_ROW);
+}
+
+#[test]
+fn a_freak_preset_loaded_onto_a_delay_row_of_the_master_keeps_the_rows_curve_on_dry() {
     assert_curve_kept("row_presets_master_curve", MASTER, MASTER_ROW);
 }
 

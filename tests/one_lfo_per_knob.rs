@@ -17,8 +17,6 @@ const FEEDBACK: &str = "feedback";
 const FIRST_AMOUNT: f64 = 0.8;
 const LATER_AMOUNT: f64 = 0.4;
 const LATER_PHASE: f64 = 0.5;
-const LATER_CENTRE: f64 = 0.9;
-const LATER_HZ: f64 = 3.0;
 const PLAIN_TRAVEL: f32 = 0.9;
 const FIELD_TRAVEL: f32 = 0.6;
 const RENDER_BEATS: f64 = 4.0;
@@ -39,7 +37,7 @@ fn first_wave(aim: Aim) -> LaneLfo {
 }
 
 fn later_wave(aim: Aim) -> LaneLfo {
-    LaneLfo { amount: LATER_AMOUNT, shape: LfoShape::Square, phase: LATER_PHASE, centre: LATER_CENTRE, sync: false, rate_hz: LATER_HZ, ..LaneLfo::blank(aim) }
+    LaneLfo { amount: LATER_AMOUNT, shape: LfoShape::Square, phase: LATER_PHASE, ..LaneLfo::blank(aim) }
 }
 
 fn flat(aim: Aim, travel: f32) -> Curve {

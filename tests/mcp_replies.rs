@@ -114,7 +114,7 @@ fn the_cores_manual_fits_one_reply_whole_and_a_path_within_the_row_gives_one_par
         panic!("wanted the core's manual as an object, got {}", core.write());
     };
     let folded: Vec<&str> = fields.iter().filter(|(_, value)| value.as_str().is_some_and(|line| line.contains("manual with row core and path"))).map(|(key, _)| key.as_str()).collect();
-    assert!(folded.is_empty(), "wanted the core's manual whole in one reply with nothing folded, got {}", core.write());
+    assert!(folded.is_empty(), "wanted the simplified core's manual whole in one reply with nothing folded, got {}", core.write());
     let (filter, _) = answered(&mut app, "manual", r#"{"row":"core","path":"filter"}"#);
     assert!(filter.get("cutoffHz").is_some(), "wanted the filter's keys whole at row core and path filter, got {}", filter.write());
 }
@@ -131,6 +131,13 @@ fn a_document_too_long_to_send_whole_reads_as_its_outline() {
     assert!(rack.and_then(Json::as_str).is_some_and(|line| line.starts_with("folded 6 rows, midi, ")), "wanted the first rack folded to a line, got {rack:?}");
     let (whole, _) = answered(&mut app, "read", r#"{"notes":true}"#);
     assert!(whole.get("outlined").is_none(), "wanted the document whole when notes are asked for");
+}
+
+#[test]
+fn a_reply_says_sent_of_a_value_the_agent_typed_that_was_kept_differently() {
+    let mut app = open("replies_sent_typed", |_| false);
+    let reply = written(&mut app, &format!(r#"{{"path":"{TRACK_GAIN}","value":{GAIN_PAST_RANGE}}}"#));
+    assert_told(&reply, TRACK_GAIN, &format!("sent {GAIN_PAST_RANGE}"), "the gain the agent typed past its range");
 }
 
 #[test]
@@ -162,16 +169,22 @@ fn a_reply_says_written_of_a_value_an_operation_put_there() {
 }
 
 #[test]
-fn a_reply_tells_of_a_gain_kept_differently_whatever_preset_the_same_call_writes() {
-    let gain = format!(r#""gain":{GAIN_PAST_RANGE}"#);
-    let written_with = [
-        ("replies_rack_beside", "beside a preset and a rack of its own", format!(r#"{{"path":"{TRACK}","value":{{"preset":"{GROWL}",{gain},"rack":[{{"kind":"midi"}},{{"kind":"core"}},{{"kind":"delay"}}]}}}}"#)),
-        ("replies_nested_row", "on a track whose written rack holds a row preset", format!(r#"{{"path":"{TRACK}","value":{{{gain},"rack":[{{"kind":"midi"}},{{"kind":"core"}},{{"preset":"{SEAR}"}}]}}}}"#)),
-        ("replies_gain_then_row", "before loading a row preset on the same track", format!(r#"{{"edits":[{{"path":"{TRACK_GAIN}","value":{GAIN_PAST_RANGE}}},{{"path":"{TRACK}/rack/end/preset","value":"{SEAR}"}}]}}"#)),
-    ];
-    for (name, how, args) in written_with {
-        let mut app = open(name, |path| [GROWL, SEAR].contains(&path));
-        let reply = written(&mut app, &args);
-        assert_told(&reply, TRACK_GAIN, &format!("sent {GAIN_PAST_RANGE}"), &format!("the gain the agent typed {how}"));
-    }
+fn a_reply_tells_of_a_gain_kept_differently_beside_a_preset_and_a_written_rack() {
+    let mut app = open("replies_rack_beside", |path| path == GROWL);
+    let reply = written(&mut app, &format!(r#"{{"path":"{TRACK}","value":{{"preset":"{GROWL}","gain":{GAIN_PAST_RANGE},"rack":[{{"kind":"midi"}},{{"kind":"core"}},{{"kind":"delay"}}]}}}}"#));
+    assert_told(&reply, TRACK_GAIN, &format!("sent {GAIN_PAST_RANGE}"), "the gain the agent typed beside a preset and a rack of its own");
+}
+
+#[test]
+fn a_reply_tells_of_a_gain_kept_differently_beside_a_rack_holding_a_row_preset() {
+    let mut app = open("replies_nested_row", |path| path == SEAR);
+    let reply = written(&mut app, &format!(r#"{{"path":"{TRACK}","value":{{"gain":{GAIN_PAST_RANGE},"rack":[{{"kind":"midi"}},{{"kind":"core"}},{{"preset":"{SEAR}"}}]}}}}"#));
+    assert_told(&reply, TRACK_GAIN, &format!("sent {GAIN_PAST_RANGE}"), "the gain the agent typed on a track whose written rack holds a row preset");
+}
+
+#[test]
+fn a_reply_tells_of_a_gain_kept_differently_when_a_row_preset_follows_it_in_the_same_call() {
+    let mut app = open("replies_gain_then_row", |path| path == SEAR);
+    let reply = written(&mut app, &format!(r#"{{"edits":[{{"path":"{TRACK_GAIN}","value":{GAIN_PAST_RANGE}}},{{"path":"{TRACK}/rack/end/preset","value":"{SEAR}"}}]}}"#));
+    assert_told(&reply, TRACK_GAIN, &format!("sent {GAIN_PAST_RANGE}"), "the gain the agent typed before loading a row preset on the same track");
 }

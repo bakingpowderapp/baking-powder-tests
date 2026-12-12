@@ -8,7 +8,7 @@ use support::{beat_frame, core_layer, midi, song_render};
 
 const SUPPRESSOR_ROW: usize = 2;
 const STEP_BEAT: i32 = 2;
-const BEATS: i32 = 3;
+const BEATS: i32 = 4;
 const PITCH: u8 = 57;
 const DEEP: f64 = 10.0;
 const SHARE: f32 = 0.1;

@@ -2,10 +2,10 @@ use bp::division::Division;
 use bp::dsp::shaped_feedback;
 use bp::face::{Faced, PITCH, View};
 use bp::fx::params::bands::{Band, Bands};
-use bp::fx::params::{FlangerShape, FlangerStage, FreakSlope};
+use bp::fx::params::{FlangerShape, FlangerStage, FreakSlope, flanger};
 use bp::fx::{Beat, Clock, Effect, Kind, Params, Slot};
 use bp::json::{self, Json};
-use bp::project::Row;
+use bp::project::{Document, Row};
 use bp::schema::Fields;
 use std::f64::consts::TAU;
 use support::{BLOCK, SAMPLE_RATE, amplitude, banded, one_band, one_stage};
@@ -34,7 +34,12 @@ const FULL_LOOP: f64 = 0.97;
 const LOW_SPLIT_HZ: f64 = 1000.0;
 const LOW_HZ: f64 = 200.0;
 const HIGH_HZ: f64 = 5000.0;
+const GONE_DB: f64 = -40.0;
 const KEPT_DB: f64 = 0.5;
+const REMOVED: [&str; 3] = ["MODE", "POLARITY", "DRY"];
+const REMOVED_KEYS: [&str; 3] = ["mode", "peakPolarity", "dry"];
+const OLD_MODES: [&str; 4] = ["standard", "thru-zero", "vintage", "tape"];
+const OLD_SHAPES: [&str; 3] = ["triangle", "log", "smoothed"];
 const KEPT_KEYS: [&str; 12] = ["shape", "sync", "division", "rateHz", "depth", "centerMs", "spread", "startPhase", "feedback", "feedbackLowCutHz", "feedbackHighCutHz", "width"];
 
 fn db(level: f64) -> f64 {
@@ -258,6 +263,16 @@ fn opened(text: &str) -> Slot {
     }
 }
 
+fn rack_of(motion: &str) -> Vec<Slot> {
+    let row = json::parse(motion).unwrap_or_else(|| panic!("wanted {motion} to parse"));
+    let track = Json::Object(vec![(String::from("kind"), Json::from("audio")), (String::from("name"), Json::from("In")), (String::from("rack"), Json::Array(vec![row]))]);
+    let document = Json::Object(vec![(String::from("kind"), Json::from("project")), (String::from("bpm"), Json::Number(BPM)), (String::from("tracks"), Json::Array(vec![track]))]);
+    match Document::from_json(&document) {
+        Some(Document::Project(project)) => project.tracks[0].rack.iter().filter_map(|row| if let Row::Effect(slot) = row { Some(*slot) } else { None }).collect(),
+        _ => panic!("wanted the song holding {motion} to open"),
+    }
+}
+
 fn split(tweak: impl Fn(&mut Bands<FlangerStage>)) -> Slot {
     let stage = FlangerStage { depth: 0.0, feedback: 0.0, center_ms: 1.0, ..FlangerStage::DEFAULT };
     let mut bands = Bands { band_count: 2, crossovers_hz: [LOW_SPLIT_HZ, 4000.0, 10_000.0], ..Bands::DEFAULT };
@@ -320,6 +335,33 @@ fn the_manual_lists_each_flanger_key_with_its_range_and_default() {
 }
 
 #[test]
+fn mode_polarity_and_dry_are_gone_from_the_params_the_manual_and_the_face() {
+    let names: Vec<(&str, &str)> = flanger::PARAMS.iter().map(|param| (param.band, param.name)).collect();
+    assert_eq!(names.len(), 51, "wanted 9 knobs on each of 4 bands, 3 levels a band and 3 crossovers, got {} params", names.len());
+    let stray: Vec<&(&str, &str)> = names.iter().filter(|(_, name)| REMOVED.contains(name)).collect();
+    assert!(stray.is_empty(), "wanted MODE, POLARITY and DRY gone from the flanger's params, got {stray:?}");
+    let paths: Vec<String> = Kind::Flanger.knobs().iter().map(|knob| knob.path.clone()).collect();
+    let stray_paths: Vec<&String> = paths.iter().filter(|path| REMOVED_KEYS.iter().any(|key| path.split(['/', '.']).any(|part| part == *key))).collect();
+    assert!(stray_paths.is_empty(), "wanted no lane path for mode, peakPolarity or dry, got {stray_paths:?}");
+    let listed = stage_manual();
+    let stray_keys: Vec<&String> = listed.iter().map(|(key, _)| key).filter(|key| REMOVED_KEYS.contains(&key.as_str())).collect();
+    assert!(stray_keys.is_empty(), "wanted mode, peakPolarity and dry gone from the manual, got {stray_keys:?}");
+    let lanes = manual().get("lanes").and_then(Json::as_str).map(String::from).unwrap_or_default();
+    for key in REMOVED_KEYS {
+        assert!(!lanes.split([' ', ',', '/', '.', '(']).any(|word| word == key), "wanted the manual's lanes to name no {key}, got {lanes}");
+    }
+    let mut slot = Slot::new(Kind::Flanger);
+    for band in ["FLANGER 1", "FLANGER 2", "FLANGER 3", "FLANGER 4"] {
+        for name in REMOVED {
+            assert_eq!(slot.assign(band, name, 1.0), None, "wanted no {band} {name} control on the face");
+            assert_eq!(slot.automatable_of(band, name), None, "wanted no {band} {name} lane on the face");
+            assert!(!slot.params.automatable(band, name), "wanted {band} {name} refused as a lane target");
+        }
+    }
+    assert_eq!(FlangerShape::KEYS, ["sine", "smoothed"], "wanted SHAPE to keep Sine and Smoothed alone");
+}
+
+#[test]
 fn each_band_view_holds_the_kept_controls_with_the_loop_cuts_beside_amount() {
     let slot = Slot { params: Params::Flanger(Bands { band_count: 4, ..Bands::DEFAULT }), ..Slot::new(Kind::Flanger) };
     let bands = ["FLANGER 1", "FLANGER 2", "FLANGER 3", "FLANGER 4"];
@@ -337,6 +379,20 @@ fn each_band_view_holds_the_kept_controls_with_the_loop_cuts_beside_amount() {
         assert!(wet.y > amount.y, "wanted WET in the MIX row under FEEDBACK, got {wet:?} against {amount:?}");
     }
     assert_eq!(slot.setting_of(80), None, "wanted four views of 20 cells and nothing after them");
+}
+
+#[test]
+fn old_flanger_keys_open_as_the_standard_flanger_and_save_without_them() {
+    for mode in OLD_MODES {
+        for shape in OLD_SHAPES {
+            let text = format!(r#"{{"kind":"flanger","bands":[{{"flanger":{{"mode":"{mode}","peakPolarity":true,"dry":0.6,"shape":"{shape}"}}}}]}}"#);
+            let slot = opened(&text);
+            assert_eq!(stage_of(&slot).bands[0].stage, FlangerStage::DEFAULT, "wanted {text} to open as the default Standard flanger");
+            assert!(same_json(&slot, r#"{"kind":"flanger"}"#), "wanted {text} saved without its old keys, got {}", slot.to_json().write());
+        }
+    }
+    let sine = opened(r#"{"kind":"flanger","bands":[{"flanger":{"mode":"tape","shape":"sine"}}]}"#);
+    assert_eq!(stage_of(&sine).bands[0].stage.shape, FlangerShape::Sine, "wanted SHAPE Sine kept beside an old mode");
 }
 
 #[test]
@@ -581,6 +637,17 @@ fn the_flanger_plays_alike_at_any_level_and_never_answers_to_level() {
 }
 
 #[test]
+fn a_muted_band_silences_its_range_and_a_soloed_band_is_heard_alone() {
+    let (low, high) = split_heard(&split(|_| {}));
+    assert!(low.abs() < KEPT_DB && high.abs() < KEPT_DB, "wanted two plain bands to pass {LOW_HZ} and {HIGH_HZ} Hz within {KEPT_DB} dB, got {low:+.2} and {high:+.2} dB");
+    for (label, tweak, low_gone) in [("band 1 muted", (|bands: &mut Bands<FlangerStage>| bands.bands[0].mute = true) as fn(&mut Bands<FlangerStage>), true), ("band 2 soloed", |bands| bands.bands[1].solo = true, true), ("band 2 muted", |bands| bands.bands[1].mute = true, false), ("band 1 soloed", |bands| bands.bands[0].solo = true, false)] {
+        let (low, high) = split_heard(&split(tweak));
+        let (gone, kept) = if low_gone { (low, high) } else { (high, low) };
+        assert!(gone < GONE_DB && kept.abs() < KEPT_DB, "with {label} wanted one tone under {GONE_DB} dB and the other within {KEPT_DB} dB, got {LOW_HZ} Hz at {low:+.1} dB and {HIGH_HZ} Hz at {high:+.1} dB");
+    }
+}
+
+#[test]
 fn a_band_turned_off_passes_its_range_untouched_whatever_its_stage_holds() {
     let input = mono(noise(1.0, SEED, 0.5));
     let wild = FlangerStage { feedback: 1.0, depth: 1.0, center_ms: 9.0, rate_hz: 5.0, ..FlangerStage::DEFAULT };
@@ -609,4 +676,58 @@ fn a_bands_input_output_and_wet_act_on_its_range_alone() {
     let dry = played(&split(|bands| bands.bands[0].wet = 0.0), &input);
     let off = played(&split(|bands| bands.bands[0].on = false), &input);
     assert_eq!(bits_alike(&dry, &off), None, "wanted band 1 at WET 0 to sound as band 1 off, bit for bit");
+}
+
+#[test]
+fn moving_the_crossover_moves_which_band_a_tone_lands_in() {
+    let middle = 2000.0;
+    let input = mono(tone(middle, TONE_SECONDS));
+    for (crossover, gone) in [(500.0, false), (8000.0, true)] {
+        let slot = split(|bands| (bands.crossovers_hz, bands.bands[0].mute) = ([crossover, 12_000.0, 16_000.0], true));
+        let level = db(heard(&played(&slot, &input)[0], middle) / 0.5);
+        if gone {
+            assert!(level < GONE_DB, "wanted {middle} Hz under a crossover at {crossover} Hz in muted band 1, under {GONE_DB} dB, got {level:+.1} dB");
+        } else {
+            assert!(level.abs() < KEPT_DB, "wanted {middle} Hz over a crossover at {crossover} Hz in band 2, kept within {KEPT_DB} dB, got {level:+.2} dB");
+        }
+    }
+}
+
+#[test]
+fn an_old_motion_row_of_flanger_bands_opens_as_a_flanger_row_with_its_split() {
+    let text = r#"{"kind":"motion","wet":0.6,"bandCount":2,"crossoversHz":[300,2500,9000],"crossoverSlope":"12","bands":[{"mode":"flanger","outputDb":-3,"flanger":{"centerMs":5,"feedback":-0.3,"mode":"tape","dry":0.4,"peakPolarity":true}},{"mode":"flanger","wet":0.5,"flanger":{"shape":"sine","feedbackHighCutHz":4000}}]}"#;
+    let slot = opened(text);
+    assert_eq!(slot.kind(), Kind::Flanger, "wanted the Motion row of flanger bands to open as a Flanger row");
+    assert_eq!(slot.wet, 0.6, "wanted the row's wet kept");
+    let bands = stage_of(&slot);
+    assert_eq!((bands.band_count, bands.crossovers_hz, bands.slope), (2, [300.0, 2500.0, 9000.0], FreakSlope::TwoPole), "wanted the Motion row's two bands, crossovers and 12 slope kept");
+    assert_eq!((bands.bands[0].on, bands.bands[0].output_db, bands.bands[0].stage), (true, -3.0, FlangerStage { center_ms: 5.0, feedback: -0.3, ..FlangerStage::DEFAULT }), "wanted band 1 on at its OUTPUT, CENTER and FEEDBACK, its old mode, dry and polarity dropped");
+    assert_eq!((bands.bands[1].on, bands.bands[1].wet, bands.bands[1].stage), (true, 0.5, FlangerStage { shape: FlangerShape::Sine, feedback_high_cut_hz: 4000.0, ..FlangerStage::DEFAULT }), "wanted band 2 on at its WET, SHAPE and HIGH CUT");
+    let saved = slot.to_json().write();
+    assert!(!saved.contains("motion") && !saved.contains("mode") && !saved.contains("dry") && !saved.contains("peakPolarity"), "wanted the converted row saved as a Flanger row with no Motion, mode, dry or polarity key, got {saved}");
+    assert_eq!(opened(&saved), slot, "wanted the converted row to reopen as itself from {saved}");
+}
+
+#[test]
+fn a_motion_band_of_another_mode_comes_back_off_in_the_flanger_row() {
+    let rack = rack_of(r#"{"kind":"motion","bandCount":3,"bands":[{"mode":"none"},{"mode":"flanger","flanger":{"depth":0.2}},{"mode":"chorus"}]}"#);
+    let kinds: Vec<Kind> = rack.iter().map(Slot::kind).collect();
+    assert_eq!(kinds, [Kind::Flanger, Kind::Chorus], "wanted a none, flanger and chorus Motion row to split into a Flanger row then a Chorus row");
+    let flanger = stage_of(&rack[0]);
+    let on: Vec<bool> = flanger.bands.iter().map(|band| band.on).collect();
+    assert_eq!((flanger.band_count, on.as_slice()), (3, [false, true, false, true].as_slice()), "wanted the Flanger row on three bands with only band 2, its own, on below the count");
+    assert_eq!(flanger.bands[1].stage.depth, 0.2, "wanted band 2's flanger kept");
+}
+
+#[test]
+fn a_mixed_motion_row_in_a_song_splits_into_one_row_per_kind_in_order() {
+    let text = r#"{"kind":"motion","bandCount":4,"crossoversHz":[200,1000,4000],"bands":[{"mode":"phaser"},{"mode":"flanger","flanger":{"centerMs":2}},{"mode":"chorus"},{"mode":"flanger","flanger":{"centerMs":8}}]}"#;
+    let rack = rack_of(text);
+    let kinds: Vec<Kind> = rack.iter().map(Slot::kind).collect();
+    assert_eq!(kinds, [Kind::Phaser, Kind::Flanger, Kind::Chorus], "wanted the Motion row split by first appearance into Phaser, Flanger and Chorus rows");
+    let flanger = stage_of(&rack[1]);
+    let on: Vec<bool> = flanger.bands.iter().map(|band| band.on).collect();
+    assert_eq!(on, [false, true, false, true], "wanted the Flanger row's bands 2 and 4 on and the phaser and chorus bands off");
+    assert_eq!((flanger.band_count, flanger.crossovers_hz, flanger.bands[1].stage.center_ms, flanger.bands[3].stage.center_ms), (4, [200.0, 1000.0, 4000.0], 2.0, 8.0), "wanted the Flanger row to keep four bands, the crossovers and each band's CENTER");
+    assert_eq!(opened(text).kind(), Kind::Phaser, "wanted the row read alone to open as its first kind, the Phaser");
 }

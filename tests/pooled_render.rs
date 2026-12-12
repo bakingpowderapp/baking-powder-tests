@@ -14,9 +14,12 @@ const LEAD: usize = 1;
 const DRUMS: usize = 3;
 const BASS: usize = 4;
 const KEYS: usize = 5;
-const BLOCKS: [(usize, &[usize]); 2] = [(256, &[1, 3]), (512, &[2])];
-const BEATS: f64 = 2.25;
-const LOOP: (f64, f64) = (0.5, 1.3);
+const BLOCKS: [usize; 2] = [256, 512];
+const HELPERS: [usize; 3] = [1, 2, 3];
+const MOST_HELPERS: usize = 3;
+const BEATS: f64 = 3.0;
+const LOOP: (f64, f64) = (0.5, 1.55);
+const LOOP_BEATS: f64 = 3.0;
 const LOOP_WRAPS: u16 = 2;
 const HITS: &str = "hits";
 const HIT_BEATS: i32 = 4;
@@ -29,8 +32,7 @@ const BUS_LEVELS: [f64; 2] = [0.8, 0.9];
 const TAPPED: u8 = 84;
 const TAP_BLOCK: usize = 8;
 const TAP_HELPERS: usize = 8;
-const TAP_BEATS: f64 = 0.5;
-const UNTAPPED_BEATS: f64 = 0.1;
+const TAP_BEATS: f64 = 1.0;
 
 fn note(pitch: u8, start: f32, length: f32) -> Note {
     Note { pitch, start, length, velocity: VELOCITY, articulation: Articulation::PLAIN }
@@ -169,8 +171,8 @@ struct Take {
     wraps: u16,
 }
 
-fn render(project: &Project, block: usize, helpers: usize) -> Take {
-    render_told(project, block, helpers, Some(LOOP), BEATS, |_, _| {})
+fn render(project: &Project, block: usize, helpers: usize, range: Option<(f64, f64)>, beats: f64) -> Take {
+    render_told(project, block, helpers, range, beats, |_, _| {})
 }
 
 fn tap(audio: &Audio, block: usize) {
@@ -221,17 +223,13 @@ fn expect_same(what: &str, alone: &Take, pooled: &Take) {
 }
 
 #[test]
-fn helpers_play_the_stress_project_and_its_wrapping_loop_as_one_thread_does() {
+fn helpers_play_the_stress_project_as_one_thread_does() {
     let project = project();
-    let alone = at_once(&BLOCKS, |&(block, _)| render(&project, block, 0));
-    for ((block, helpers), alone) in BLOCKS.into_iter().zip(&alone) {
+    let alone = at_once(&BLOCKS, |&block| render(&project, block, 0, None, BEATS));
+    for (block, alone) in BLOCKS.into_iter().zip(&alone) {
         assert!(peak_of(&alone.left) > AUDIBLE, "wanted the project heard at {block} frames, got a peak of {}", peak_of(&alone.left));
-        assert_eq!(alone.wraps, LOOP_WRAPS, "wanted the loop from beat {} to {} to wrap {LOOP_WRAPS} times in {BEATS} beats at {block} frames, got {}", LOOP.0, LOOP.1, alone.wraps);
-        let wrap = (LOOP.1 * FRAMES_PER_BEAT) as usize;
-        assert!(peak_of(&alone.left[wrap..]) > AUDIBLE, "wanted the loop heard after it wraps at frame {wrap}, got a peak of {}", peak_of(&alone.left[wrap..]));
-        for &helpers in helpers {
-            let pooled = render(&project, block, helpers);
-            assert_eq!(pooled.wraps, LOOP_WRAPS, "wanted the pooled loop to wrap {LOOP_WRAPS} times at {block} frames, got {}", pooled.wraps);
+        for helpers in HELPERS {
+            let pooled = render(&project, block, helpers, None, BEATS);
             expect_same(&format!("{helpers} helpers at {block} frames"), alone, &pooled);
         }
         let busy = alone.loads.iter().filter(|&&load| load > WAKE_PERCENT).count();
@@ -240,11 +238,25 @@ fn helpers_play_the_stress_project_and_its_wrapping_loop_as_one_thread_does() {
 }
 
 #[test]
+fn helpers_play_a_wrapping_loop_as_one_thread_does() {
+    let project = project();
+    let alone = at_once(&BLOCKS, |&block| render(&project, block, 0, Some(LOOP), LOOP_BEATS));
+    for (block, alone) in BLOCKS.into_iter().zip(&alone) {
+        assert_eq!(alone.wraps, LOOP_WRAPS, "wanted the loop from beat {} to {} to wrap {LOOP_WRAPS} times in {LOOP_BEATS} beats at {block} frames, got {}", LOOP.0, LOOP.1, alone.wraps);
+        let wrap = (LOOP.1 * FRAMES_PER_BEAT) as usize;
+        assert!(peak_of(&alone.left[wrap..]) > AUDIBLE, "wanted the loop heard after it wraps at frame {wrap}, got a peak of {}", peak_of(&alone.left[wrap..]));
+        let pooled = render(&project, block, MOST_HELPERS, Some(LOOP), LOOP_BEATS);
+        assert_eq!(pooled.wraps, LOOP_WRAPS, "wanted the pooled loop to wrap {LOOP_WRAPS} times at {block} frames, got {}", pooled.wraps);
+        expect_same(&format!("a wrapping loop with {MOST_HELPERS} helpers at {block} frames"), alone, &pooled);
+    }
+}
+
+#[test]
 fn helpers_take_each_message_on_the_block_it_is_sent() {
     let project = project();
-    let tapped = render_told(&project, TAP_BLOCK, 0, None, TAP_BEATS, tap);
-    let plain = render_told(&project, TAP_BLOCK, 0, None, UNTAPPED_BEATS, |_, _| {});
+    let alone = at_once(&[true, false], |&tapped| render_told(&project, TAP_BLOCK, 0, None, TAP_BEATS, |audio, block| if tapped { tap(audio, block) }));
+    let (tapped, plain) = (&alone[0], &alone[1]);
     assert!(tapped.left.iter().zip(&plain.left).any(|(tapped, plain)| tapped.to_bits() != plain.to_bits()), "wanted the key tapped on and off block by block heard over the song, so a message taken a block late would show");
     let pooled = render_told(&project, TAP_BLOCK, TAP_HELPERS, None, TAP_BEATS, tap);
-    expect_same(&format!("a key tapped on or off before every block of {TAP_BLOCK} frames, {TAP_HELPERS} helpers"), &tapped, &pooled);
+    expect_same(&format!("a key tapped on or off before every block of {TAP_BLOCK} frames, {TAP_HELPERS} helpers"), tapped, &pooled);
 }

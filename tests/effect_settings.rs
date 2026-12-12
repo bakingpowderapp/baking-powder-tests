@@ -2,7 +2,6 @@ use bp::face::Faced;
 use bp::fx::params::{Curve, Eq, EqBand, Freak, Shape, Utility};
 use bp::fx::{Beat, Clock, Effect, Kind, Params, Slot};
 use std::f64::consts::TAU;
-use std::ops::Range;
 use support::{SAMPLE_RATE, peak_of, worst_delta};
 
 const BPM: f64 = 120.0;
@@ -14,22 +13,17 @@ const CELLS_PAST_THE_LAST: usize = 512;
 const OPEN_ENDED: f64 = 1e6;
 const OPEN_ENDED_TOP: f64 = 8.0;
 const ROLLS: u64 = 8;
-const SPLIT_ROLL: u64 = 4;
 const SEED: u64 = 0xA5A5_0000_0000_0001;
 const STRIDE: u64 = 7919;
 const SECONDS: f64 = 0.5;
 const LEVEL: f64 = 0.35;
 const SAME: f32 = 1e-12;
 const HUSH: f32 = 1e-6;
-const SETTLE_SECONDS: f64 = 0.25;
+const SETTLE_SECONDS: f64 = 1.0;
 const LISTEN_SECONDS: f64 = 0.25;
 const BURST: usize = 256;
 const SWINGS_ON_ITS_OWN: (&str, &str) = ("BIAS LFO", "DEPTH");
 const SOUND_SECONDS: f64 = 0.5;
-const AGAIN_SECONDS: f64 = 0.25;
-const QUIET_STEP_SECONDS: f64 = 0.25;
-const QUIET_STEPS: usize = 4;
-const FORGETS_SLOWLY: Kind = Kind::Transient;
 const QUIET_SECONDS: f64 = 1.0;
 const TAIL_SECONDS: f64 = 0.1;
 const RINGING: f32 = 1e-9;
@@ -38,7 +32,6 @@ const LONG: [usize; 1] = [1024];
 const SINGLE: [usize; 1] = [1];
 const TONE_HZ: f64 = 250.0;
 const TONE_FRAMES: usize = 24_300;
-const TONE_AGAIN_FRAMES: usize = 6_000;
 const TONE_LEVEL: f64 = 0.5;
 const DYNAMIC_BAND: usize = 2;
 const DEEP_DB: f64 = -18.0;
@@ -117,17 +110,13 @@ fn play(slot: &Slot, input: &Stereo, key: &Stereo, sizes: &[usize]) -> Stereo {
 }
 
 fn run(effect: &mut Effect, slot: &Slot, input: &Stereo, key: &Stereo, sizes: &[usize]) -> Stereo {
-    run_from(effect, slot, input, key, sizes, 0)
-}
-
-fn run_from(effect: &mut Effect, slot: &Slot, input: &Stereo, key: &Stereo, sizes: &[usize], from: usize) -> Stereo {
     let total = input[0].len();
     let (mut l, mut r) = (input[0].clone(), input[1].clone());
     let (mut done, mut turn) = (0, 0);
     while done < total {
         let n = sizes[turn % sizes.len()].min(total - done);
         turn += 1;
-        let clock = Clock { sample_rate: SAMPLE_RATE, bpm: BPM, beat: Some(Beat { anchor: 0.0, since: (from + done) as i64, frames_per_beat: SAMPLE_RATE * 60.0 / BPM }) };
+        let clock = Clock { sample_rate: SAMPLE_RATE, bpm: BPM, beat: Some(Beat { anchor: 0.0, since: done as i64, frames_per_beat: SAMPLE_RATE * 60.0 / BPM }) };
         effect.feed(&key[0][done..done + n], &key[1][done..done + n]);
         effect.process(&mut l[done..done + n], &mut r[done..done + n], slot, &clock);
         done += n;
@@ -189,7 +178,7 @@ fn rolled(kind: Kind, controls: &[Control], seed: u64) -> Slot {
     slot
 }
 
-fn settings(kind: Kind, rolls: Range<u64>) -> Vec<(String, Slot)> {
+fn settings(kind: Kind) -> Vec<(String, Slot)> {
     let controls = controls(kind);
     let (mut lowest, mut highest) = (Slot::new(kind), Slot::new(kind));
     for control in &controls {
@@ -197,7 +186,7 @@ fn settings(kind: Kind, rolls: Range<u64>) -> Vec<(String, Slot)> {
         highest.assign(control.band, control.name, control.high);
     }
     let mut tried = vec![(String::from("defaults"), Slot::new(kind)), (String::from("every control at its lowest"), lowest), (String::from("every control at its highest"), highest)];
-    tried.extend(rolls.map(|roll| (format!("random setting {roll}"), rolled(kind, &controls, SEED + STRIDE * roll))));
+    tried.extend((0..ROLLS).map(|roll| (format!("random setting {roll}"), rolled(kind, &controls, SEED + STRIDE * roll))));
     tried
 }
 
@@ -216,24 +205,6 @@ fn replayed(slot: &Slot, before: &Stereo, after: &Stereo, sizes: &[usize]) -> St
     run(&mut effect, slot, after, after, sizes)
 }
 
-fn falls_silent(effect: &mut Effect, slot: &Slot, played: usize) -> bool {
-    let quiet = silence(QUIET_STEP_SECONDS);
-    let length = quiet[0].len();
-    let soonest = if slot.kind() == FORGETS_SLOWLY { QUIET_STEPS - 1 } else { 0 };
-    (0..QUIET_STEPS).any(|step| {
-        let heard = run_from(effect, slot, &quiet, &quiet, &LONG, played + step * length);
-        step >= soonest && loudest(&heard, length - frames(TAIL_SECONDS)) <= RINGING
-    })
-}
-
-fn apart(one: &Stereo, other: &Stereo) -> f32 {
-    one.iter().zip(other).map(|(one, other)| worst_delta(one, other)).fold(0.0f32, f32::max)
-}
-
-fn opening(heard: &Stereo, frames: usize) -> Stereo {
-    heard.each_ref().map(|side| side[..frames].to_vec())
-}
-
 fn then(mut first: Stereo, second: &Stereo) -> Stereo {
     for (side, more) in first.iter_mut().zip(second) {
         side.extend_from_slice(more);
@@ -241,12 +212,12 @@ fn then(mut first: Stereo, second: &Stereo) -> Stereo {
     first
 }
 
-fn failing(rolls: Range<u64>, check: impl Fn(Kind, &Slot) -> Option<String> + Sync) -> Vec<String> {
-    let (rolls, check) = (&rolls, &check);
+fn failing(check: impl Fn(Kind, &Slot) -> Option<String> + Sync) -> Vec<String> {
+    let check = &check;
     std::thread::scope(|scope| {
         let kinds: Vec<_> = Kind::ALL
             .into_iter()
-            .map(|kind| scope.spawn(move || settings(kind, rolls.clone()).into_iter().filter_map(|(label, slot)| check(kind, &slot).map(|why| format!("{}, {label}: {why}", kind.label()))).collect::<Vec<String>>()))
+            .map(|kind| scope.spawn(move || settings(kind).into_iter().filter_map(|(label, slot)| check(kind, &slot).map(|why| format!("{}, {label}: {why}", kind.label()))).collect::<Vec<String>>()))
             .collect();
         kinds.into_iter().flat_map(|kind| kind.join().expect("an effect's settings ran to the end")).collect()
     })
@@ -272,59 +243,41 @@ fn a_typed_value_lands_within_its_knobs_own_ends() {
 }
 
 #[test]
-fn every_setting_plays_finite_and_the_same_in_any_blocks_and_again_after_a_restart() {
-    let quiet = silence(BRIEF_QUIET_SECONDS);
-    let (sound, key) = (then(passage(SOUND_SECONDS), &quiet), then(kicks(SOUND_SECONDS), &quiet));
-    let length = frames(AGAIN_SECONDS);
-    let (start, start_key) = (opening(&sound, length), opening(&key, length));
-    let failures = failing(0..ROLLS, |_, slot| {
-        let played_twice = |sizes: &[usize]| {
-            let mut effect = Effect::new(slot.kind(), SAMPLE_RATE, MAX_FRAMES);
-            let first = run(&mut effect, slot, &sound, &key, sizes);
-            effect.restart();
-            let second = run(&mut effect, slot, &start, &start_key, sizes);
-            (effect, first, second)
-        };
-        let (_, ragged, ragged_second) = played_twice(&RAGGED);
-        let (mut effect, even, even_second) = played_twice(&LONG);
-        if ![&ragged, &ragged_second, &even, &even_second].into_iter().all(finite) {
-            return Some(String::from("a sample out is not a number"));
-        }
-        let first = apart(&ragged, &even);
-        if first > SAME {
-            return Some(format!("ragged and {} frame blocks differ by up to {first:e}", LONG[0]));
-        }
-        let second = apart(&ragged_second, &even_second);
-        if second > SAME {
-            return Some(format!("the play after a restart differs by up to {second:e} between ragged and {} frame blocks", LONG[0]));
-        }
-        if !falls_silent(&mut effect, slot, length) {
-            return None;
-        }
-        effect.restart();
-        let again = apart(&run(&mut effect, slot, &start, &start_key, &LONG), &opening(&even, length));
-        (again > HUSH).then(|| format!("once silent, a play after a restart is up to {again:e} from the first"))
+fn block_size_never_changes_an_effect_at_any_setting() {
+    let (input, key) = (passage(SECONDS), kicks(SECONDS));
+    let failures = failing(|_, slot| {
+        let uniform = play(slot, &input, &key, &UNIFORM);
+        let ragged = play(slot, &input, &key, &RAGGED);
+        let worst = worst_delta(&uniform[0], &ragged[0]).max(worst_delta(&uniform[1], &ragged[1]));
+        (worst > SAME).then(|| format!("ragged and uniform blocks differ by up to {worst:e}"))
     });
+    assert!(failures.is_empty(), "{failures:#?}");
+}
+
+#[test]
+fn no_setting_breaks_an_effects_output() {
+    let (input, key) = (passage(SECONDS), kicks(SECONDS));
+    let failures = failing(|_, slot| (!finite(&play(slot, &input, &key, &UNIFORM))).then(|| String::from("a sample out is not a number")));
     assert!(failures.is_empty(), "{failures:#?}");
 }
 
 #[test]
 fn silence_in_settles_to_silence_out_at_any_setting() {
     let (input, key) = (silence(SETTLE_SECONDS + LISTEN_SECONDS), kicks(SETTLE_SECONDS + LISTEN_SECONDS));
-    let failures = failing(0..SPLIT_ROLL, |kind, slot| {
+    let failures = failing(|kind, slot| {
         let mut still = *slot;
         for control in controls(kind).iter().filter(|control| (control.band, control.name) == SWINGS_ON_ITS_OWN) {
             still.assign(control.band, control.name, control.rest);
         }
         let peak = loudest(&play(&still, &input, &key, &UNIFORM), frames(SETTLE_SECONDS));
-        (peak > HUSH).then(|| format!("peak {peak:e} {SETTLE_SECONDS} s into silence, over the {HUSH:e} floor"))
+        (peak > HUSH).then(|| format!("peak {peak:e} a second into silence, over the {HUSH:e} floor"))
     });
     assert!(failures.is_empty(), "{failures:#?}");
 }
 
 #[test]
 fn bad_input_is_contained_at_any_setting() {
-    let clean = passage(SECONDS);
+    let clean = passage(SECONDS + LISTEN_SECONDS);
     let input: Stereo = [0, 1].map(|side| {
         let mut burst = vec![f32::NAN; BURST];
         burst.extend(vec![f32::INFINITY; BURST]);
@@ -332,11 +285,41 @@ fn bad_input_is_contained_at_any_setting() {
         burst.extend_from_slice(&clean[side]);
         burst
     });
-    let key = kicks(SECONDS + 3.0 * BURST as f64 / SAMPLE_RATE + 1.0 / SAMPLE_RATE);
-    let failures = failing(SPLIT_ROLL..ROLLS, |_, slot| {
+    let key = kicks(SECONDS + LISTEN_SECONDS + 3.0 * BURST as f64 / SAMPLE_RATE + 1.0 / SAMPLE_RATE);
+    let failures = failing(|_, slot| {
         let heard = play(slot, &input, &key, &UNIFORM);
         let tail: Stereo = [0, 1].map(|side| heard[side][heard[side].len() - frames(LISTEN_SECONDS)..].to_vec());
-        (!finite(&tail)).then(|| String::from("still not a number a quarter of a second after the burst"))
+        (!finite(&tail)).then(|| String::from("still not a number half a second after the burst"))
+    });
+    assert!(failures.is_empty(), "{failures:#?}");
+}
+
+#[test]
+fn once_silent_a_second_play_starts_as_the_first_did_at_any_setting() {
+    let input = then(passage(SOUND_SECONDS), &silence(QUIET_SECONDS));
+    let key = then(kicks(SOUND_SECONDS), &silence(QUIET_SECONDS));
+    let failures = failing(|_, slot| {
+        let mut effect = Effect::new(slot.kind(), SAMPLE_RATE, MAX_FRAMES);
+        let first = run(&mut effect, slot, &input, &key, &UNIFORM);
+        if loudest(&first, first[0].len() - frames(TAIL_SECONDS)) > RINGING {
+            return None;
+        }
+        effect.restart();
+        let second = run(&mut effect, slot, &input, &key, &UNIFORM);
+        let worst = worst_delta(&first[0], &second[0]).max(worst_delta(&first[1], &second[1]));
+        (worst > HUSH).then(|| format!("the second play is up to {worst:e} from the first"))
+    });
+    assert!(failures.is_empty(), "{failures:#?}");
+}
+
+#[test]
+fn block_size_never_changes_what_a_restart_does_at_any_setting() {
+    let before = then(passage(SOUND_SECONDS), &silence(BRIEF_QUIET_SECONDS));
+    let after = passage(SOUND_SECONDS);
+    let failures = failing(|_, slot| {
+        let even = replayed(slot, &before, &after, &UNIFORM);
+        let worst = [&RAGGED[..], &LONG[..]].iter().map(|sizes| replayed(slot, &before, &after, sizes)).map(|other| worst_delta(&even[0], &other[0]).max(worst_delta(&even[1], &other[1]))).fold(0.0f32, f32::max);
+        (worst > SAME).then(|| format!("the play after a restart differs by up to {worst:e} between block sizes"))
     });
     assert!(failures.is_empty(), "{failures:#?}");
 }
@@ -348,13 +331,12 @@ fn a_dynamic_eq_band_restarts_the_same_at_any_block_size() {
     let slot = Slot { params: Params::Eq(eq), ..Slot::new(Kind::Eq) };
     let side: Vec<f32> = (0..TONE_FRAMES).map(|frame| (TONE_LEVEL * (TAU * TONE_HZ * frame as f64 / SAMPLE_RATE).sin()) as f32).collect();
     let tone: Stereo = [side.clone(), side];
-    let again = opening(&tone, TONE_AGAIN_FRAMES);
     for quiet_ms in QUIET_MS {
         let before = then(tone.clone(), &silence(quiet_ms * 0.001));
-        let even = replayed(&slot, &before, &again, &UNIFORM);
+        let even = replayed(&slot, &before, &tone, &UNIFORM);
         for (blocks, sizes) in [("ragged", &RAGGED[..]), ("1024-frame", &LONG[..]), ("single-frame", &SINGLE[..])] {
-            let other = replayed(&slot, &before, &again, sizes);
-            let worst = apart(&even, &other);
+            let other = replayed(&slot, &before, &tone, sizes);
+            let worst = worst_delta(&even[0], &other[0]).max(worst_delta(&even[1], &other[1]));
             assert!(worst <= SAME, "after {quiet_ms} ms of silence and a restart, a dynamic EQ band plays up to {worst:e} apart in {blocks} blocks");
         }
     }
@@ -377,7 +359,7 @@ fn a_restart_leaves_the_utility_alone_while_its_limiter_still_holds_sound() {
     };
     let (left, restarted) = (tail(false), tail(true));
     assert!(loudest(&left, 0) > HUSH, "wanted the limiter still letting its delayed sound out {DRAINING_FRAMES} frames into silence");
-    let worst = apart(&left, &restarted);
+    let worst = worst_delta(&left[0], &restarted[0]).max(worst_delta(&left[1], &restarted[1]));
     assert!(worst <= SAME, "a restart {DRAINING_FRAMES} frames into silence changed the limiter's draining tail by up to {worst:e}");
 }
 
@@ -396,7 +378,7 @@ fn eight_stacked_steep_bands_stay_within_the_line_and_the_eq_then_passes_sound_a
     assert!(loudest(&stacked_up, 0) <= line, "wanted eight stacked steep bands at Q {SHARPEST} and {TOP_HZ} Hz to stay within {LINE_DB} dB of the input's peak, got {:.1} dB over it", 20.0 * (loudest(&stacked_up, 0) / loudest(&input, 0)).log10());
     run(&mut effect, &calm, &input, &key, &UNIFORM);
     let heard = run(&mut effect, &calm, &input, &key, &UNIFORM);
-    let worst = apart(&heard, &input);
+    let worst = worst_delta(&heard[0], &input[0]).max(worst_delta(&heard[1], &input[1]));
     assert!(worst < RETURNED_WITHIN, "back at its defaults after eight stacked steep bands, the EQ is up to {worst:e} from its input");
 }
 

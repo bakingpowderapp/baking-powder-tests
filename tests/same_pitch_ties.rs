@@ -60,7 +60,7 @@ fn render(renderer: &mut Renderer, left: &mut Vec<f32>, end: usize) {
     }
 }
 
-fn step_peaks(voices: usize) -> (f32, f32) {
+pub(crate) fn step_peaks(voices: usize) -> (f32, f32) {
     let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
     renderer.patient();
     renderer.start_workers(0, || None);

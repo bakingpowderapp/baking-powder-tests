@@ -110,6 +110,13 @@ fn picked(app: &mut App) -> Vec<(usize, f64)> {
 }
 
 #[test]
+fn a_folded_groups_member_clips_are_painted_as_ink50_strips() {
+    let mut app = opened(&two(true), &[]);
+    let found = tones(&painted(&mut app), 2);
+    assert_eq!(found, vec![(0, Tone::Ink50), (1, Tone::Ink50)], "wanted the kick's and the snare's clips each painted as one Ink50 strip in the folded group's lane, none at Ink25");
+}
+
+#[test]
 fn every_member_clip_gets_a_strip_on_its_members_row() {
     let project = drums(vec![holding(&[KICK_BEAT, LATE_BEAT]), holding(&[SNARE_BEAT]), holding(&[HAT_BEAT, LATE_BEAT])], true);
     let mut app = opened(&project, &[]);

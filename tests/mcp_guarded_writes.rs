@@ -28,11 +28,6 @@ const A_FREAK: &str = r#"{"kind":"freak"}"#;
 const FREAK: &str = "freak";
 const AUDIO: &str = "audio";
 const CORE_ROW: usize = 1;
-const ON_THE_DELAY: Lane = (TRACK, DELAY_ROW, DELAY_LANE);
-const ON_THE_MASTER: Lane = (MASTER, MASTER_ROW, MASTER_LANE);
-
-type Lane = (&'static str, usize, &'static str);
-type Edit = fn(&mut Song) -> String;
 
 struct Song {
     app: App,
@@ -177,31 +172,13 @@ fn assert_refused(song: &mut Song, edit: &str, at: &str, since: &str) {
     assert!(after == before, "wanted the refused write to leave the song as it was, got {}", after.write());
 }
 
-fn rack_with_the_delay_swapped(song: &mut Song, instead: Option<&str>) -> String {
-    let path = format!("{TRACK}/rack");
-    let mut rack = song.list(&path);
-    rack.splice(DELAY_ROW..=DELAY_ROW, instead.map(|row| parsed(row, "the row in the delay's place")));
-    value_at(&path, &Json::Array(rack).write())
-}
-
 #[test]
-fn a_guarded_write_of_any_kind_is_refused_when_a_lane_on_a_row_it_replaces_changed_since_the_read() {
-    let writes: [(&str, &str, Lane, Edit); 8] = [
-        ("guard_row_preset", "a row preset", ON_THE_DELAY, |_| row_preset(TRACK, DELAY_ROW, CROSS)),
-        ("guard_master_preset", "a row preset on the master", ON_THE_MASTER, |_| row_preset(MASTER, MASTER_ROW, SEAR)),
-        ("guard_preview", "a preview of a row preset", ON_THE_DELAY, |_| format!(r#"{},"preview":true"#, row_preset(TRACK, DELAY_ROW, SEAR))),
-        ("guard_among_edits", "a row preset after another edit in one call", ON_THE_DELAY, |_| format!(r#""edits":[{{{}}},{{{}}}]"#, value_at(OTHER_GAIN, &WRITTEN_GAIN.to_string()), row_preset(TRACK, DELAY_ROW, SEAR))),
-        ("guard_whole_rack", "a whole rack holding a row preset", ON_THE_DELAY, |song| rack_with_the_delay_swapped(song, Some(&format!(r#"{{"preset":"{SEAR}"}}"#)))),
-        ("guard_plain_row", "a row", ON_THE_DELAY, |_| value_at(&format!("{TRACK}/rack/{DELAY_ROW}"), A_FREAK)),
-        ("guard_plain_kind", "a row's kind", ON_THE_DELAY, |_| value_at(&format!("{TRACK}/rack/{DELAY_ROW}/kind"), &format!("\"{FREAK}\""))),
-        ("guard_plain_rack", "a whole rack that leaves the row out", ON_THE_DELAY, |song| rack_with_the_delay_swapped(song, None)),
-    ];
-    for (name, what, (host, row, param), edit) in writes {
-        let mut song = Song::read_after(name, &[]);
-        let lane = song.changes_lane(host, row, param);
-        let edit = edit(&mut song);
-        assert_refused(&mut song, &edit, &lane, &format!("it being {what} and a lane on the row it replaces having changed"));
-    }
+fn a_guarded_row_preset_is_refused_when_a_lane_on_its_row_changed_since_the_read() {
+    let mut song = Song::read_after("guard_lane_changed", &[]);
+    let lane = song.changes_lane(TRACK, DELAY_ROW, DELAY_LANE);
+    assert_refused(&mut song, &row_preset(TRACK, DELAY_ROW, CROSS), &lane, "a lane on the preset's row having changed");
+    let amount = song.amount(&format!("{TRACK}/lfos"), DELAY_ROW, DELAY_LANE);
+    assert_eq!(amount, Some(CHANGED_AMOUNT), "wanted the lane's changed amount kept, got {amount:?}");
 }
 
 #[test]
@@ -232,6 +209,37 @@ fn a_guarded_row_preset_is_refused_when_a_curve_it_would_drop_was_deleted_since_
     let curve = song.index(&curves, DELAY_ROW, DELAY_CURVE);
     song.changes(&format!("{curves}/{curve}"), "null");
     assert_refused(&mut song, &row_preset(TRACK, DELAY_ROW, SEAR), &curves, "a curve on the row it swaps having been deleted");
+}
+
+#[test]
+fn a_guarded_row_preset_on_the_master_is_refused_when_its_rows_lane_changed_since_the_read() {
+    let mut song = Song::read_after("guard_master_lane", &[]);
+    let lane = song.changes_lane(MASTER, MASTER_ROW, MASTER_LANE);
+    assert_refused(&mut song, &row_preset(MASTER, MASTER_ROW, SEAR), &lane, "a lane on the master row it swaps having changed");
+}
+
+#[test]
+fn a_guarded_preview_of_a_row_preset_is_refused_as_its_write_would_be() {
+    let mut song = Song::read_after("guard_preview", &[]);
+    let lane = song.changes_lane(TRACK, DELAY_ROW, DELAY_LANE);
+    assert_refused(&mut song, &format!(r#"{},"preview":true"#, row_preset(TRACK, DELAY_ROW, SEAR)), &lane, "a lane on the previewed preset's row having changed");
+}
+
+#[test]
+fn a_row_preset_among_other_edits_is_guarded_the_same_and_none_of_them_lands() {
+    let mut song = Song::read_after("guard_among_edits", &[]);
+    let lane = song.changes_lane(TRACK, DELAY_ROW, DELAY_LANE);
+    let edits = format!(r#""edits":[{{{}}},{{{}}}]"#, value_at(OTHER_GAIN, &WRITTEN_GAIN.to_string()), row_preset(TRACK, DELAY_ROW, SEAR));
+    assert_refused(&mut song, &edits, &lane, "a lane on the preset's row having changed");
+}
+
+#[test]
+fn a_row_preset_inside_a_whole_rack_is_guarded_the_same() {
+    let mut song = Song::read_after("guard_whole_rack", &[]);
+    let lane = song.changes_lane(TRACK, DELAY_ROW, DELAY_LANE);
+    let mut rack = song.list(&format!("{TRACK}/rack"));
+    rack[DELAY_ROW] = parsed(&format!(r#"{{"preset":"{SEAR}"}}"#), "the preset's row");
+    assert_refused(&mut song, &value_at(&format!("{TRACK}/rack"), &Json::Array(rack).write()), &lane, "a lane on the nested preset's row having changed");
 }
 
 #[test]
@@ -272,23 +280,37 @@ fn a_guarded_write_is_refused_when_its_own_path_changed_since_the_read() {
 }
 
 #[test]
-fn a_guarded_write_is_taken_when_only_another_tracks_gain_changed_and_counts_the_change() {
-    let (row, kind) = (format!("{TRACK}/rack/{DELAY_ROW}"), format!("{TRACK}/kind"));
-    let text = |text: &str| Json::String(String::from(text));
-    let writes = [
-        ("guard_other_path", String::from(TRACK_GAIN), WRITTEN_GAIN.to_string(), String::from(TRACK_GAIN), Json::Number(WRITTEN_GAIN)),
-        ("guard_row_elsewhere", row.clone(), String::from(A_FREAK), format!("{row}/kind"), text(FREAK)),
-        ("guard_track_kind_elsewhere", kind.clone(), text(AUDIO).write(), kind, text(AUDIO)),
-    ];
-    for (name, path, value, landed_at, wanted) in writes {
-        let mut song = Song::read_after(name, &[]);
-        song.changes(OTHER_GAIN, &CHANGED_GAIN.to_string());
-        let (failed, reply) = song.guarded(&value_at(&path, &value));
-        assert!(!failed, "wanted the guarded write of {path} taken, only another track's gain having changed since revision {}, got {reply}", song.read_at);
-        assert!(reply.contains(ONE_ELSEWHERE), "wanted the reply to the write of {path} to count the one change elsewhere, got {reply}");
-        let landed = (read(&mut song.app, &landed_at), read(&mut song.app, OTHER_GAIN).as_f64());
-        assert_eq!(landed, (wanted, Some(CHANGED_GAIN)), "wanted the write landed at {landed_at} and the other track's changed gain kept");
-    }
+fn a_guarded_write_is_taken_when_only_another_path_changed_and_counts_the_change() {
+    let mut song = Song::read_after("guard_other_path", &[]);
+    song.changes(OTHER_GAIN, &CHANGED_GAIN.to_string());
+    let (failed, reply) = song.guarded(&value_at(TRACK_GAIN, &WRITTEN_GAIN.to_string()));
+    assert!(!failed, "wanted the guarded write taken, only another path having changed since revision {}, got {reply}", song.read_at);
+    assert!(reply.contains(ONE_ELSEWHERE), "wanted the reply to count the one change elsewhere, got {reply}");
+    let gains = (read(&mut song.app, TRACK_GAIN).as_f64(), read(&mut song.app, OTHER_GAIN).as_f64());
+    assert_eq!(gains, (Some(WRITTEN_GAIN), Some(CHANGED_GAIN)), "wanted the written gain landed and the other track's changed gain kept, got {gains:?}");
+}
+
+#[test]
+fn a_guarded_write_of_a_row_is_refused_when_a_lane_it_would_drop_changed_since_the_read() {
+    let mut song = Song::read_after("guard_plain_row", &[]);
+    let lane = song.changes_lane(TRACK, DELAY_ROW, DELAY_LANE);
+    assert_refused(&mut song, &value_at(&format!("{TRACK}/rack/{DELAY_ROW}"), A_FREAK), &lane, "a lane on the row it replaces having changed");
+}
+
+#[test]
+fn a_guarded_write_of_a_rows_kind_is_refused_when_a_lane_it_would_drop_changed_since_the_read() {
+    let mut song = Song::read_after("guard_plain_kind", &[]);
+    let lane = song.changes_lane(TRACK, DELAY_ROW, DELAY_LANE);
+    assert_refused(&mut song, &value_at(&format!("{TRACK}/rack/{DELAY_ROW}/kind"), &format!("\"{FREAK}\"")), &lane, "a lane on the row whose kind it changes having changed");
+}
+
+#[test]
+fn a_guarded_write_of_a_whole_rack_is_refused_when_a_lane_on_a_row_it_leaves_out_changed_since_the_read() {
+    let mut song = Song::read_after("guard_plain_rack", &[]);
+    let lane = song.changes_lane(TRACK, DELAY_ROW, DELAY_LANE);
+    let mut rack = song.list(&format!("{TRACK}/rack"));
+    rack.remove(DELAY_ROW);
+    assert_refused(&mut song, &value_at(&format!("{TRACK}/rack"), &Json::Array(rack).write()), &lane, "a lane on a row the written rack leaves out having changed");
 }
 
 #[test]
@@ -303,9 +325,33 @@ fn a_guarded_write_of_a_whole_rack_that_keeps_its_rows_is_taken_and_a_lane_chang
 }
 
 #[test]
+fn a_guarded_write_of_a_row_is_taken_when_only_another_tracks_gain_changed_since_the_read() {
+    let mut song = Song::read_after("guard_row_elsewhere", &[]);
+    song.changes(OTHER_GAIN, &CHANGED_GAIN.to_string());
+    let row = format!("{TRACK}/rack/{DELAY_ROW}");
+    let (failed, reply) = song.guarded(&value_at(&row, A_FREAK));
+    assert!(!failed, "wanted the guarded write of the row taken, only another track's gain having changed since revision {}, got {reply}", song.read_at);
+    assert!(reply.contains(ONE_ELSEWHERE), "wanted the reply to count the one change elsewhere, got {reply}");
+    let kind = read(&mut song.app, &format!("{row}/kind"));
+    assert_eq!(kind.as_str(), Some(FREAK), "wanted the row written as a freak, got {}", kind.write());
+}
+
+#[test]
 fn a_guarded_write_of_a_tracks_kind_is_refused_when_a_row_it_would_drop_changed_since_the_read() {
     let mut song = Song::read_after("guard_track_kind", &[]);
     let level = format!("{TRACK}/rack/{CORE_ROW}/level");
     song.changes(&level, &CHANGED_GAIN.to_string());
     assert_refused(&mut song, &value_at(&format!("{TRACK}/kind"), &format!("\"{AUDIO}\"")), &level, "the Core an audio track drops having changed");
+}
+
+#[test]
+fn a_guarded_write_of_a_tracks_kind_is_taken_when_only_another_tracks_gain_changed_since_the_read() {
+    let mut song = Song::read_after("guard_track_kind_elsewhere", &[]);
+    song.changes(OTHER_GAIN, &CHANGED_GAIN.to_string());
+    let kind = format!("{TRACK}/kind");
+    let (failed, reply) = song.guarded(&value_at(&kind, &format!("\"{AUDIO}\"")));
+    assert!(!failed, "wanted the guarded write of the track's kind taken, only another track's gain having changed since revision {}, got {reply}", song.read_at);
+    assert!(reply.contains(ONE_ELSEWHERE), "wanted the reply to count the one change elsewhere, got {reply}");
+    let kept = read(&mut song.app, &kind);
+    assert_eq!(kept.as_str(), Some(AUDIO), "wanted the track turned to audio, got {}", kept.write());
 }

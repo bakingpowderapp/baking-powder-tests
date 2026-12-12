@@ -265,7 +265,7 @@ fn a_noise_burst_into_a_long_shimmer_rises_no_more_than_19_db_and_settles_near_p
 #[test]
 fn a_held_input_into_a_building_tank_rises_no_more_than_19_db_over_it() {
     let building = [small(Tank::Hall), small(Tank::Plate), long(Tank::Hall), shimmering(Tank::Hall, HALF_SHIMMER, SHORTER_STILL)];
-    let cases: Vec<(Reverb, Input, f32)> = building.into_iter().flat_map(|reverb| [Input::Sweep, Input::Noise, Input::Chord].into_iter().flat_map(move |input| [0.0, QUIET_DBFS].map(|dbfs| (reverb, input, dbfs)))).collect();
+    let cases: Vec<(Reverb, Input, f32)> = building.into_iter().flat_map(|reverb| [Input::Sweep, Input::Noise, Input::Chord].into_iter().flat_map(move |input| [(reverb, input, 0.0), (reverb, input, QUIET_DBFS)])).collect();
     let loud: Vec<String> = side_by_side(&cases, |(reverb, input, dbfs)| {
         let peak = loudest(&played(&slot(*reverb), &fed(*input, *dbfs, HELD_SECONDS)));
         let most = (dbfs + OVER_THE_INPUT_DB).max(FLOOR_DBFS);
@@ -336,15 +336,15 @@ fn under_the_bound() -> Vec<(String, Vec<Reverb>)> {
     factory.chain(plain).collect()
 }
 
-fn rendered(rows: &[Reverb], inputs: &[Stereo]) -> u64 {
-    rows.iter().flat_map(|reverb| inputs.iter().map(|input| played(&slot(*reverb), input))).fold(FNV_OFFSET, |hash, heard| fingerprint(&heard, hash))
+fn rendered(rows: &[Reverb]) -> u64 {
+    let inputs = [(Input::Click, 0.0), (Input::Burst, 0.0), (Input::Chord, 0.0), (Input::Burst, HOT_DBFS)];
+    rows.iter().flat_map(|reverb| inputs.map(|(input, dbfs)| (*reverb, input, dbfs))).fold(FNV_OFFSET, |hash, (reverb, input, dbfs)| fingerprint(&played(&slot(reverb), &fed(input, dbfs, RENDER_SECONDS)), hash))
 }
 
 #[test]
 fn every_factory_reverb_and_plain_tanks_render_as_they_did_before_the_bound() {
     let cases = under_the_bound();
-    let inputs = [(Input::Click, 0.0), (Input::Burst, 0.0), (Input::Chord, 0.0), (Input::Burst, HOT_DBFS)].map(|(input, dbfs)| fed(input, dbfs, RENDER_SECONDS));
-    let hashes = side_by_side(&cases, |(_, rows)| rendered(rows, &inputs));
+    let hashes = side_by_side(&cases, |(_, rows)| rendered(rows));
     let changed: Vec<String> = cases
         .iter()
         .zip(hashes)

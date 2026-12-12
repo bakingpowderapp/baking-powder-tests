@@ -16,6 +16,7 @@ const FILE_BEATS: i32 = 2;
 const FRAMES: usize = 36_000;
 const LIMITER: usize = 71;
 const LINEAR: usize = 431;
+const EXACT: f32 = 1e-6;
 const CLOSE: f32 = 1e-4;
 const SHOWN: usize = 8;
 const PITCHES: [u8; 3] = [48, 60, 72];
@@ -114,6 +115,24 @@ fn onsets(out: &[f32]) -> Vec<usize> {
 
 fn on_grid(at: &[usize], wanted: &[usize]) -> bool {
     at.len() == wanted.len() && at.iter().zip(wanted).all(|(got, want)| got.abs_diff(*want) <= WITHIN)
+}
+
+#[test]
+fn a_dry_click_and_one_through_a_limiter_land_as_one() {
+    let n = beat_frame(CLICK_BEAT);
+    let (out, output) = render(&audio_project(vec![clicking(Vec::new()), clicking(vec![limiter()])]), &[click_wave()]);
+    assert_eq!(output, LIMITER, "wanted the output latency at {LIMITER}, got {output}");
+    one_click(&out, n + LIMITER, 2.0 * QUARTER, EXACT, "a dry track beside a limited one");
+    nothing_at(&out, [n, n + 2 * LIMITER], EXACT, "a dry track beside a limited one");
+}
+
+#[test]
+fn a_dry_click_and_one_through_a_linear_crossover_land_as_one() {
+    let n = beat_frame(CLICK_BEAT);
+    let (out, output) = render(&audio_project(vec![clicking(Vec::new()), clicking(vec![linear_crossover()])]), &[click_wave()]);
+    assert_eq!(output, LINEAR, "wanted the output latency at {LINEAR}, got {output}");
+    one_click(&out, n + LINEAR, 2.0 * QUARTER, CLOSE, "a dry track beside a linear crossover");
+    nothing_at(&out, [n, n + 2 * LINEAR], CLOSE, "a dry track beside a linear crossover");
 }
 
 #[test]

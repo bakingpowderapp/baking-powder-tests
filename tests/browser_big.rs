@@ -168,7 +168,7 @@ fn a_file_pressed_and_moved_in_the_big_browser_starts_no_drag_and_the_browser_st
     small.event(Event::Down { x, y, clicks: 1 });
     small.event(Event::Move { x, y: y + LIFT });
     small.event(Event::Move { x: WIDTH + LIFT, y: y + LIFT });
-    assert!(small.take_requests().iter().any(|request| matches!(request, Request::Drag { .. })), "wanted a file pressed and moved out of the window from the panel handed to the system to drag");
+    assert!(small.take_requests().iter().any(|request| matches!(request, Request::Drag { .. })), "wanted a file pressed and moved out of the window from the panel handed to the system to drag, as before");
 }
 
 #[test]

@@ -7,7 +7,7 @@ use bp::fx::{Kind, Params, Slot};
 use bp::project::{Clip, Note, Project, Row, TICKS_PER_BEAT, VELOCITY};
 use support::{BLOCK, SAMPLE_RATE, core_layer, midi};
 
-const SECONDS: f64 = 1.1;
+const SECONDS: f64 = 3.0;
 const TOLERANCE: f32 = 1e-5;
 const AUDIBLE: f32 = 1e-4;
 
@@ -18,7 +18,7 @@ fn song() -> Project {
     let delay = Row::Effect(Slot { params: Params::Delay(Delay { mode: DelayMode::Clean, time_l_ms: 500.0, time_r_ms: 500.0, feedback: 0.0, forward: 0.0, reverse: 1.0, ..Delay::DEFAULT }), ..Slot::new(Kind::Delay) });
     let mut project = Project::new();
     project.tracks[0].rack = vec![midi(Arp::DEFAULT), Row::Core(core_layer(0.1, patch)), delay];
-    project.tracks[0].clips = vec![Clip { start: 0, length: 4 * TICKS_PER_BEAT, label: String::new(), notes: vec![Note { pitch: 69, start: 2.0, length: 2.0, velocity: VELOCITY, articulation: Articulation::PLAIN }], file: None }];
+    project.tracks[0].clips = vec![Clip { start: 0, length: 8 * TICKS_PER_BEAT, label: String::new(), notes: vec![Note { pitch: 69, start: 4.0, length: 2.0, velocity: VELOCITY, articulation: Articulation::PLAIN }], file: None }];
     project
 }
 
@@ -49,9 +49,9 @@ fn render(mut project: Project, relanding: Option<usize>) -> Vec<f32> {
 #[test]
 fn a_vision_landing_mid_echo_keeps_its_level() {
     let expected = render(song(), None);
-    let at = (SAMPLE_RATE * 0.75) as usize;
+    let at = (SAMPLE_RATE * 1.75) as usize;
     let heard = render(song(), Some(at));
-    let (from, to) = ((SAMPLE_RATE * 0.6) as usize, SAMPLE_RATE as usize);
+    let (from, to) = ((SAMPLE_RATE * 1.6) as usize, (SAMPLE_RATE * 2.0) as usize);
     let peak = expected[from..to].iter().fold(0.0f32, |peak, x| peak.max(x.abs()));
     assert!(peak > AUDIBLE, "the echo before the note should be audible at frames {from}..{to}, peak {peak}");
     let (frame, delta) = (from..to).map(|frame| (frame, (heard[frame] - expected[frame]).abs())).max_by(|a, b| a.1.total_cmp(&b.1)).expect("a listening window");

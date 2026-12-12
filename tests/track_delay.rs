@@ -18,10 +18,10 @@ const QUIET_CLICK: i16 = 2_048;
 const LEVEL: f32 = 0.25;
 const QUIET: f32 = 0.0625;
 const TONE_HZ: f64 = 1_000.0;
-const WAVE_SECONDS: usize = 2;
-const CLIP_BEATS: i32 = 4;
-const SPAN_BEATS: i32 = 1;
-const LISTEN: usize = 16_000;
+const WAVE_SECONDS: usize = 10;
+const CLIP_BEATS: i32 = 16;
+const SPAN_BEATS: i32 = 4;
+const LISTEN: usize = 40_000;
 const AT: usize = 10_000;
 const EDGE: usize = 200;
 const TEN_MS: f32 = 10.0;
@@ -619,7 +619,7 @@ fn delay_ms_reads_and_writes_through_the_mcp_clamped_with_the_plan_following() {
 }
 
 #[test]
-fn delays_under_half_a_sample_plan_and_render_bit_for_bit_as_delays_at_zero() {
+fn every_delay_at_zero_plans_and_renders_exactly_as_before() {
     let waves = [clicks_at(QUIET_CLICK, &[AT])];
     let still = everything([0.0; 6]);
     let timing = Timing::of(&still, SAMPLE_RATE);

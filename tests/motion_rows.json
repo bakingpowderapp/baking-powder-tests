@@ -1,0 +1,1916 @@
+[
+  {
+    "label": "Instruments/Basses/Churn.json rack row 2",
+    "bpm": 96,
+    "bank": "Instruments/Basses/Churn.json",
+    "index": 2,
+    "hash": "0x01cb0baa82a3b87c",
+    "row": {
+      "kind": "motion",
+      "wet": 0.5,
+      "bandCount": 1,
+      "bands": [
+        {
+          "mode": "phaser",
+          "phaser": {
+            "stages": 4,
+            "sync": false,
+            "division": "1/4",
+            "rateHz": 0.11,
+            "depthOctaves": 0.6,
+            "centerHz": 1300,
+            "spread": 0.3,
+            "feedback": 0.2
+          }
+        },
+        {},
+        {},
+        {}
+      ]
+    },
+    "lfos": [{
+      "row": 2,
+      "param": "bands[0].phaser.centerHz",
+      "amount": 0.29,
+      "center": 1300,
+      "tempoSync": false,
+      "rateHz": 0.9,
+      "shape": "walk"
+    }]
+  },
+  {
+    "label": "Instruments/Basses/Churn.json rack row 3",
+    "bpm": 96,
+    "bank": "Instruments/Basses/Churn.json",
+    "index": 3,
+    "hash": "0x7c60a807e8caa3a8",
+    "row": {
+      "kind": "motion",
+      "wet": 0.5,
+      "bandCount": 1,
+      "bands": [
+        {
+          "mode": "flanger",
+          "flanger": {
+            "mode": "standard",
+            "peakPolarity": true,
+            "sync": false,
+            "division": "1/4",
+            "rateHz": 0.07,
+            "depth": 0,
+            "centerMs": 1.25,
+            "spread": 0.2,
+            "feedback": 0.3
+          }
+        },
+        {},
+        {},
+        {}
+      ]
+    },
+    "lfos": [{
+      "row": 3,
+      "param": "bands[0].flanger.centerMs",
+      "amount": 0.32,
+      "center": 1.25,
+      "tempoSync": false,
+      "rateHz": 1.3,
+      "shape": "walk"
+    }]
+  },
+  {
+    "label": "Instruments/Basses/Growl.json rack row 2",
+    "bpm": 96,
+    "bank": "Instruments/Basses/Growl.json",
+    "index": 2,
+    "hash": "0xb1cf52e28c1db95d",
+    "row": {
+      "kind": "motion",
+      "wet": 0.45,
+      "bandCount": 1,
+      "bands": [
+        {
+          "mode": "chorus",
+          "chorus": {"mode": "standard", "sync": false, "division": "1/4", "rateHz": 0.6, "depth": 0.5, "filter1": {"on": true, "cutoffHz": 160}, "width": 1.2}
+        },
+        {},
+        {},
+        {}
+      ]
+    }
+  },
+  {
+    "label": "Instruments/Basses/Moss.json rack row 2",
+    "bpm": 96,
+    "bank": "Instruments/Basses/Moss.json",
+    "index": 2,
+    "hash": "0x6e9f7d4d16489853",
+    "row": {
+      "kind": "motion",
+      "wet": 0.3,
+      "bandCount": 1,
+      "bands": [
+        {
+          "mode": "chorus",
+          "chorus": {"mode": "standard", "sync": false, "division": "1/4", "rateHz": 0.31, "depth": 0.525, "centerMs": 6.4}
+        },
+        {},
+        {},
+        {}
+      ]
+    }
+  },
+  {
+    "label": "Instruments/Leads/Banshee.json rack row 4",
+    "bpm": 96,
+    "bank": "Instruments/Leads/Banshee.json",
+    "index": 4,
+    "hash": "0x8663ab0c211c20a1",
+    "row": {
+      "kind": "motion",
+      "wet": 0.5,
+      "bandCount": 1,
+      "bands": [
+        {
+          "mode": "chorus",
+          "chorus": {"mode": "standard", "sync": false, "division": "1/4", "rateHz": 0.17, "depth": 0, "centerMs": 40, "feedback": 0.9}
+        },
+        {},
+        {},
+        {}
+      ]
+    }
+  },
+  {
+    "label": "Instruments/Leads/Mural.json rack row 1",
+    "bpm": 96,
+    "bank": "Instruments/Leads/Mural.json",
+    "index": 1,
+    "hash": "0x576406d873b6ac80",
+    "row": {
+      "kind": "motion",
+      "wet": 0.3526,
+      "bandCount": 1,
+      "bands": [
+        {
+          "mode": "chorus",
+          "chorus": {
+            "mode": "classic",
+            "sync": false,
+            "division": "1/4",
+            "rateHz": 0.874,
+            "depth": 0.306,
+            "centerMs": 11.84,
+            "spread": 0.5,
+            "startPhase": 0.335,
+            "filter2": {"cutoffHz": 20000},
+            "width": 1.15
+          }
+        },
+        {},
+        {},
+        {}
+      ]
+    }
+  },
+  {
+    "label": "Instruments/Leads/Mural.json rack row 2",
+    "bpm": 96,
+    "bank": "Instruments/Leads/Mural.json",
+    "index": 2,
+    "hash": "0x667426323038cebe",
+    "row": {
+      "kind": "motion",
+      "wet": 0.3526,
+      "bandCount": 1,
+      "bands": [
+        {
+          "mode": "chorus",
+          "chorus": {
+            "mode": "classic",
+            "sync": false,
+            "division": "1/4",
+            "rateHz": 0.874,
+            "depth": 0.2045,
+            "centerMs": 17.89,
+            "spread": 0.5,
+            "startPhase": 0.215,
+            "filter2": {"cutoffHz": 20000},
+            "width": 1.15
+          }
+        },
+        {},
+        {},
+        {}
+      ]
+    }
+  },
+  {
+    "label": "Instruments/Leads/Siren.json rack row 4",
+    "bpm": 96,
+    "bank": "Instruments/Leads/Siren.json",
+    "index": 4,
+    "hash": "0x4c78c332ac47a26f",
+    "row": {
+      "kind": "motion",
+      "wet": 0.1452,
+      "bandCount": 1,
+      "bands": [
+        {
+          "mode": "chorus",
+          "chorus": {
+            "mode": "standard",
+            "sync": false,
+            "division": "1/4",
+            "rateHz": 0.841,
+            "depth": 0.675,
+            "centerMs": 12.48,
+            "farCenterMs": 20.85,
+            "spread": 0.5,
+            "startPhase": 0.19,
+            "width": 0.7,
+            "crossfade": true
+          }
+        },
+        {},
+        {},
+        {}
+      ]
+    }
+  },
+  {
+    "label": "Instruments/Leads/Spire.json rack row 2",
+    "bpm": 96,
+    "bank": "Instruments/Leads/Spire.json",
+    "index": 2,
+    "hash": "0x4b175f9f42794c5f",
+    "row": {
+      "kind": "motion",
+      "wet": 0.115,
+      "bandCount": 1,
+      "bands": [
+        {
+          "mode": "chorus",
+          "chorus": {
+            "mode": "standard",
+            "sync": false,
+            "division": "1/4",
+            "rateHz": 0.306,
+            "depth": 1,
+            "centerMs": 29.92,
+            "spread": 0.5,
+            "startPhase": 0.326,
+            "width": 0.525,
+            "crossfade": true,
+            "dual": true
+          }
+        },
+        {},
+        {},
+        {}
+      ]
+    }
+  },
+  {
+    "label": "Instruments/Leads/Square.json rack row 2",
+    "bpm": 96,
+    "bank": "Instruments/Leads/Square.json",
+    "index": 2,
+    "hash": "0x605ea74346288ff9",
+    "row": {
+      "kind": "motion",
+      "wet": 0.181,
+      "bandCount": 1,
+      "bands": [
+        {
+          "mode": "chorus",
+          "chorus": {
+            "mode": "standard",
+            "sync": false,
+            "division": "1/4",
+            "rateHz": 4.014,
+            "depth": 0.077,
+            "centerMs": 40,
+            "spread": 0.5,
+            "startPhase": 0.326,
+            "width": 0.481,
+            "crossfade": true,
+            "dual": true
+          }
+        },
+        {},
+        {},
+        {}
+      ]
+    }
+  },
+  {
+    "label": "Instruments/Sequences/Acid Spring.json rack row 3",
+    "bpm": 96,
+    "bank": "Instruments/Sequences/Acid Spring.json",
+    "index": 3,
+    "hash": "0xdc735e4a9cf9658e",
+    "row": {
+      "kind": "motion",
+      "wet": 0.33,
+      "bandCount": 1,
+      "bands": [
+        {
+          "mode": "chorus",
+          "chorus": {
+            "mode": "standard",
+            "sync": false,
+            "division": "1/4",
+            "rateHz": 0.29,
+            "depth": 0.35,
+            "centerMs": 4.6,
+            "spread": 0.5,
+            "feedback": 0.9,
+            "width": 0.8
+          }
+        },
+        {},
+        {},
+        {}
+      ]
+    }
+  },
+  {
+    "label": "Instruments/Sequences/Levity.json rack row 4",
+    "bpm": 96,
+    "bank": "Instruments/Sequences/Levity.json",
+    "index": 4,
+    "hash": "0xe51c6a735116f3ae",
+    "row": {
+      "kind": "motion",
+      "wet": 0.9,
+      "bandCount": 1,
+      "bands": [
+        {
+          "mode": "chorus",
+          "chorus": {"mode": "classic", "sync": false, "division": "1/4", "rateHz": 0.7, "depth": 0.15, "centerMs": 2.1, "filter2": {"cutoffHz": 10000}, "width": 1.5}
+        },
+        {},
+        {},
+        {}
+      ]
+    }
+  },
+  {
+    "label": "Instruments/Sequences/Orbit.json rack row 3",
+    "bpm": 96,
+    "bank": "Instruments/Sequences/Orbit.json",
+    "index": 3,
+    "hash": "0x430a006ef49a22e5",
+    "row": {
+      "kind": "motion",
+      "wet": 0.446,
+      "bandCount": 1,
+      "bands": [
+        {
+          "mode": "chorus",
+          "chorus": {"mode": "standard", "sync": false, "division": "1/4", "rateHz": 0.223, "depth": 0.52, "centerMs": 6.06, "spread": 0.5}
+        },
+        {},
+        {},
+        {}
+      ]
+    }
+  },
+  {
+    "label": "Instruments/Sequences/Orbit.json rack row 4",
+    "bpm": 96,
+    "bank": "Instruments/Sequences/Orbit.json",
+    "index": 4,
+    "hash": "0xcaf3d6af8e2027ee",
+    "row": {
+      "kind": "motion",
+      "wet": 0.446,
+      "bandCount": 1,
+      "bands": [
+        {
+          "mode": "chorus",
+          "chorus": {
+            "mode": "standard",
+            "sync": false,
+            "division": "1/4",
+            "rateHz": 0.223,
+            "depth": 0.52,
+            "centerMs": 9.08,
+            "spread": 0.5,
+            "startPhase": 0.5
+          }
+        },
+        {},
+        {},
+        {}
+      ]
+    }
+  },
+  {
+    "label": "Instruments/Sequences/Summer Fun.json rack row 2",
+    "bpm": 96,
+    "bank": "Instruments/Sequences/Summer Fun.json",
+    "index": 2,
+    "hash": "0x6a86724779fd0ae3",
+    "row": {
+      "kind": "motion",
+      "wet": 0.55,
+      "bandCount": 1,
+      "bands": [
+        {
+          "mode": "chorus",
+          "chorus": {"mode": "standard", "sync": false, "division": "1/4", "rateHz": 1.2, "depth": 0.22, "centerMs": 2.95}
+        },
+        {},
+        {},
+        {}
+      ]
+    }
+  },
+  {
+    "label": "Instruments/Sequences/Wonky Town.json rack row 5",
+    "bpm": 96,
+    "bank": "Instruments/Sequences/Wonky Town.json",
+    "index": 5,
+    "hash": "0x6bd27ed0999ce1ae",
+    "row": {
+      "kind": "motion",
+      "wet": 0.7,
+      "bandCount": 1,
+      "bands": [
+        {
+          "mode": "chorus",
+          "chorus": {
+            "mode": "standard",
+            "sync": false,
+            "division": "1/4",
+            "rateHz": 0.65,
+            "depth": 0.62,
+            "centerMs": 4.93,
+            "startPhase": 0.25,
+            "width": 1.15
+          }
+        },
+        {},
+        {},
+        {}
+      ]
+    }
+  },
+  {
+    "label": "Instruments/Plucks/Amber.json rack row 4",
+    "bpm": 96,
+    "bank": "Instruments/Plucks/Amber.json",
+    "index": 4,
+    "hash": "0xab6a8f3810f6d780",
+    "row": {
+      "kind": "motion",
+      "wet": 0.69928,
+      "bandCount": 1,
+      "bands": [
+        {
+          "mode": "chorus",
+          "chorus": {
+            "mode": "standard",
+            "sync": true,
+            "division": "16/1",
+            "rateHz": 0.5,
+            "depth": 2.7666,
+            "centerMs": 18.31,
+            "farCenterMs": 33.73,
+            "spread": 0.5,
+            "startPhase": 0.99922,
+            "filter2": {"cutoffHz": 20000},
+            "trimDb": -3.912,
+            "crossfade": true
+          }
+        },
+        {},
+        {},
+        {}
+      ]
+    }
+  },
+  {
+    "label": "Instruments/Keys/Chapel.json rack row 1",
+    "bpm": 96,
+    "bank": "Instruments/Keys/Chapel.json",
+    "index": 1,
+    "hash": "0xefa537b9b7bfe18e",
+    "row": {
+      "kind": "motion",
+      "wet": 0.78,
+      "bandCount": 1,
+      "bands": [
+        {
+          "mode": "chorus",
+          "chorus": {
+            "mode": "classic",
+            "sync": false,
+            "division": "1/4",
+            "rateHz": 1.927,
+            "depth": 0.0776,
+            "centerMs": 6.743,
+            "spread": 0.5,
+            "filter2": {"cutoffHz": 20000},
+            "crossfade": true
+          }
+        },
+        {},
+        {},
+        {}
+      ]
+    }
+  },
+  {
+    "label": "Instruments/Keys/Lumen.json rack row 1",
+    "bpm": 96,
+    "bank": "Instruments/Keys/Lumen.json",
+    "index": 1,
+    "hash": "0xec4e1786880cebc6",
+    "row": {
+      "kind": "motion",
+      "wet": 0.22,
+      "bandCount": 1,
+      "bands": [
+        {
+          "mode": "chorus",
+          "chorus": {
+            "mode": "standard",
+            "sync": false,
+            "division": "1/4",
+            "rateHz": 1.907,
+            "depth": 0.1479,
+            "centerMs": 4.066,
+            "spread": 0.5,
+            "startPhase": 0.326,
+            "width": 0.78,
+            "crossfade": true,
+            "dual": true
+          }
+        },
+        {},
+        {},
+        {}
+      ]
+    }
+  },
+  {
+    "label": "Instruments/Keys/Organ.json rack row 3",
+    "bpm": 96,
+    "bank": "Instruments/Keys/Organ.json",
+    "index": 3,
+    "hash": "0x3a8927f7ed6d4c15",
+    "row": {
+      "kind": "motion",
+      "wet": 0.2667,
+      "bandCount": 1,
+      "bands": [
+        {
+          "mode": "chorus",
+          "chorus": {
+            "mode": "standard",
+            "sync": false,
+            "division": "1/4",
+            "rateHz": 0.305,
+            "depth": 0.25,
+            "centerMs": 4.9,
+            "spread": 0.5,
+            "startPhase": 0.326,
+            "width": 0,
+            "crossfade": true,
+            "dual": true
+          }
+        },
+        {},
+        {},
+        {}
+      ]
+    }
+  },
+  {
+    "label": "Effects/Motion/Stereo Widener 1.json",
+    "bpm": 96,
+    "bank": "Effects/Motion/Stereo Widener 1.json",
+    "hash": "0x22d4e029ad8450de",
+    "preset": {
+  "kind": "motion",
+  "description": "Slow warm stereo chorus that widens keys, pads and leads",
+  "wet": 0.5921,
+  "bandCount": 1,
+  "bands": [
+    {
+      "mode": "chorus",
+      "chorus": {
+        "mode": "standard",
+        "sync": false,
+        "division": "1/4",
+        "rateHz": 0.39986,
+        "depth": 0.39004,
+        "centerMs": 3.2481,
+        "filter1": {"on": true, "cutoffHz": 26},
+        "filter2": {"cutoffHz": 4000},
+        "trimDb": 4.47,
+        "crossfade": true
+      }
+    },
+    {},
+    {},
+    {}
+  ]
+}
+  },
+  {
+    "label": "Effects/Motion/Stereo Widener 2.json",
+    "bpm": 96,
+    "bank": "Effects/Motion/Stereo Widener 2.json",
+    "hash": "0xa211425f4148b5ad",
+    "preset": {
+  "kind": "motion",
+  "description": "Quick warbling warm stereo chorus that widens keys, pads and leads",
+  "wet": 0.5904,
+  "bandCount": 1,
+  "bands": [
+    {
+      "mode": "chorus",
+      "chorus": {
+        "mode": "standard",
+        "sync": false,
+        "division": "1/4",
+        "rateHz": 0.8298,
+        "depth": 0.42,
+        "centerMs": 3.4984,
+        "startPhase": 0.5,
+        "filter1": {"on": true, "cutoffHz": 26.35},
+        "filter2": {"cutoffHz": 4000},
+        "trimDb": 4.438,
+        "crossfade": true
+      }
+    },
+    {},
+    {},
+    {}
+  ]
+}
+  },
+  {
+    "label": "Instruments/Chords/Airy.json rack row 3",
+    "bpm": 96,
+    "bank": "Instruments/Chords/Airy.json",
+    "index": 3,
+    "hash": "0x4cf4227dead047d1",
+    "row": {
+      "kind": "motion",
+      "wet": 0.67,
+      "bandCount": 1,
+      "bands": [
+        {
+          "mode": "chorus",
+          "chorus": {"mode": "ensemble", "sync": false, "division": "1/4", "rateHz": 0.4, "depth": 0.77, "filter2": {"cutoffHz": 14000}}
+        },
+        {},
+        {},
+        {}
+      ]
+    }
+  },
+  {
+    "label": "Instruments/Chords/Haze.json rack row 1",
+    "bpm": 96,
+    "bank": "Instruments/Chords/Haze.json",
+    "index": 1,
+    "hash": "0xc340afb024469c00",
+    "row": {
+      "kind": "motion",
+      "wet": 0.97,
+      "bandCount": 1,
+      "bands": [
+        {
+          "mode": "chorus",
+          "chorus": {"mode": "standard", "sync": false, "division": "1/4", "rateHz": 0.079, "depth": 0.75, "centerMs": 2.87, "filter1": {"on": true, "cutoffHz": 65}}
+        },
+        {},
+        {},
+        {}
+      ]
+    }
+  },
+  {
+    "label": "Instruments/Chords/Summit.json rack row 3",
+    "bpm": 96,
+    "bank": "Instruments/Chords/Summit.json",
+    "index": 3,
+    "hash": "0xfa43d0d66502ebb0",
+    "row": {
+      "kind": "motion",
+      "wet": 0.283,
+      "bandCount": 1,
+      "bands": [
+        {
+          "mode": "chorus",
+          "chorus": {
+            "mode": "standard",
+            "sync": false,
+            "division": "1/4",
+            "rateHz": 0.4875,
+            "depth": 1,
+            "centerMs": 34,
+            "filter2": {"cutoffHz": 4000},
+            "crossfade": true
+          }
+        },
+        {},
+        {},
+        {}
+      ]
+    }
+  },
+  {
+    "label": "Instruments/Effects/Afterburner.json rack row 3",
+    "bpm": 96,
+    "bank": "Instruments/Effects/Afterburner.json",
+    "index": 3,
+    "hash": "0x8de4d858d30d446c",
+    "row": {
+      "kind": "motion",
+      "wet": 0.25,
+      "bandCount": 1,
+      "bands": [
+        {
+          "mode": "flanger",
+          "flanger": {
+            "mode": "standard",
+            "shape": "sine",
+            "sync": false,
+            "division": "1/4",
+            "rateHz": 0.08,
+            "depth": 0.149,
+            "centerMs": 4.4138,
+            "spread": 1,
+            "startPhase": 0.004,
+            "feedback": 1
+          }
+        },
+        {},
+        {},
+        {}
+      ]
+    }
+  },
+  {
+    "label": "Instruments/Effects/Approach.json rack row 4",
+    "bpm": 96,
+    "bank": "Instruments/Effects/Approach.json",
+    "index": 4,
+    "hash": "0x9930a5151b1019c7",
+    "row": {
+      "kind": "motion",
+      "wet": 0.5,
+      "bandCount": 1,
+      "bands": [
+        {
+          "mode": "chorus",
+          "chorus": {
+            "mode": "standard",
+            "sync": false,
+            "division": "1/4",
+            "rateHz": 0.608,
+            "depth": 0.1203,
+            "centerMs": 8.8,
+            "spread": 0.5,
+            "startPhase": 0.75,
+            "crossfade": true,
+            "dual": true
+          }
+        },
+        {},
+        {},
+        {}
+      ]
+    }
+  },
+  {
+    "label": "Instruments/Effects/Avalanche.json rack row 2",
+    "bpm": 96,
+    "bank": "Instruments/Effects/Avalanche.json",
+    "index": 2,
+    "hash": "0x0f379084db5e4131",
+    "row": {
+      "kind": "motion",
+      "wet": 0.55,
+      "bandCount": 1,
+      "bands": [
+        {
+          "mode": "phaser",
+          "phaser": {
+            "stages": 6,
+            "sync": true,
+            "division": "4/1",
+            "rateHz": 0.5,
+            "depthOctaves": 21.5,
+            "centerHz": 453,
+            "stageClamp": true,
+            "spread": 0,
+            "stageSpreadOctaves": 2.8,
+            "startPhase": 0.415,
+            "feedback": 0.2
+          }
+        },
+        {},
+        {},
+        {}
+      ]
+    }
+  },
+  {
+    "label": "Instruments/Effects/Avalanche.json rack row 3",
+    "bpm": 96,
+    "bank": "Instruments/Effects/Avalanche.json",
+    "index": 3,
+    "hash": "0x0f379084db5e4131",
+    "row": {
+      "kind": "motion",
+      "wet": 0.55,
+      "bandCount": 1,
+      "bands": [
+        {
+          "mode": "phaser",
+          "phaser": {
+            "stages": 6,
+            "sync": true,
+            "division": "4/1",
+            "rateHz": 0.5,
+            "depthOctaves": 21.5,
+            "centerHz": 453,
+            "stageClamp": true,
+            "spread": 0,
+            "stageSpreadOctaves": 2.8,
+            "startPhase": 0.415,
+            "feedback": 0.2
+          }
+        },
+        {},
+        {},
+        {}
+      ]
+    }
+  },
+  {
+    "label": "Instruments/Effects/Brownout.json rack row 4",
+    "bpm": 96,
+    "bank": "Instruments/Effects/Brownout.json",
+    "index": 4,
+    "hash": "0xed45fb41d7759539",
+    "row": {
+      "kind": "motion",
+      "wet": 0.5,
+      "bandCount": 1,
+      "bands": [
+        {
+          "mode": "chorus",
+          "chorus": {
+            "mode": "standard",
+            "sync": true,
+            "division": "16/1",
+            "rateHz": 0.05,
+            "depth": 0.1858,
+            "centerMs": 24.89,
+            "spread": 0.5,
+            "startPhase": 0.2,
+            "feedback": 0.353,
+            "width": 0.78,
+            "crossfade": true,
+            "dual": true
+          }
+        },
+        {},
+        {},
+        {}
+      ]
+    }
+  },
+  {
+    "label": "Instruments/Effects/Escalator.json rack row 2",
+    "bpm": 96,
+    "bank": "Instruments/Effects/Escalator.json",
+    "index": 2,
+    "hash": "0xb80d96f7e6e8f659",
+    "row": {
+      "kind": "motion",
+      "wet": 0.245,
+      "bandCount": 1,
+      "bands": [
+        {
+          "mode": "chorus",
+          "chorus": {
+            "mode": "standard",
+            "sync": false,
+            "division": "1/4",
+            "rateHz": 0.22,
+            "depth": 0.0478,
+            "centerMs": 6.443,
+            "spread": 0.5,
+            "startPhase": 0.326,
+            "feedback": 0.03,
+            "width": 0.97,
+            "crossfade": true,
+            "dual": true
+          }
+        },
+        {},
+        {},
+        {}
+      ]
+    }
+  },
+  {
+    "label": "Instruments/Effects/Landing.json rack row 1",
+    "bpm": 96,
+    "bank": "Instruments/Effects/Landing.json",
+    "index": 1,
+    "hash": "0x4802d6287980fd01",
+    "row": {
+      "kind": "motion",
+      "wet": 0.6689,
+      "bandCount": 1,
+      "bands": [
+        {
+          "mode": "phaser",
+          "phaser": {
+            "stages": 4,
+            "sync": true,
+            "division": "2/1",
+            "rateHz": 0.5,
+            "depthOctaves": 0.19,
+            "centerHz": 249.6,
+            "spread": 0,
+            "stageSpreadOctaves": 2.3808,
+            "feedback": 0.643
+          }
+        },
+        {},
+        {},
+        {}
+      ]
+    },
+    "lfos": [{
+      "row": 1,
+      "param": "bands[0].phaser.centerHz",
+      "amount": 0.1072,
+      "center": 249.599999999,
+      "tempoSync": false,
+      "rateHz": 0.72134,
+      "retrigger": true,
+      "once": true,
+      "shape": "saw"
+    }]
+  },
+  {
+    "label": "Instruments/Effects/Plume.json rack row 1",
+    "bpm": 96,
+    "bank": "Instruments/Effects/Plume.json",
+    "index": 1,
+    "hash": "0x2af2ceefa2473c2f",
+    "row": {
+      "kind": "motion",
+      "bandCount": 1,
+      "bands": [
+        {
+          "mode": "phaser",
+          "phaser": {
+            "stages": 6,
+            "sync": false,
+            "division": "1/4",
+            "rateHz": 204.8,
+            "depthOctaves": 12.094,
+            "centerHz": 428.09,
+            "stageClamp": true,
+            "sweepFloorHz": 14.59,
+            "spread": 0,
+            "stageSpreadOctaves": 2.516,
+            "feedback": 0.363
+          }
+        },
+        {},
+        {},
+        {}
+      ]
+    }
+  },
+  {
+    "label": "Instruments/Effects/Plume.json rack row 2",
+    "bpm": 96,
+    "bank": "Instruments/Effects/Plume.json",
+    "index": 2,
+    "hash": "0x9fc7233a05019bd4",
+    "row": {
+      "kind": "motion",
+      "wet": 0.495,
+      "bandCount": 1,
+      "bands": [
+        {
+          "mode": "chorus",
+          "chorus": {
+            "mode": "standard",
+            "sync": false,
+            "division": "1/4",
+            "rateHz": 0.794,
+            "depth": 0.1161,
+            "centerMs": 8.82,
+            "spread": 0.5,
+            "startPhase": 0.326,
+            "width": 0.78,
+            "crossfade": true,
+            "dual": true
+          }
+        },
+        {},
+        {},
+        {}
+      ]
+    }
+  },
+  {
+    "label": "Instruments/Effects/Rocket.json rack row 1",
+    "bpm": 96,
+    "bank": "Instruments/Effects/Rocket.json",
+    "index": 1,
+    "hash": "0x255aad5973c70f33",
+    "row": {
+      "kind": "motion",
+      "wet": 0.171,
+      "bandCount": 1,
+      "bands": [
+        {
+          "mode": "chorus",
+          "chorus": {
+            "mode": "classic",
+            "sync": false,
+            "division": "1/4",
+            "rateHz": 0.608,
+            "depth": 0.0055,
+            "centerMs": 8.8,
+            "spread": 0.5,
+            "feedback": 0.167,
+            "filter2": {"cutoffHz": 20000},
+            "crossfade": true
+          }
+        },
+        {},
+        {},
+        {}
+      ]
+    }
+  },
+  {
+    "label": "Instruments/Effects/Skyward.json rack row 2",
+    "bpm": 96,
+    "bank": "Instruments/Effects/Skyward.json",
+    "index": 2,
+    "hash": "0x0465e18d86b480b0",
+    "row": {
+      "kind": "motion",
+      "wet": 0.227,
+      "bandCount": 1,
+      "bands": [
+        {
+          "mode": "chorus",
+          "chorus": {
+            "mode": "standard",
+            "sync": false,
+            "division": "1/4",
+            "rateHz": 0.608,
+            "depth": 0.1203,
+            "centerMs": 9.3,
+            "spread": 0.5,
+            "startPhase": 0.326,
+            "width": 0.78,
+            "crossfade": true,
+            "dual": true
+          }
+        },
+        {},
+        {},
+        {}
+      ]
+    }
+  },
+  {
+    "label": "Instruments/Effects/Slipstream.json rack row 1",
+    "bpm": 96,
+    "bank": "Instruments/Effects/Slipstream.json",
+    "index": 1,
+    "hash": "0x4d8086bc99c47b3b",
+    "row": {
+      "kind": "motion",
+      "wet": 0.498,
+      "bandCount": 1,
+      "bands": [
+        {
+          "mode": "chorus",
+          "chorus": {
+            "mode": "standard",
+            "sync": false,
+            "division": "1/4",
+            "rateHz": 0.874,
+            "depth": 0.33,
+            "centerMs": 4.543,
+            "spread": 0.5,
+            "startPhase": 0.326,
+            "feedback": 1,
+            "filter2": {"cutoffHz": 18379.1737},
+            "trimDb": -1.04,
+            "crossfade": true,
+            "dual": true
+          }
+        },
+        {},
+        {},
+        {}
+      ]
+    }
+  },
+  {
+    "label": "Instruments/Effects/Surf.json rack row 2",
+    "bpm": 96,
+    "bank": "Instruments/Effects/Surf.json",
+    "index": 2,
+    "hash": "0xc0052cd92c154a62",
+    "row": {
+      "kind": "motion",
+      "bandCount": 1,
+      "bands": [
+        {
+          "mode": "phaser",
+          "phaser": {
+            "stages": 6,
+            "sync": true,
+            "division": "8/1.",
+            "rateHz": 0.5,
+            "depthOctaves": 11.95,
+            "centerHz": 657,
+            "stageClamp": true,
+            "spread": 0,
+            "stageSpreadOctaves": 2.465,
+            "startPhase": 0.136,
+            "feedback": 0.046
+          }
+        },
+        {},
+        {},
+        {}
+      ]
+    }
+  },
+  {
+    "label": "Instruments/Effects/Surf.json rack row 3",
+    "bpm": 96,
+    "bank": "Instruments/Effects/Surf.json",
+    "index": 3,
+    "hash": "0xc0052cd92c154a62",
+    "row": {
+      "kind": "motion",
+      "bandCount": 1,
+      "bands": [
+        {
+          "mode": "phaser",
+          "phaser": {
+            "stages": 6,
+            "sync": true,
+            "division": "8/1.",
+            "rateHz": 0.5,
+            "depthOctaves": 11.95,
+            "centerHz": 657,
+            "stageClamp": true,
+            "spread": 0,
+            "stageSpreadOctaves": 2.465,
+            "startPhase": 0.136,
+            "feedback": 0.046
+          }
+        },
+        {},
+        {},
+        {}
+      ]
+    }
+  },
+  {
+    "label": "Instruments/Effects/Turbine.json rack row 1",
+    "bpm": 96,
+    "bank": "Instruments/Effects/Turbine.json",
+    "index": 1,
+    "hash": "0x527cd5993cca6c21",
+    "row": {
+      "kind": "motion",
+      "wet": 0.6,
+      "bandCount": 1,
+      "bands": [
+        {
+          "mode": "phaser",
+          "phaser": {
+            "stages": 6,
+            "sync": true,
+            "division": "2/1",
+            "rateHz": 0.5,
+            "depthOctaves": 12.1,
+            "centerHz": 437,
+            "stageClamp": true,
+            "spread": 0,
+            "stageSpreadOctaves": 2.51,
+            "startPhase": 0.8225,
+            "feedback": 0.12
+          }
+        },
+        {},
+        {},
+        {}
+      ]
+    }
+  },
+  {
+    "label": "Instruments/Effects/Turbine.json rack row 2",
+    "bpm": 96,
+    "bank": "Instruments/Effects/Turbine.json",
+    "index": 2,
+    "hash": "0x527cd5993cca6c21",
+    "row": {
+      "kind": "motion",
+      "wet": 0.6,
+      "bandCount": 1,
+      "bands": [
+        {
+          "mode": "phaser",
+          "phaser": {
+            "stages": 6,
+            "sync": true,
+            "division": "2/1",
+            "rateHz": 0.5,
+            "depthOctaves": 12.1,
+            "centerHz": 437,
+            "stageClamp": true,
+            "spread": 0,
+            "stageSpreadOctaves": 2.51,
+            "startPhase": 0.8225,
+            "feedback": 0.12
+          }
+        },
+        {},
+        {},
+        {}
+      ]
+    }
+  },
+  {
+    "label": "Instruments/Effects/Turbine.json rack row 3",
+    "bpm": 96,
+    "bank": "Instruments/Effects/Turbine.json",
+    "index": 3,
+    "hash": "0x22706a50c21311a0",
+    "row": {
+      "kind": "motion",
+      "wet": 0.5,
+      "bandCount": 1,
+      "bands": [
+        {
+          "mode": "chorus",
+          "chorus": {
+            "mode": "standard",
+            "sync": false,
+            "division": "1/4",
+            "rateHz": 0.608,
+            "depth": 0.1203,
+            "centerMs": 8.8,
+            "startPhase": 0.5,
+            "crossfade": true,
+            "dual": true
+          }
+        },
+        {},
+        {},
+        {}
+      ]
+    }
+  },
+  {
+    "label": "Instruments/Effects/Vortex.json rack row 1",
+    "bpm": 96,
+    "bank": "Instruments/Effects/Vortex.json",
+    "index": 1,
+    "hash": "0xa4bae5f987e81072",
+    "row": {
+      "kind": "motion",
+      "wet": 0.8078,
+      "bandCount": 1,
+      "bands": [
+        {
+          "mode": "phaser",
+          "phaser": {
+            "stages": 4,
+            "sync": true,
+            "division": "2/1",
+            "rateHz": 0.5,
+            "depthOctaves": 0,
+            "centerHz": 68.4,
+            "spread": 0,
+            "stageSpreadOctaves": 2.4623,
+            "feedback": 0
+          }
+        },
+        {},
+        {},
+        {}
+      ]
+    },
+    "lfos": [{
+      "row": 1,
+      "param": "bands[0].phaser.centerHz",
+      "amount": 0.23381,
+      "center": 131.416,
+      "tempoSync": false,
+      "rateHz": 0.13486,
+      "retrigger": true,
+      "once": true,
+      "shape": "ramp"
+    }]
+  },
+  {
+    "label": "rain.json track 3 Cymbals rack row 1",
+    "bpm": 128,
+    "hash": "0x7cd30f7b6c7a663f",
+    "row": {
+          "kind": "motion",
+          "bandCount": 1,
+          "crossoversHz": [5000, 5000, 5000]
+        }
+  },
+  {
+    "label": "rain.json track 3 Cymbals rack row 2",
+    "bpm": 128,
+    "hash": "0xa211425f4148b5ad",
+    "row": {
+          "kind": "motion",
+          "wet": 0.5904,
+          "bandCount": 1,
+          "bands": [
+            {
+              "mode": "chorus",
+              "chorus": {
+                "mode": "standard",
+                "sync": false,
+                "division": "1/4",
+                "rateHz": 0.8298,
+                "depth": 0.42,
+                "centerMs": 3.4984,
+                "startPhase": 0.5,
+                "filter1": {"on": true, "cutoffHz": 26.35},
+                "filter2": {"cutoffHz": 4000},
+                "trimDb": 4.438,
+                "crossfade": true
+              }
+            },
+            {},
+            {},
+            {}
+          ]
+        }
+  },
+  {
+    "label": "rain.json track 17 SUB rack row 3",
+    "bpm": 128,
+    "hash": "0x43d17a6323654c35",
+    "row": {
+          "kind": "motion",
+          "bandCount": 1,
+          "crossoversHz": [5000, 5000, 5000],
+          "bands": [
+            {"mode": "flanger"},
+            {},
+            {},
+            {}
+          ]
+        }
+  },
+  {
+    "label": "rain.json track 20 SUB rack row 3",
+    "bpm": 128,
+    "hash": "0x43d17a6323654c35",
+    "row": {
+          "kind": "motion",
+          "bandCount": 1,
+          "crossoversHz": [5000, 5000, 5000],
+          "bands": [
+            {"mode": "flanger"},
+            {},
+            {},
+            {}
+          ]
+        }
+  },
+  {
+    "label": "rain.json track 34 Rain rack row 1",
+    "bpm": 128,
+    "hash": "0x3f1bd1a63348ac32",
+    "row": {
+          "kind": "motion",
+          "bandCount": 1,
+          "crossoversHz": [5000, 5000, 5000],
+          "bands": [
+            {
+              "mode": "phaser",
+              "phaser": {
+                "stages": 4,
+                "sync": false,
+                "division": "1/4",
+                "rateHz": 0.0673551485719,
+                "depthOctaves": 2,
+                "centerHz": 800,
+                "feedback": 0.3
+              }
+            },
+            {},
+            {},
+            {}
+          ]
+        }
+  },
+  {
+    "label": "interesting start.json track 1 AUDIO 9 rack row 0",
+    "bpm": 124,
+    "hash": "0x03df651771fc3b2b",
+    "row": {
+          "kind": "motion",
+          "bandCount": 1,
+          "crossoversHz": [5000, 5000, 5000],
+          "bands": [
+            {
+              "mode": "phaser",
+              "phaser": {
+                "stages": 4,
+                "sync": false,
+                "division": "1/4",
+                "rateHz": 0.5,
+                "depthOctaves": 2,
+                "centerHz": 800,
+                "spread": 0.713333333333,
+                "feedback": 0.3
+              }
+            },
+            {},
+            {},
+            {}
+          ]
+        }
+  },
+  {
+    "label": "interesting start.json track 5 MIDI 5 rack row 8",
+    "bpm": 124,
+    "hash": "0x23213dcabf43b579",
+    "row": {
+          "kind": "motion",
+          "wet": 0.18,
+          "bandCount": 1,
+          "crossoversHz": [5000, 5000, 5000],
+          "bands": [
+            {"mode": "chorus", "wet": 0.28},
+            {},
+            {},
+            {}
+          ]
+        }
+  },
+  {
+    "label": "interesting start.json version saved at 1794886705 track 1 MIDI 5 rack row 8",
+    "bpm": 124,
+    "hash": "0x7cd30f7b6c7a663f",
+    "row": {
+                "kind": "motion",
+                "wet": 0.18,
+                "bypass": true,
+                "bandCount": 1,
+                "crossoversHz": [5000, 5000, 5000],
+                "bands": [
+                  {"mode": "chorus", "wet": 0.28},
+                  {},
+                  {},
+                  {}
+                ]
+              }
+  },
+  {
+    "label": "thoughts of you copy.json track 9 MIDI 1 rack row 2",
+    "bpm": 120,
+    "hash": "0xc340afb024469c00",
+    "row": {
+          "kind": "motion",
+          "wet": 0.97,
+          "bandCount": 1,
+          "bands": [
+            {
+              "mode": "chorus",
+              "chorus": {
+                "mode": "standard",
+                "sync": false,
+                "division": "1/4",
+                "rateHz": 0.079,
+                "depth": 0.75,
+                "centerMs": 2.87,
+                "filter1": {"on": true, "cutoffHz": 65}
+              }
+            },
+            {},
+            {},
+            {}
+          ]
+        }
+  },
+  {
+    "label": "thoughts of you copy.json track 11 mainarp rack row 8",
+    "bpm": 120,
+    "hash": "0x5530fe76ea2e3295",
+    "row": {
+          "kind": "motion",
+          "wet": 0.31,
+          "bandCount": 1,
+          "bands": [
+            {
+              "mode": "flanger",
+              "flanger": {
+                "mode": "standard",
+                "sync": false,
+                "division": "1/4",
+                "rateHz": 0.670740282184,
+                "depth": 0.566666666667,
+                "startPhase": 0.173333333333,
+                "feedback": 0.33,
+                "width": 0.7
+              }
+            },
+            {},
+            {},
+            {}
+          ]
+        }
+  },
+  {
+    "label": "thoughts of you copy.json track 13 arp rack row 2",
+    "bpm": 120,
+    "hash": "0x576406d873b6ac80",
+    "row": {
+          "kind": "motion",
+          "wet": 0.3526,
+          "bandCount": 1,
+          "bands": [
+            {
+              "mode": "chorus",
+              "chorus": {
+                "mode": "classic",
+                "sync": false,
+                "division": "1/4",
+                "rateHz": 0.874,
+                "depth": 0.306,
+                "centerMs": 11.84,
+                "spread": 0.5,
+                "startPhase": 0.335,
+                "filter1": {"cutoffHz": 20},
+                "filter2": {"cutoffHz": 20000},
+                "width": 1.15
+              }
+            },
+            {},
+            {},
+            {}
+          ]
+        }
+  },
+  {
+    "label": "thoughts of you copy.json track 13 arp rack row 3",
+    "bpm": 120,
+    "hash": "0x667426323038cebe",
+    "row": {
+          "kind": "motion",
+          "wet": 0.3526,
+          "bandCount": 1,
+          "bands": [
+            {
+              "mode": "chorus",
+              "chorus": {
+                "mode": "classic",
+                "sync": false,
+                "division": "1/4",
+                "rateHz": 0.874,
+                "depth": 0.2045,
+                "centerMs": 17.89,
+                "spread": 0.5,
+                "startPhase": 0.215,
+                "filter1": {"cutoffHz": 20},
+                "filter2": {"cutoffHz": 20000},
+                "width": 1.15
+              }
+            },
+            {},
+            {},
+            {}
+          ]
+        }
+  },
+  {
+    "label": "thoughts of you copy.json track 22 japan rack row 0",
+    "bpm": 120,
+    "hash": "0xa2c54e41a3f890d2",
+    "row": {
+          "kind": "motion",
+          "bandCount": 1,
+          "bands": [
+            {
+              "mode": "flanger",
+              "flanger": {"mode": "standard", "sync": true, "division": "8/1", "rateHz": 0.05, "depth": 0.5, "feedback": 0.45}
+            },
+            {},
+            {},
+            {}
+          ]
+        }
+  },
+  {
+    "label": "thoughts of you copy.json track 22 japan rack row 1",
+    "bpm": 120,
+    "hash": "0x1e85b75874b8c047",
+    "row": {
+          "kind": "motion",
+          "wet": 0.25,
+          "bandCount": 1,
+          "bands": [
+            {
+              "mode": "phaser",
+              "phaser": {
+                "stages": 4,
+                "sync": true,
+                "division": "8/1",
+                "rateHz": 0.5,
+                "depthOctaves": 1.2,
+                "centerHz": 600,
+                "spread": 0.25,
+                "feedback": 0.15
+              }
+            },
+            {},
+            {},
+            {}
+          ]
+        }
+  },
+  {
+    "label": "thoughts of you copy.json track 23 rain rack row 0",
+    "bpm": 120,
+    "hash": "0x4765ced053aa590e",
+    "row": {
+          "kind": "motion",
+          "wet": 0.25,
+          "bandCount": 1,
+          "bands": [
+            {
+              "mode": "phaser",
+              "phaser": {
+                "stages": 6,
+                "sync": true,
+                "division": "4/1",
+                "rateHz": 0.5,
+                "depthOctaves": 1.5,
+                "centerHz": 1100,
+                "spread": 0.4,
+                "feedback": -0.12
+              }
+            },
+            {},
+            {},
+            {}
+          ]
+        }
+  },
+  {
+    "label": "thoughts of you copy.json track 24 chimes rack row 1",
+    "bpm": 120,
+    "hash": "0x7862e6159d42cf8f",
+    "row": {
+          "kind": "motion",
+          "wet": 0.25,
+          "bandCount": 1,
+          "bands": [
+            {
+              "mode": "phaser",
+              "phaser": {
+                "routing": "series",
+                "stages": 4,
+                "sync": false,
+                "division": "1/4",
+                "rateHz": 0.5,
+                "depthOctaves": 2,
+                "centerHz": 800,
+                "feedback": 0.3
+              }
+            },
+            {},
+            {},
+            {}
+          ]
+        }
+  },
+  {
+    "label": "Homie.json track 4 Vox 2 - Run Faster, Rise Higher rack row 2",
+    "bpm": 174,
+    "hash": "0x70f9a215778eb2a1",
+    "row": {
+          "kind": "motion",
+          "bandCount": 1,
+          "bands": [
+            {"mode": "chorus"},
+            {},
+            {},
+            {}
+          ]
+        }
+  },
+  {
+    "label": "Homie.json track 8 Arp rack row 17",
+    "bpm": 174,
+    "hash": "0x7cd30f7b6c7a663f",
+    "row": {
+          "kind": "motion",
+          "wet": 0.67,
+          "bypass": true,
+          "bandCount": 1,
+          "bands": [
+            {
+              "mode": "chorus",
+              "chorus": {
+                "mode": "ensemble",
+                "sync": false,
+                "division": "1/4",
+                "rateHz": 0.4,
+                "depth": 0.77,
+                "filter2": {"cutoffHz": 14000}
+              }
+            },
+            {},
+            {},
+            {}
+          ]
+        }
+  },
+  {
+    "label": "Homie.json track 9 SineC rack row 2",
+    "bpm": 174,
+    "hash": "0xc340afb024469c00",
+    "row": {
+          "kind": "motion",
+          "wet": 0.97,
+          "bandCount": 1,
+          "bands": [
+            {
+              "mode": "chorus",
+              "chorus": {
+                "mode": "standard",
+                "sync": false,
+                "division": "1/4",
+                "rateHz": 0.079,
+                "depth": 0.75,
+                "centerMs": 2.87,
+                "filter1": {"on": true, "cutoffHz": 65}
+              }
+            },
+            {},
+            {},
+            {}
+          ]
+        }
+  },
+  {
+    "label": "Homie.json track 22 AUDIO 13 rack row 1",
+    "bpm": 174,
+    "hash": "0xade11a84241fb15c",
+    "row": {
+          "kind": "motion",
+          "wet": 0.35,
+          "bandCount": 1,
+          "crossoversHz": [5000, 5000, 5000],
+          "bands": [
+            {
+              "mode": "flanger",
+              "flanger": {"mode": "standard", "sync": false, "division": "1/4", "rateHz": 0.05, "depth": 0.5, "feedback": 0.45}
+            },
+            {},
+            {},
+            {}
+          ]
+        }
+  },
+  {
+    "label": "Homie.json version saved at 1795113675 track 3 Arp rack row 15",
+    "bpm": 173,
+    "hash": "0x4cf4227dead047d1",
+    "row": {
+                "kind": "motion",
+                "wet": 0.67,
+                "bandCount": 1,
+                "bands": [
+                  {
+                    "mode": "chorus",
+                    "chorus": {
+                      "mode": "ensemble",
+                      "sync": false,
+                      "division": "1/4",
+                      "rateHz": 0.4,
+                      "depth": 0.77,
+                      "filter2": {"cutoffHz": 14000}
+                    }
+                  },
+                  {},
+                  {},
+                  {}
+                ]
+              }
+  },
+  {
+    "label": "Homie.json version saved at 1795114379 track 4 Arp rack row 15",
+    "bpm": 174,
+    "hash": "0x4cf4227dead047d1",
+    "row": {
+                "kind": "motion",
+                "wet": 0.67,
+                "bandCount": 1,
+                "bands": [
+                  {
+                    "mode": "chorus",
+                    "chorus": {
+                      "mode": "ensemble",
+                      "sync": false,
+                      "division": "1/4",
+                      "rateHz": 0.4,
+                      "depth": 0.77,
+                      "filter2": {"cutoffHz": 14000}
+                    }
+                  },
+                  {},
+                  {},
+                  {}
+                ]
+              }
+  },
+  {
+    "label": "Homie.json version saved at 1795127879 track 7 MIDI 11 rack row 3",
+    "bpm": 174,
+    "hash": "0x605ea74346288ff9",
+    "row": {
+                "kind": "motion",
+                "wet": 0.181,
+                "bandCount": 1,
+                "bands": [
+                  {
+                    "mode": "chorus",
+                    "chorus": {
+                      "mode": "standard",
+                      "sync": false,
+                      "division": "1/4",
+                      "rateHz": 4.014,
+                      "depth": 0.077,
+                      "centerMs": 40,
+                      "spread": 0.5,
+                      "startPhase": 0.326,
+                      "width": 0.481,
+                      "crossfade": true,
+                      "dual": true
+                    }
+                  },
+                  {},
+                  {},
+                  {}
+                ]
+              }
+  },
+  {
+    "label": "Homie.json version saved at 1795128820 track 12 AUDIO 13 rack row 1",
+    "bpm": 174,
+    "hash": "0x7cd30f7b6c7a663f",
+    "row": {"kind": "motion"}
+  },
+  {
+    "label": "Homie.json version saved at 1796508693 track 15 AUDIO 13 rack row 1",
+    "bpm": 174,
+    "hash": "0x7c04b12f82375b92",
+    "row": {
+                "kind": "motion",
+                "bandCount": 1,
+                "crossoversHz": [5000, 5000, 5000],
+                "bands": [
+                  {
+                    "mode": "flanger",
+                    "flanger": {"mode": "standard", "sync": false, "division": "1/4", "rateHz": 0.05, "depth": 0.5, "feedback": 0.45}
+                  },
+                  {},
+                  {},
+                  {}
+                ]
+              }
+  }
+]

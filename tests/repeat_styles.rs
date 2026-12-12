@@ -49,6 +49,13 @@ fn settled(out: &[f32], pass: u32) -> &[f32] {
 }
 
 #[test]
+fn a_stutter_plays_the_slice_from_its_start_at_full_level_on_every_pass() {
+    let (_, out) = rolled(styled(RepeatStyle::Stutter));
+    let faults: Vec<String> = (1..4).filter_map(|pass| replays(&out, sixteenth(pass), START)).collect();
+    assert!(faults.is_empty(), "wanted three flat repeats of the roll's first sixteenth, got {faults:#?}");
+}
+
+#[test]
 fn a_chop_mutes_every_other_repeat_from_the_first() {
     let (_, out) = rolled(styled(RepeatStyle::Chop));
     let (first, second, third) = (sixteenth(1), sixteenth(2), sixteenth(3));
@@ -136,5 +143,14 @@ fn a_fade_darkens_each_repeat_more_than_the_last() {
     assert!((bright[0] - 1.0).abs() < 0.01, "wanted the live pass to carry {HIGH_HZ} Hz as loud as {LOW_HZ} Hz, got a share of {:.3}", bright[0]);
     for pair in bright.windows(2) {
         assert!(pair[1] < pair[0] * DARKER_BY, "wanted each repeat to lose more of {HIGH_HZ} Hz against {LOW_HZ} Hz than the one before, got shares {bright:.3?}");
+    }
+}
+
+#[test]
+fn only_fade_changes_the_level_of_a_repeat() {
+    for style in [RepeatStyle::Stutter, RepeatStyle::Build, RepeatStyle::Drop, RepeatStyle::Reverse] {
+        let out = Deck::new(styled(style)).play(&steady(BEATS, QUIET));
+        let worst = out.iter().map(|sample| (sample - QUIET).abs()).fold(0.0f32, f32::max);
+        assert!(worst < 1e-4, "wanted {style:?} to hold a steady input at its own level through the whole roll, got a sample {worst:e} away");
     }
 }

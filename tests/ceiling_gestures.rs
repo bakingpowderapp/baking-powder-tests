@@ -1,6 +1,6 @@
 use bp::app::{App, Event};
 use bp::draw::{DrawList, Fill, Rect, Tone};
-use bp::face::{FRAME, READOUT_SCALE};
+use bp::face::{FRAME, LABEL_SCALE, READOUT_SCALE};
 use bp::json::{self, Json};
 use bp::keyboard::Key;
 use bp::project::{Clip, Project, TICKS_PER_BEAT, Track};
@@ -31,6 +31,11 @@ const NODE: i32 = 9;
 const LIFT: i32 = 40;
 const PRESSES: usize = 70;
 const ROUNDED: f64 = 1e-9;
+const CEILING_DESC: &str = "Drag sets how loud it may play; SHIFT-press or Delete removes it";
+const CEILING_EDGE_DESC: &str = "Drag to move this end; SHIFT-press or Delete removes the box";
+const SELECT_DESC: &str = "Drag across to select, SHIFT-drag to box a ceiling; the lane below sets its level";
+const FADE_SELECT_DESC: &str = "Drag across to select, SHIFT-drag to box a ceiling; the fade's middle node bends it";
+const IN_BEND_DESC: &str = "Up lifts the level sooner, down holds it back longer; SHIFT-press straightens it";
 
 type Boxed = (f64, f64, f64);
 
@@ -207,9 +212,9 @@ fn lift(app: &mut App, node: Rect, by: i32) {
     drag(app, (x, y), (x, y - by), false);
 }
 
-fn named(fills: &[Fill], name: &str) -> bool {
+fn shown(fills: &[Fill], text: &str, scale: i32) -> bool {
     let mut list = DrawList::new();
-    list.text(0, 0, name, Tone::Ink75, READOUT_SCALE);
+    list.text(0, 0, text, Tone::Ink75, scale);
     let runs: Vec<Rect> = list.fills().iter().map(|fill| fill.rect).collect();
     let Some(&anchor) = runs.first() else {
         return false;
@@ -221,6 +226,14 @@ fn named(fills: &[Fill], name: &str) -> bool {
 fn hovered(app: &mut App, (x, y): (i32, i32)) -> Vec<Fill> {
     app.event(Event::Move { x, y });
     painted(app)
+}
+
+fn named(fills: &[Fill], name: &str) -> bool {
+    shown(fills, name, READOUT_SCALE)
+}
+
+fn said<'a>(fills: &[Fill], desc: &'a str) -> Vec<&'a str> {
+    desc.split(' ').filter(|word| shown(fills, word, LABEL_SCALE)).collect()
 }
 
 #[test]
@@ -423,7 +436,22 @@ fn a_drag_on_the_fade_outs_middle_node_bends_it_and_a_double_press_straightens_i
 }
 
 #[test]
-fn hovering_a_boxs_edges_names_the_part() {
+fn a_bent_fades_middle_node_sits_on_its_line_and_a_shift_press_straightens_it() {
+    let mut app = open();
+    let view = view(&mut app);
+    faded(&mut app, "fadeIn");
+    let straight = middle_node(&mut app, view);
+    lift(&mut app, straight, LIFT);
+    let (_, _, bend) = fade(&mut app, "fadeIn");
+    assert!(bend > 0.0, "wanted a drag up on the fade in's middle node to lift the level sooner, got a bend of {bend}");
+    let bent = middle_node(&mut app, view);
+    assert!(bent.x == straight.x && bent.y < straight.y, "wanted the middle node to stay halfway along the fade and rise with its bent line, from {straight:?} to {bent:?}");
+    press(&mut app, centre(bent), 1, true);
+    assert_eq!(fade(&mut app, "fadeIn").2, 0.0, "wanted a SHIFT-press on the middle node to straighten the fade in");
+}
+
+#[test]
+fn hovering_a_boxs_edges_names_the_part_and_draws_no_line_on_using_it() {
     let mut app = open();
     let view = view(&mut app);
     let edge = outline(view, drawn(&mut app, view));
@@ -431,19 +459,25 @@ fn hovering_a_boxs_edges_names_the_part() {
     for (what, at) in [("top", (x, edge.top)), ("bottom", (x, edge.bottom))] {
         let fills = hovered(&mut app, at);
         assert!(named(&fills, "CEILING") && !named(&fills, "CEILING START") && !named(&fills, "CEILING END"), "wanted the {what} edge named CEILING while hovered");
+        assert!(said(&fills, CEILING_DESC).is_empty() && said(&fills, CEILING_EDGE_DESC).is_empty(), "wanted the {what} edge to draw no line on using it, got the words {:?}", [said(&fills, CEILING_DESC), said(&fills, CEILING_EDGE_DESC)].concat());
     }
     for (name, at) in [("CEILING START", (edge.left, view.middle)), ("CEILING END", (edge.right, view.middle))] {
-        assert!(named(&hovered(&mut app, at), name), "wanted the edge named {name} while hovered");
+        let fills = hovered(&mut app, at);
+        assert!(named(&fills, name), "wanted the edge named {name} while hovered");
+        assert!(said(&fills, CEILING_EDGE_DESC).is_empty() && said(&fills, CEILING_DESC).is_empty(), "wanted {name} to draw no line on using it, got the words {:?}", [said(&fills, CEILING_EDGE_DESC), said(&fills, CEILING_DESC)].concat());
     }
 }
 
 #[test]
-fn hovering_the_wave_names_select_and_the_fades_middle_node_its_bend() {
+fn hovering_the_wave_names_select_and_the_fades_middle_node_its_bend_with_no_line_on_using_them() {
     let mut app = open();
     let view = view(&mut app);
-    assert!(named(&hovered(&mut app, (x_at(view, MOVED_TO), above(view, REACH))), "SELECT"), "wanted the wave named SELECT while hovered");
+    let fills = hovered(&mut app, (x_at(view, MOVED_TO), above(view, REACH)));
+    assert!(named(&fills, "SELECT") && said(&fills, SELECT_DESC).is_empty(), "wanted the wave named SELECT with no line on using it, got the words {:?}", said(&fills, SELECT_DESC));
     faded(&mut app, "fadeIn");
-    assert!(named(&hovered(&mut app, (x_at(view, OVER_FADE.0), above(view, REACH))), "SELECT"), "wanted the wave over a fade named SELECT while hovered");
+    let fills = hovered(&mut app, (x_at(view, OVER_FADE.0), above(view, REACH)));
+    assert!(named(&fills, "SELECT") && said(&fills, FADE_SELECT_DESC).is_empty(), "wanted the wave over a fade named SELECT with no line on using it, got the words {:?}", said(&fills, FADE_SELECT_DESC));
     let node = middle_node(&mut app, view);
-    assert!(named(&hovered(&mut app, centre(node)), "FADE IN BEND"), "wanted the fade's middle node named FADE IN BEND while hovered");
+    let fills = hovered(&mut app, centre(node));
+    assert!(named(&fills, "FADE IN BEND") && said(&fills, IN_BEND_DESC).is_empty(), "wanted the fade's middle node named FADE IN BEND with no line on using it, got the words {:?}", said(&fills, IN_BEND_DESC));
 }

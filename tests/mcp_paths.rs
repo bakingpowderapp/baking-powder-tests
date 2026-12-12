@@ -18,6 +18,16 @@ fn read(app: &mut App, path: &str) -> Json {
 }
 
 #[test]
+fn a_clip_written_at_the_first_index_of_a_track_without_clips_lands() {
+    let mut app = open();
+    assert!(read(&mut app, "tracks/0").get("clips").is_none(), "wanted a fresh track to leave its empty clips out");
+    let reply = call(&mut app, "write", r#"{"path":"tracks/0/clips/0","value":{"startBeat":0,"lengthBeats":4,"name":"one","notes":[{"pitch":60,"startBeat":0,"lengthBeats":1}]}}"#);
+    assert!(!reply.failed, "wanted the first clip appended to a track with none, got {}", reply.text);
+    let clips = read(&mut app, "tracks/0/clips");
+    assert_eq!(clips.as_array().map(<[Json]>::len), Some(1), "wanted the one clip there, got {}", clips.write());
+}
+
+#[test]
 fn a_knob_written_inside_a_section_left_at_its_defaults_lands() {
     let mut app = open();
     assert!(read(&mut app, &format!("tracks/0/rack/{CORE_ROW}")).get("mono").is_none(), "wanted a fresh Core to leave mono out at its defaults");

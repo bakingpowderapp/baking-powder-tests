@@ -6,17 +6,17 @@ use bp::fx::{self, Kind, Slot};
 use bp::project::{Clip, Note, Project, Row, TICKS_PER_BEAT, Timing, Track, VELOCITY};
 use bp::wav::{Wav, Wave};
 use std::f64::consts::TAU;
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 use support::{AUDIBLE, BLOCK, SILENT, core_layer, midi};
 
 const RATE: f64 = 48_000.0;
 const SECONDS_PER_MINUTE: f64 = 60.0;
 const TEMPOS: [f64; 4] = [120.0, 128.0, 174.0, 137.3];
 const BEAT: i32 = TICKS_PER_BEAT;
-const FROM_ZERO: (i32, i32) = (0, 2 * BEAT);
-const OFF_BEAT: (i32, i32) = (6 * BEAT + BEAT / 2, 8 * BEAT + BEAT / 4);
-const THIRDS: (i32, i32) = (5 * BEAT + BEAT / 3, 7 * BEAT + 2 * BEAT / 5);
-const QUARTERS: (i32, i32) = (8 * BEAT + BEAT / 4, 10 * BEAT + BEAT / 5);
+const FROM_ZERO: (i32, i32) = (0, 4 * BEAT);
+const OFF_BEAT: (i32, i32) = (4 * BEAT + BEAT / 2, 8 * BEAT + BEAT / 4);
+const THIRDS: (i32, i32) = (3 * BEAT + BEAT / 3, 7 * BEAT + 2 * BEAT / 5);
+const QUARTERS: (i32, i32) = (6 * BEAT + BEAT / 4, 10 * BEAT + BEAT / 5);
 const SPANS: [(i32, i32); 4] = [FROM_ZERO, OFF_BEAT, THIRDS, QUARTERS];
 const MAX_FRAMES: usize = 1_024;
 const RAGGED: [usize; 12] = [1, 7, 64, 3, 512, 128, 256, 1, 33, 900, 17, 256];
@@ -27,7 +27,7 @@ const EDGE: usize = 64;
 const HELD: &str = "held";
 const TONE: &str = "tone";
 const WAVE_RATE: f64 = 44_100.0;
-const WAVE_SECONDS: f64 = 2.0;
+const WAVE_SECONDS: f64 = 8.0;
 const TONE_HZ: f64 = 441.0;
 const QUARTER: i16 = 8_192;
 const LEVEL: f32 = 0.25;
@@ -102,7 +102,7 @@ impl Player {
     fn new(project: &Project, from: f64, range: Option<(f64, f64)>) -> Player {
         let (mut audio, mut renderer) = Audio::open(RATE, MAX_FRAMES, support::inline());
         renderer.patient();
-        audio.sync(project, None, &[], waves());
+        audio.sync(project, None, &[], &waves());
         audio.set_loop(range);
         audio.play(from);
         Player { renderer, audio, left: vec![0.0; MAX_FRAMES], right: vec![0.0; MAX_FRAMES] }
@@ -146,9 +146,8 @@ fn tone_wave() -> Arc<Wave> {
     Arc::new(Wave::sound(String::from(TONE), WAVE_RATE, 1, pcm))
 }
 
-fn waves() -> &'static [Arc<Wave>; 2] {
-    static WAVES: OnceLock<[Arc<Wave>; 2]> = OnceLock::new();
-    WAVES.get_or_init(|| [held_wave(), tone_wave()])
+fn waves() -> [Arc<Wave>; 2] {
+    [held_wave(), tone_wave()]
 }
 
 fn sustained() -> Row {
@@ -183,7 +182,7 @@ fn sample(frame: &[u8; BYTES_PER_FRAME]) -> f32 {
 }
 
 fn exported(project: &Project, span: (i32, i32), tail: Tail) -> Vec<[u8; BYTES_PER_FRAME]> {
-    frames_of(&support::bounce(project, waves(), span, tail).expect("wanted the span to export")).to_vec()
+    frames_of(&support::bounce(project, &waves(), span, tail).expect("wanted the span to export")).to_vec()
 }
 
 fn named(bpm: f64, (start, end): (i32, i32)) -> String {
@@ -215,102 +214,134 @@ fn ends_as_live(project: &Project, bpm: f64, span: (i32, i32), blocks: Blocks, w
     file
 }
 
-fn every_pair() -> impl Iterator<Item = (f64, (i32, i32))> {
-    TEMPOS.into_iter().flat_map(|bpm| SPANS.map(|span| (bpm, span)))
-}
-
-fn paired(offset: usize) -> impl Iterator<Item = (f64, (i32, i32))> {
-    TEMPOS.into_iter().enumerate().map(move |(at, bpm)| (bpm, SPANS[(at + offset) % SPANS.len()]))
-}
-
-fn sounds_to_the_last(file: &[[u8; BYTES_PER_FRAME]], bpm: f64, span: (i32, i32), what: &str) {
-    let last = file.last().map_or(0.0, sample).abs();
-    assert!(last > AUDIBLE, "wanted {what} still sounding on the last frame of the cut export of {}, got {last}", named(bpm, span));
+fn every_span(sounds: &[Sound], blocks: Blocks, loud_at_the_end: bool) {
+    for bpm in TEMPOS {
+        for span in SPANS {
+            let what = sounds.iter().map(|sound| sound.named()).collect::<Vec<_>>().join(", ");
+            let file = ends_as_live(&sounding(bpm, span, sounds), bpm, span, blocks, &what);
+            let last = file.last().map_or(0.0, sample).abs();
+            assert!(!loud_at_the_end || last > AUDIBLE, "wanted {what} still sounding on the last frame of the cut export of {}, got {last}", named(bpm, span));
+        }
+    }
 }
 
 #[test]
-fn a_cut_export_ends_on_a_held_clip_at_full_level_as_live_playback_does() {
-    for (bpm, span) in paired(0) {
-        let file = ends_as_live(&sounding(bpm, span, &[Sound::Held]), bpm, span, Blocks::Even, Sound::Held.named());
-        let low: Vec<(usize, f32)> = file.iter().enumerate().skip(file.len() - EDGE).map(|(at, frame)| (at, sample(frame))).filter(|&(_, level)| (level - LEVEL).abs() > NEAR).collect();
-        assert!(low.is_empty(), "wanted a held clip across the cut of {} within {NEAR} of {LEVEL} on each of the export's last {EDGE} frames, as live playback holds it, got (frame, level) {:?}", named(bpm, span), &low[..low.len().min(SHOWN)]);
-    }
+fn a_cut_export_ends_on_a_held_clip_as_live_playback_does() {
+    every_span(&[Sound::Held], Blocks::Even, true);
 }
 
 #[test]
 fn a_cut_export_ends_on_a_tone_as_live_playback_does() {
-    for (bpm, span) in paired(1) {
-        ends_as_live(&sounding(bpm, span, &[Sound::Tone]), bpm, span, Blocks::Even, Sound::Tone.named());
-    }
+    every_span(&[Sound::Tone], Blocks::Even, false);
 }
 
 #[test]
 fn a_cut_export_ends_on_a_sustained_core_note_as_live_playback_does() {
-    for (bpm, span) in paired(2) {
-        let file = ends_as_live(&sounding(bpm, span, &[Sound::Note]), bpm, span, Blocks::Even, Sound::Note.named());
-        sounds_to_the_last(&file, bpm, span, Sound::Note.named());
-    }
+    every_span(&[Sound::Note], Blocks::Even, true);
 }
 
 #[test]
 fn a_cut_export_ends_on_a_clip_ending_with_it_as_live_playback_does() {
-    for (bpm, span) in paired(3) {
-        ends_as_live(&sounding(bpm, span, &[Sound::Ending]), bpm, span, Blocks::Even, Sound::Ending.named());
+    every_span(&[Sound::Ending], Blocks::Even, false);
+}
+
+#[test]
+fn a_cut_export_ends_on_every_sound_together_as_live_playback_in_ragged_blocks_does() {
+    every_span(&EVERY_SOUND, Blocks::Ragged, true);
+}
+
+#[test]
+fn a_cut_export_keeps_a_held_clip_at_full_level_through_its_last_64_frames() {
+    for bpm in TEMPOS {
+        for span in SPANS {
+            let file = exported(&sounding(bpm, span, &[Sound::Held]), span, Tail::Cut);
+            let low: Vec<(usize, f32)> = file.iter().enumerate().skip(file.len() - EDGE).map(|(at, frame)| (at, sample(frame))).filter(|&(_, level)| (level - LEVEL).abs() > NEAR).collect();
+            assert!(low.is_empty(), "wanted a held clip across the cut of {} within {NEAR} of {LEVEL} on each of the export's last {EDGE} frames, as live playback holds it, got (frame, level) {:?}", named(bpm, span), &low[..low.len().min(SHOWN)]);
+        }
     }
 }
 
 #[test]
-fn a_cut_export_of_every_sound_together_ends_as_live_playback_in_ragged_blocks_and_as_the_first_pass_of_a_loop_over_its_span_do() {
-    let what = EVERY_SOUND.map(Sound::named).join(", ");
-    for (bpm, span) in every_pair() {
-        let project = sounding(bpm, span, &EVERY_SOUND);
-        let file = ends_as_live(&project, bpm, span, Blocks::Ragged, &what);
-        sounds_to_the_last(&file, bpm, span, &what);
-        let mut player = Player::new(&project, beats(span.0), Some((beats(span.0), beats(span.1))));
-        let mut pass = player.written(file.len() - 1, Blocks::Ragged);
-        let early = player.audio.position().wraps;
-        pass.extend(player.written(1, Blocks::Even));
-        let wrapped = player.audio.position().wraps;
-        assert_eq!((early, wrapped), (0, 1), "wanted a live loop over {} played from its start to wrap on frame {}, the length of its cut export, not before; wrapped {early} times by the frame before, {wrapped} by then", named(bpm, span), file.len());
-        let apart = parted(&file, &pass);
-        assert!(apart.is_empty(), "wanted the cut export of {} with {what} to match the first pass of a live loop over it, sample for sample to the frame before the wrap; {} frames apart, the last as (frame, exported, live) {:?}", named(bpm, span), apart.len(), &apart[apart.len().saturating_sub(SHOWN)..]);
+fn a_cut_export_is_as_long_as_the_beat_grid_puts_its_end_past_its_start() {
+    for bpm in TEMPOS {
+        for span in SPANS {
+            let file = exported(&sounding(bpm, span, &[Sound::Held]), span, Tail::Cut);
+            let wanted = span_frames(bpm, span);
+            assert_eq!(file.len(), wanted, "wanted the cut export of {} as long as round(end × {RATE} × 60 / {bpm}) less round(start × {RATE} × 60 / {bpm}), {wanted} frames, got {}", named(bpm, span), file.len());
+        }
+    }
+}
+
+#[test]
+fn a_cut_export_is_as_long_as_a_live_pass_of_a_loop_over_its_span() {
+    for bpm in TEMPOS {
+        for span in SPANS {
+            let project = sounding(bpm, span, &[Sound::Starting]);
+            let file = exported(&project, span, Tail::Cut);
+            let mut player = Player::new(&project, beats(span.0), Some((beats(span.0), beats(span.1))));
+            player.written(file.len() - 1, Blocks::Ragged);
+            let early = player.audio.position().wraps;
+            player.written(1, Blocks::Even);
+            let wrapped = player.audio.position().wraps;
+            assert_eq!((early, wrapped), (0, 1), "wanted a live loop over {} played from its start to wrap on frame {}, the length of its cut export, not before; wrapped {early} times by the frame before, {wrapped} by then", named(bpm, span), file.len());
+        }
+    }
+}
+
+#[test]
+fn a_cut_export_of_a_loop_region_matches_the_first_live_pass_to_its_last_frame() {
+    for bpm in TEMPOS {
+        for span in SPANS {
+            let project = sounding(bpm, span, &EVERY_SOUND);
+            let file = exported(&project, span, Tail::Cut);
+            let live = Player::new(&project, beats(span.0), Some((beats(span.0), beats(span.1)))).written(file.len(), Blocks::Ragged);
+            let apart = parted(&file, &live);
+            assert!(apart.is_empty(), "wanted the cut export of {} with {} to match the first pass of a live loop over it, sample for sample to the frame before the wrap; {} frames apart, the last as (frame, exported, live) {:?}", named(bpm, span), EVERY_SOUND.map(Sound::named).join(", "), apart.len(), &apart[apart.len().saturating_sub(SHOWN)..]);
+        }
     }
 }
 
 #[test]
 fn a_cut_export_never_hears_a_clip_starting_on_its_end() {
-    for (bpm, span) in every_pair() {
-        let file = exported(&sounding(bpm, span, &[Sound::Starting]), span, Tail::Cut);
-        let heard: Vec<(usize, f32)> = file.iter().enumerate().map(|(at, frame)| (at, sample(frame))).filter(|&(_, level)| level != 0.0).collect();
-        assert!(heard.is_empty(), "wanted the cut export of {} silent with nothing but a held clip starting on its end, got (frame, level) {:?}", named(bpm, span), &heard[heard.len().saturating_sub(SHOWN)..]);
+    for bpm in TEMPOS {
+        for span in SPANS {
+            let with = exported(&sounding(bpm, span, &[Sound::Ending, Sound::Starting]), span, Tail::Cut);
+            let without = exported(&sounding(bpm, span, &[Sound::Ending]), span, Tail::Cut);
+            let apart = parted(&with, &without);
+            assert!(with.len() == without.len() && apart.is_empty(), "wanted the cut export of {} the same with a held clip starting on its end as without it; {} frames against {}, apart at (frame, with, without) {:?}", named(bpm, span), with.len(), without.len(), &apart[..apart.len().min(SHOWN)]);
+        }
     }
 }
 
 #[test]
 fn a_cut_export_through_a_latent_rack_ends_as_live_playback_does() {
-    let what = format!("{} through a linear-phase Freak on the held clip", SOUNDING.map(Sound::named).join(", "));
-    for (bpm, span) in paired(0).chain(paired(2)) {
-        let mut tracks: Vec<Track> = SOUNDING.iter().map(|sound| sound.track(span)).collect();
-        tracks[0].rack.push(linear_crossover());
-        let project = song(bpm, tracks);
-        let output = Timing::of(&project, RATE).output;
-        assert!(output > 0, "wanted a linear-phase Freak to give the song output latency");
-        let file = ends_as_live(&project, bpm, span, Blocks::Ragged, &what);
-        sounds_to_the_last(&file, bpm, span, &what);
+    for bpm in TEMPOS {
+        for span in SPANS {
+            let mut tracks: Vec<Track> = SOUNDING.iter().map(|sound| sound.track(span)).collect();
+            tracks[0].rack.push(linear_crossover());
+            let project = song(bpm, tracks);
+            let output = Timing::of(&project, RATE).output;
+            assert!(output > 0, "wanted a linear-phase Freak to give the song output latency");
+            let file = ends_as_live(&project, bpm, span, Blocks::Ragged, &format!("{} through a linear-phase Freak on the held clip", SOUNDING.map(Sound::named).join(", ")));
+            let last = file.last().map_or(0.0, sample).abs();
+            assert!(last > AUDIBLE, "wanted the latent song still sounding on the last frame of its cut export of {}, got {last}", named(bpm, span));
+        }
     }
 }
 
 #[test]
 fn a_rings_export_holds_its_span_as_live_playback_does_then_rings_on() {
-    for (bpm, span) in paired(1) {
-        let project = sounding(bpm, span, &[Sound::Note]);
-        let song = span_frames(bpm, span);
-        let file = exported(&project, span, Tail::Rings);
-        assert!(file.len() > song, "wanted the ringing export of {} longer than its {song} frame span, got {}", named(bpm, span), file.len());
-        let live = Player::new(&project, beats(span.0), None).written(song, Blocks::Even);
-        let apart = parted(&file[..song], &live);
-        assert!(apart.is_empty(), "wanted the ringing export of {} with a sustained Core note across its end to match live playback through its span, sample for sample; {} frames apart, the last as (frame, exported, live) {:?}", named(bpm, span), apart.len(), &apart[apart.len().saturating_sub(SHOWN)..]);
-        let rings = file[song..].iter().take(EDGE).any(|frame| sample(frame).abs() > SILENT);
-        assert!(rings, "wanted the note's release ringing on past the end of the ringing export of {}", named(bpm, span));
+    for bpm in TEMPOS {
+        for span in SPANS {
+            let project = sounding(bpm, span, &[Sound::Note]);
+            let song = span_frames(bpm, span);
+            let file = exported(&project, span, Tail::Rings);
+            assert!(file.len() > song, "wanted the ringing export of {} longer than its {song} frame span, got {}", named(bpm, span), file.len());
+            let live = Player::new(&project, beats(span.0), None).written(song, Blocks::Even);
+            let apart = parted(&file[..song], &live);
+            assert!(apart.is_empty(), "wanted the ringing export of {} with a sustained Core note across its end to match live playback through its span, sample for sample; {} frames apart, the last as (frame, exported, live) {:?}", named(bpm, span), apart.len(), &apart[apart.len().saturating_sub(SHOWN)..]);
+            let rings = file[song..].iter().take(EDGE).any(|frame| sample(frame).abs() > SILENT);
+            assert!(rings, "wanted the note's release ringing on past the end of the ringing export of {}", named(bpm, span));
+        }
     }
 }

@@ -26,7 +26,7 @@ const NEAR_PEAK: f64 = 0.1;
 const QUIET: i16 = 64;
 const EDGE: usize = 256;
 const LONG_FROM: f64 = 8.0;
-const LONG_UNTIL: f64 = 70.0;
+const LONG_UNTIL: f64 = 88.0;
 const PATIENCE: Duration = Duration::from_secs(120);
 const TICK: f32 = 0.01;
 const PAUSE: Duration = Duration::from_millis(2);
@@ -169,6 +169,8 @@ fn preview_returns_the_render_as_mono_sixteen_bit_audio_at_22050_hz() {
     assert!(peak(&preview.samples[..beat_at(1.0) - EDGE]) < QUIET, "wanted silence before the first strike");
     assert_eq!(STRIKES.map(|beat| struck_at(&preview, beat)), [true, true], "wanted both strikes heard where they sit");
     assert_eq!(report.get("previewUntilBeat"), None, "wanted no previewUntilBeat when the whole render fits");
+    let (_, none) = heard(&mut app, r#"{"fromBeat":0,"untilBeat":2}"#);
+    assert!(none.is_none(), "wanted no audio without preview");
 }
 
 #[test]

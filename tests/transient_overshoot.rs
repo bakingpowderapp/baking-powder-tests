@@ -4,7 +4,6 @@ use bp::fx::{Beat, Clock, Effect, Kind, Params, Slot};
 use bp::json;
 use std::f64::consts::TAU;
 use std::num::NonZeroUsize;
-use std::sync::OnceLock;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::{iter, panic, thread};
 
@@ -13,7 +12,6 @@ const BPM: f64 = 120.0;
 const BLOCK: usize = 256;
 const MAX_FRAMES: usize = 1024;
 const SECONDS: f64 = 3.0;
-const SHAPED_SECONDS: f64 = 1.3;
 const TONE_HZ: f64 = 1000.0;
 const BASS_HZ: f64 = 60.0;
 const PLUCK_HZ: f64 = 440.0;
@@ -33,7 +31,7 @@ const HEARD: f32 = 1e-3;
 const LEEWAY_DB: f32 = 0.01;
 const OVER_THE_INPUT_DB: f32 = 24.0;
 const ONSET_LIFT_DB: f32 = 9.5;
-const LEVELS: [f32; 2] = [1.0, 0.25];
+const LOW: f32 = 0.25;
 const SERVO: &str = "Instruments/Sequences/Servo.json";
 const FNV_OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
 const FNV_PRIME: u64 = 0x0000_0100_0000_01b3;
@@ -231,16 +229,16 @@ impl Dice {
     }
 }
 
-fn fed(input: Input, rate: f64, level: f32, seconds: f64) -> Stereo {
+fn fed(input: Input, rate: f64, level: f32) -> Stereo {
     let mut dice = Dice(SEED);
-    let length = (seconds * rate) as usize;
+    let length = (SECONDS * rate) as usize;
     let mut sides = [vec![0.0f32; length], vec![0.0f32; length]];
     for frame in 0..length {
         let at = frame as f64 / rate;
-        let tone = || (TAU * TONE_HZ * at).sin();
+        let tone = (TAU * TONE_HZ * at).sin();
         let pair = match input {
-            Input::Tone => [tone(); 2],
-            Input::Bursts => if at % BURSTS_EVERY_SECONDS < BURSTS_ON_SECONDS { [tone(); 2] } else { [0.0; 2] },
+            Input::Tone => [tone; 2],
+            Input::Bursts => if at % BURSTS_EVERY_SECONDS < BURSTS_ON_SECONDS { [tone; 2] } else { [0.0; 2] },
             Input::BassBursts => if at % BURSTS_EVERY_SECONDS < BURSTS_ON_SECONDS { [(TAU * BASS_HZ * at).sin(); 2] } else { [0.0; 2] },
             Input::Gated => if at % GATED_EVERY_SECONDS < GATED_ON_SECONDS { [dice.signed(), dice.signed()] } else { [0.0; 2] },
             Input::Hits => {
@@ -261,11 +259,6 @@ fn fed(input: Input, rate: f64, level: f32, seconds: f64) -> Stereo {
     let peak = sides.iter().flatten().fold(0.0f32, |top, x| top.max(x.abs()));
     sides.iter_mut().flatten().for_each(|x| *x *= level / peak);
     sides
-}
-
-fn at_full_scale(input: Input, rate_at: usize) -> &'static Stereo {
-    static FED: [[OnceLock<Stereo>; RATES.len()]; EVERY_INPUT.len()] = [const { [const { OnceLock::new() }; RATES.len()] }; EVERY_INPUT.len()];
-    FED[input as usize][rate_at].get_or_init(|| fed(input, RATES[rate_at], 1.0, SHAPED_SECONDS))
 }
 
 fn shaped(attack_db: f64, sustain_db: f64, speed: f64) -> Slot {
@@ -345,26 +338,23 @@ struct Case {
     sustain_db: f64,
     speed: f64,
     input: Input,
-    rate_at: usize,
+    rate: f64,
 }
 
 impl Case {
     fn named(&self) -> String {
-        format!("ATTACK {:+} dB, SUSTAIN {:+} dB, SPEED {:.0} % on full-scale {:?} at {} Hz", self.attack_db, self.sustain_db, self.speed * 100.0, self.input, RATES[self.rate_at])
-    }
-
-    fn heard(&self) -> (&'static Stereo, Stereo) {
-        let input = at_full_scale(self.input, self.rate_at);
-        (input, played(&shaped(self.attack_db, self.sustain_db, self.speed), input, RATES[self.rate_at]))
+        format!("ATTACK {:+} dB, SUSTAIN {:+} dB, SPEED {:.0} % on full-scale {:?} at {} Hz", self.attack_db, self.sustain_db, self.speed * 100.0, self.input, self.rate)
     }
 }
 
 fn cases(knobs: &[(f64, f64)], speeds: &[f64], inputs: &[Input]) -> Vec<Case> {
     let mut out = Vec::new();
-    for (knob_at, &(attack_db, sustain_db)) in knobs.iter().enumerate() {
-        for (speed_at, &speed) in speeds.iter().enumerate() {
-            for (input_at, &input) in inputs.iter().enumerate() {
-                out.push(Case { attack_db, sustain_db, speed, input, rate_at: (knob_at + speed_at + input_at) % RATES.len() });
+    for &(attack_db, sustain_db) in knobs {
+        for &speed in speeds {
+            for &input in inputs {
+                for rate in RATES {
+                    out.push(Case { attack_db, sustain_db, speed, input, rate });
+                }
             }
         }
     }
@@ -373,8 +363,8 @@ fn cases(knobs: &[(f64, f64)], speeds: &[f64], inputs: &[Input]) -> Vec<Case> {
 
 fn lifted_past(cases: &[Case], top: impl Fn(&Case) -> f32 + Sync) -> Vec<String> {
     let lifts = side_by_side(cases, |case| {
-        let (input, heard) = case.heard();
-        lift_db(input, &heard)
+        let input = fed(case.input, case.rate, 1.0);
+        lift_db(&input, &played(&shaped(case.attack_db, case.sustain_db, case.speed), &input, case.rate))
     });
     cases.iter().zip(lifts).filter(|(case, lift)| *lift > top(case) + LEEWAY_DB).map(|(case, lift)| format!("{}: {lift:+.2} dB against {:+.2}", case.named(), top(case))).collect()
 }
@@ -407,16 +397,16 @@ fn no_shaping_lifts_a_full_scale_input_more_than_24_db_over_it() {
     let ends = [-Transient::ATTACK_DB, 0.0, Transient::ATTACK_DB];
     let knobs: Vec<(f64, f64)> = ends.into_iter().flat_map(|attack| [-Transient::SUSTAIN_DB, 0.0, Transient::SUSTAIN_DB].map(|sustain| (attack, sustain))).collect();
     let cases = cases(&knobs, &ENDS, &EVERY_INPUT);
-    let peaks = side_by_side(&cases, |case| loudest(&case.heard().1));
+    let peaks = side_by_side(&cases, |case| loudest(&played(&shaped(case.attack_db, case.sustain_db, case.speed), &fed(case.input, case.rate, 1.0), case.rate)));
     let over: Vec<String> = cases.iter().zip(peaks).filter(|(_, peak)| db(*peak) > OVER_THE_INPUT_DB + LEEWAY_DB).map(|(case, peak)| format!("{}: {:+.2} dBFS", case.named(), db(peak))).collect();
     assert!(over.is_empty(), "wanted no ATTACK, SUSTAIN and SPEED at their ends, LEVEL at 0 dB, to lift a full-scale input more than {OVER_THE_INPUT_DB} dB over it, where ATTACK +15 dB with SUSTAIN +24 dB reached +45.9 dBFS, got {over:#?}");
 }
 
 #[test]
 fn a_sustain_cut_still_lifts_each_hit_by_its_own_onset_lift() {
-    for (rate_at, rate) in RATES.into_iter().enumerate() {
-        let (input, heard) = Case { attack_db: 0.0, sustain_db: -Transient::SUSTAIN_DB, speed: 1.0, input: Input::Bursts, rate_at }.heard();
-        let lift = lift_db(input, &heard);
+    for rate in RATES {
+        let input = fed(Input::Bursts, rate, 1.0);
+        let lift = lift_db(&input, &played(&shaped(0.0, -Transient::SUSTAIN_DB, 1.0), &input, rate));
         assert!((lift - ONSET_LIFT_DB).abs() <= LEEWAY_DB, "wanted SUSTAIN -24 dB to still lift each tone burst's onset by {ONSET_LIFT_DB} dB, as it always has, at {rate} Hz, got {lift:+.2} dB");
     }
 }
@@ -432,7 +422,7 @@ fn under_the_knobs() -> Vec<(String, Slot, Input, f64, f32)> {
     for (name, slot, inputs, rates) in rows {
         for input in inputs {
             for &rate in &rates {
-                for level in LEVELS {
+                for level in [1.0, LOW] {
                     out.push((format!("{name} on {input:?} at {:+.0} dBFS, {rate} Hz", db(level)), slot, input, rate, level));
                 }
             }
@@ -444,7 +434,7 @@ fn under_the_knobs() -> Vec<(String, Slot, Input, f64, f32)> {
 #[test]
 fn servo_and_every_setting_that_stays_under_its_knobs_render_as_before() {
     let cases = under_the_knobs();
-    let hashes = side_by_side(&cases, |(_, slot, input, rate, level)| fingerprint(&played(slot, &fed(*input, *rate, *level, SECONDS), *rate)));
+    let hashes = side_by_side(&cases, |(_, slot, input, rate, level)| fingerprint(&played(slot, &fed(*input, *rate, *level), *rate)));
     let changed: Vec<String> = cases
         .iter()
         .zip(hashes)

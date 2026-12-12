@@ -6,7 +6,6 @@ use bp::face::Faced;
 use bp::fx::params::{Delay, DelayMode};
 use bp::fx::{Kind, Params, Slot};
 use bp::project::{Aim, Clip, Curve, Node, Note, Project, Row, TICKS_PER_BEAT, VELOCITY};
-use std::sync::OnceLock;
 use support::{AUDIBLE, BLOCK, CORE_ROW, FRAMES_PER_BEAT, SAMPLE_RATE, beat_frame, core_layer, midi, peak_of, worst_delta};
 
 const TIME_MS: f64 = 333.33;
@@ -40,7 +39,6 @@ fn song() -> Project {
     patch.amp = Envelope { attack_ms: 1.0, decay_ms: 1.0, sustain: 1.0, release_ms: 1.0, ..Envelope::DEFAULT };
     let notes = NOTE_BEATS.iter().map(|&beat| Note { pitch: 69, start: beat as f32, length: NOTE_LENGTH, velocity: VELOCITY, articulation: Articulation::PLAIN }).collect();
     let mut project = Project::new();
-    project.tracks.truncate(1);
     project.tracks[0].rack = vec![midi(Arp::DEFAULT), Row::Core(core_layer(1.0, patch)), delay(false)];
     project.tracks[0].clips = vec![Clip { start: 0, length: CLIP_BEATS * TICKS_PER_BEAT, label: String::new(), notes, file: None }];
     project
@@ -94,11 +92,6 @@ fn play(by_lane: bool) -> Vec<f32> {
     out
 }
 
-fn takes() -> &'static [(Vec<f32>, &'static str); 2] {
-    static TAKES: OnceLock<[(Vec<f32>, &str); 2]> = OnceLock::new();
-    TAKES.get_or_init(|| DRIVERS.map(|(by_lane, how)| (play(by_lane), how)))
-}
-
 fn turn(out: &[f32], k: usize) -> &[f32] {
     &out[k * period()..(k + 1) * period()]
 }
@@ -110,14 +103,15 @@ fn echo_of(out: &[f32], note_beat: usize) -> f32 {
 
 #[test]
 fn a_frozen_line_repeats_its_turn_unchanged_and_hears_no_new_note() {
-    for (out, how) in takes() {
+    for (by_lane, how) in DRIVERS {
+        let out = play(by_lane);
         let period = period();
         let first = frame(FREEZE_AT + SETTLED) / period + 1;
         let turns = frame(RELEASE_AT) / period;
-        let held = peak_of(turn(out, first));
+        let held = peak_of(turn(&out, first));
         assert!(held > AUDIBLE, "{how}: wanted the frozen line to still carry the note from frame {}, peak {held}", first * period);
         for k in first..turns - 1 {
-            let worst = worst_delta(turn(out, k), turn(out, k + 1));
+            let worst = worst_delta(turn(&out, k), turn(&out, k + 1));
             assert!(worst < TOLERANCE, "{how}: wanted turn {} at frames {}..{} to match the turn before within {TOLERANCE}, worst delta {worst}", k + 1, (k + 1) * period, (k + 2) * period);
         }
     }
@@ -125,16 +119,17 @@ fn a_frozen_line_repeats_its_turn_unchanged_and_hears_no_new_note() {
 
 #[test]
 fn a_released_line_fades_by_its_feedback_each_turn_and_echoes_the_next_note_as_before() {
-    for (out, how) in takes() {
-        let fade = |k: usize| peak_of(turn(out, k + 1)) / peak_of(turn(out, k));
+    for (by_lane, how) in DRIVERS {
+        let out = play(by_lane);
+        let fade = |k: usize| peak_of(turn(&out, k + 1)) / peak_of(turn(&out, k));
         let before = fade(1);
         assert!(before < FADING, "{how}: wanted feedback {FEEDBACK} to fade the echoes turn by turn before the freeze, ratio {before}");
         let settled = frame(RELEASE_AT + SETTLED) / period() + 1;
-        let earlier = peak_of(turn(out, settled));
+        let earlier = peak_of(turn(&out, settled));
         assert!(earlier > AUDIBLE, "{how}: wanted the line to keep sounding after release at turn {settled}, peak {earlier}");
         let after = fade(settled);
         assert!((after - before).abs() < FADE_TOLERANCE, "{how}: wanted turn {} to fade from turn {settled} as turn 2 faded from turn 1: ratio {before} before the freeze, {after} after release", settled + 1);
-        let (first, again) = (echo_of(out, NOTE_BEATS[0]), echo_of(out, NOTE_BEATS[2]));
+        let (first, again) = (echo_of(&out, NOTE_BEATS[0]), echo_of(&out, NOTE_BEATS[2]));
         assert!((again - first).abs() < first * ECHO_TOLERANCE, "{how}: wanted the note at beat {} to echo as the first did once released: peaks {first} then {again}", NOTE_BEATS[2]);
     }
 }

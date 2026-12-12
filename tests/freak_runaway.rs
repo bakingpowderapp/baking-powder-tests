@@ -23,7 +23,6 @@ const FLOOR_TOP: f32 = 4.466_9;
 const FULL_SCALE_TOP: f32 = 17.783;
 const HOT: f32 = 4.0;
 const GAIN_TOP_DB: f64 = 12.0;
-const INPUT_TOP_DB: f64 = 24.0;
 const QUIET: f32 = 0.125;
 const LOW: f32 = 0.25;
 const HALF_SCALE: f32 = 0.5;
@@ -201,8 +200,6 @@ enum Input {
     Burst,
 }
 
-const INPUTS: [Input; 4] = [Input::Tone, Input::Bass, Input::Hiss, Input::Burst];
-
 #[derive(Clone, Copy, Debug)]
 struct Setting {
     drive_db: f64,
@@ -317,60 +314,66 @@ fn side_by_side<T: Sync, R: Send>(jobs: &[T], work: impl Fn(&T) -> R + Sync) -> 
     done.into_iter().map(|(_, result)| result).collect()
 }
 
-fn hardest(oversample: bool) -> [Setting; 5] {
+fn hardest() -> Vec<Setting> {
     let top = FreakBand::MAX_DRIVE_DB;
-    [
-        Setting { drive_db: top, bias: 0.0, times: 1, input_db: 0.0, oversample },
-        Setting { drive_db: top, bias: Freak::MAX_BIAS, times: 1, input_db: 0.0, oversample },
-        Setting { drive_db: top, bias: -Freak::MAX_BIAS, times: 1, input_db: 0.0, oversample },
-        Setting { drive_db: top, bias: 0.0, times: Freak::MAX_TIMES, input_db: INPUT_TOP_DB, oversample },
-        Setting { drive_db: 12.0, bias: 0.0, times: 1, input_db: 0.0, oversample },
-    ]
-}
-
-type Push = (Option<Curve>, Setting, Gains, Input);
-
-const GAINS: [Gains; 2] = [Gains { level_db: 0.0, out_db: 0.0 }, Gains { level_db: GAIN_TOP_DB, out_db: GAIN_TOP_DB }];
-
-fn every_curve_at_its_hardest() -> impl Iterator<Item = Push> {
-    let curves = iter::once(None).chain(Curve::ALL.iter().copied().map(Some));
-    curves.flat_map(|curve| [true, false].into_iter().flat_map(hardest).flat_map(move |setting| GAINS.into_iter().flat_map(move |gains| INPUTS.map(|input| (curve, setting, gains, input)))))
-}
-
-fn phase_and_empty_bands_driven_four_times() -> impl Iterator<Item = Push> {
-    [Some(Curve::Phase), None].into_iter().flat_map(|curve| {
-        [true, false].into_iter().flat_map(move |oversample| {
-            let setting = Setting { drive_db: 0.0, bias: 0.0, times: Freak::MAX_TIMES, input_db: INPUT_TOP_DB, oversample };
-            GAINS.map(|gains| (curve, setting, gains, Input::Tone))
+    [true, false]
+        .into_iter()
+        .flat_map(|oversample| {
+            [
+                Setting { drive_db: top, bias: 0.0, times: 1, input_db: 0.0, oversample },
+                Setting { drive_db: top, bias: Freak::MAX_BIAS, times: 1, input_db: 0.0, oversample },
+                Setting { drive_db: top, bias: -Freak::MAX_BIAS, times: 1, input_db: 0.0, oversample },
+                Setting { drive_db: top, bias: 0.0, times: Freak::MAX_TIMES, input_db: 24.0, oversample },
+                Setting { drive_db: 12.0, bias: 0.0, times: 1, input_db: 0.0, oversample },
+            ]
         })
-    })
+        .collect()
+}
+
+fn every_push() -> Vec<(Option<Curve>, Setting, Gains)> {
+    let curves: Vec<Option<Curve>> = iter::once(None).chain(Curve::ALL.iter().copied().map(Some)).collect();
+    let gains = [Gains { level_db: 0.0, out_db: 0.0 }, Gains { level_db: GAIN_TOP_DB, out_db: GAIN_TOP_DB }];
+    curves.into_iter().flat_map(|curve| hardest().into_iter().flat_map(move |setting| gains.map(|gain| (curve, setting, gain)))).collect()
 }
 
 fn named(curve: Option<Curve>) -> &'static str {
     curve.map_or("an empty band", Curve::name)
 }
 
-fn over(pushes: impl Iterator<Item = Push>, level: f32, top: f32) -> Vec<String> {
-    let cases: Vec<Push> = pushes.collect();
+fn over(level: f32, top: f32) -> Vec<String> {
+    let cases: Vec<(Option<Curve>, Setting, Gains, Input)> = every_push().into_iter().flat_map(|(curve, setting, gains)| [Input::Tone, Input::Bass, Input::Hiss, Input::Burst].map(|input| (curve, setting, gains, input))).collect();
     let peaks = side_by_side(&cases, |(curve, setting, gains, input)| loudest(&played(&pushed(*curve, *setting, *gains), &fed(*input, level))));
     cases.iter().zip(peaks).filter(|(_, peak)| *peak > top).map(|((curve, setting, gains, input), peak)| format!("{} on {input:?} at {setting:?}, {gains:?}: {:+.1} dBFS", named(*curve), db(peak))).collect()
 }
 
 #[test]
 fn no_curve_pushed_its_hardest_lifts_a_full_scale_input_past_plus_25_dbfs() {
-    let loud = over(every_curve_at_its_hardest().chain(phase_and_empty_bands_driven_four_times()), 1.0, FULL_SCALE_TOP);
-    assert!(loud.is_empty(), "wanted every curve and an empty band, at band DRIVE +60 dB, BIAS either way or INPUT +24 dB at TIMES 4, band LEVEL and OUT at +12 dB, oversampled or not, to keep a full-scale input under +25 dBFS, where Phase and an empty band at INPUT +24 and TIMES 4 reached +100 dBFS, got {loud:#?}");
+    let loud = over(1.0, FULL_SCALE_TOP);
+    assert!(loud.is_empty(), "wanted every curve and an empty band, at band DRIVE +60 dB, BIAS either way or INPUT +24 dB at TIMES 4, band LEVEL and OUT at +12 dB, oversampled or not, to keep a full-scale input under +25 dBFS, got {loud:#?}");
 }
 
 #[test]
 fn no_curve_pushed_its_hardest_lifts_a_quiet_input_past_plus_13_dbfs() {
-    let loud = over(every_curve_at_its_hardest(), QUIET, FLOOR_TOP);
+    let loud = over(QUIET, FLOOR_TOP);
     assert!(loud.is_empty(), "wanted every curve and an empty band pushed their hardest to keep an input at -18 dBFS under +13 dBFS, got {loud:#?}");
 }
 
 #[test]
+fn phase_and_empty_bands_at_input_plus_24_and_times_4_stay_under_plus_25_dbfs() {
+    for curve in [Some(Curve::Phase), None] {
+        for oversample in [true, false] {
+            let setting = Setting { drive_db: 0.0, bias: 0.0, times: Freak::MAX_TIMES, input_db: 24.0, oversample };
+            for gains in [Gains { level_db: 0.0, out_db: 0.0 }, Gains { level_db: GAIN_TOP_DB, out_db: GAIN_TOP_DB }] {
+                let peak = loudest(&played(&pushed(curve, setting, gains), &fed(Input::Tone, 1.0)));
+                assert!(peak <= FULL_SCALE_TOP, "wanted {} at INPUT +24 dB and TIMES 4, oversampling {oversample}, {gains:?}, to keep a full-scale tone under +25 dBFS where it reached +100 dBFS, got {:+.2} dBFS", named(curve), db(peak));
+            }
+        }
+    }
+}
+
+#[test]
 fn the_bound_comes_back_down_once_a_hot_input_has_gone() {
-    let setting = Setting { drive_db: 0.0, bias: 0.0, times: Freak::MAX_TIMES, input_db: INPUT_TOP_DB, oversample: false };
+    let setting = Setting { drive_db: 0.0, bias: 0.0, times: Freak::MAX_TIMES, input_db: 24.0, oversample: false };
     let slot = pushed(None, setting, Gains { level_db: 0.0, out_db: 0.0 });
     let mut source = fed_for(Input::Burst, HOT, FALL_SECONDS);
     let quiet = fed_for(Input::Tone, QUIET, FALL_SECONDS);
@@ -403,7 +406,7 @@ fn under_any_bound() -> Vec<(String, Slot, Input, f32)> {
     let low = format!("{:+.0} dBFS", db(LOW));
     let mild = Setting { drive_db: 0.0, bias: 0.0, times: 1, input_db: 0.0, oversample: true };
     let curves = Curve::ALL.iter().flat_map(|&curve| [Input::Tone, Input::Burst].map(|input| (format!("{} at DRIVE 0 dB on {input:?} at {quiet}", curve.name()), band(curve, mild), input, QUIET)));
-    let pushed = TOPPED.into_iter().flat_map(|curve| [true, false].into_iter().flat_map(hardest).map(move |setting| (format!("{} at {setting:?} on a full-scale Tone", curve.name()), band(curve, setting), Input::Tone, 1.0)));
+    let pushed = TOPPED.into_iter().flat_map(|curve| hardest().into_iter().map(move |setting| (format!("{} at {setting:?} on a full-scale Tone", curve.name()), band(curve, setting), Input::Tone, 1.0)));
     let factory = freak_rows().into_iter().flat_map(|(name, slot)| [Input::Tone, Input::Burst].map(|input| (format!("{name} on {input:?} at {low}"), slot.clone(), input, LOW)));
     curves.chain(pushed).chain(factory).collect()
 }

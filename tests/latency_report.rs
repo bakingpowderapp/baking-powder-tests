@@ -9,6 +9,7 @@ use support::{BLOCK, Banded, banded};
 const RATES: [f64; 3] = [44_100.0, 48_000.0, 96_000.0];
 const BPM: f64 = 120.0;
 const CLICK: f32 = 0.25;
+const SETTLE_SECONDS: f64 = 1.0;
 const LEAD_SECONDS: f64 = 0.25;
 const TAIL_SECONDS: f64 = 0.25;
 const SEARCH_SECONDS: f64 = 0.1;
@@ -121,10 +122,6 @@ fn split_cases<S: Banded>() -> Vec<(Kind, Case)> {
     ]
 }
 
-fn split_wire<S: Banded>() -> (Kind, Case) {
-    (S::KIND, Case { option: "LIN slope, every band off, a wire", slot: split::<S>(FreakSlope::Linear, SPLIT_BANDS, false), expected: LINEAR, judge: Judge::Exact })
-}
-
 fn banded_suppressor(slope: FreakSlope) -> Slot {
     with(Params::Suppressor(Suppressor { band_count: 2, slope, ..Suppressor::DEFAULT }))
 }
@@ -168,8 +165,9 @@ fn cases() -> Vec<(Kind, Case)> {
         (Kind::Transient, case("defaults", Slot::new(Kind::Transient), NONE, Judge::Dispersive)),
     ];
     cases.extend(split_cases::<ChorusStage>());
+    cases.extend(split_cases::<FlangerStage>());
+    cases.extend(split_cases::<PhaserStage>());
     cases.extend(split_cases::<Chain>());
-    cases.extend([split_wire::<FlangerStage>(), split_wire::<PhaserStage>()]);
     for (kind, why) in CONVENTION_ZERO {
         cases.push((kind, case(why, dry(kind), NONE, Judge::Exact)));
     }
@@ -177,7 +175,7 @@ fn cases() -> Vec<(Kind, Case)> {
 }
 
 fn through(slot: &Slot, rate: f64) -> (Vec<f32>, Vec<f32>, usize) {
-    let click = (LEAD_SECONDS * rate) as usize;
+    let click = ((SETTLE_SECONDS + LEAD_SECONDS) * rate) as usize;
     let total = click + (TAIL_SECONDS * rate) as usize;
     let mut input = vec![0.0f32; total];
     input[click] = CLICK;

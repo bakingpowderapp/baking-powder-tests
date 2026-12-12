@@ -4,7 +4,7 @@ use bp::audio::Audio;
 use bp::factory::PRESETS;
 use bp::fx::{Kind, Slot};
 use bp::json::{self, Json};
-use bp::project::{Clip, Note, Project, RACK_ROWS, Row, TICKS_PER_BAR, Track, VELOCITY};
+use bp::project::{Clip, Note, Project, Row, TICKS_PER_BAR, Track, VELOCITY};
 use bp::wav::Wave;
 use std::path::Path;
 use std::sync::Arc;
@@ -19,6 +19,7 @@ const GROUP_TRACK: usize = 3;
 const GROWL_FREAK_ROW: usize = 3;
 const FREAK_UNDER_MIDI_ROW: usize = 4;
 const CROSS_ROW: usize = 2;
+const MANY_ROWS: usize = 21;
 const INSERTED_AT: usize = 1;
 const SOURCE_BEFORE_INSERT: usize = 1;
 const SOURCE_AFTER_INSERT: usize = 2;
@@ -169,13 +170,13 @@ fn a_rack_written_beside_a_sound_on_an_audio_or_group_track_lands_once() {
 }
 
 #[test]
-fn a_full_rack_written_beside_a_sound_is_taken_whole() {
-    let mut app = open("beside_rack_full");
-    let rack = format!("[{}]", vec![r#"{"kind":"delay"}"#; RACK_ROWS].join(","));
+fn a_rack_of_twenty_one_rows_written_beside_a_sound_is_taken_whole() {
+    let mut app = open("beside_rack_many");
+    let rack = format!("[{}]", vec![r#"{"kind":"delay"}"#; MANY_ROWS].join(","));
     let (failed, reply) = served(&mut app, "write", &format!(r#"{{"path":"tracks/{AUDIO_TRACK}","value":{{"kind":"audio","preset":"{GROWL}","rack":{rack}}},"details":true}}"#));
-    assert!(!failed, "wanted a rack of {RACK_ROWS} rows written beside the preset taken, got {reply}");
+    assert!(!failed, "wanted a rack of {MANY_ROWS} rows written beside the preset taken, got {reply}");
     let landed = read(&mut app, &format!("tracks/{AUDIO_TRACK}"));
-    assert_eq!(kinds(&landed), vec!["delay"; RACK_ROWS], "wanted the {RACK_ROWS} written delays as the track's rack, got {:?}", kinds(&landed));
+    assert_eq!(kinds(&landed), vec!["delay"; MANY_ROWS], "wanted the {MANY_ROWS} written delays as the track's rack, got {:?}", kinds(&landed));
 }
 
 #[test]

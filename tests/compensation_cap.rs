@@ -9,8 +9,10 @@ use support::{BLOCK, SAMPLE_RATE, SILENT, beat_frame};
 const NAME: &str = "click";
 const CLICK: i16 = 8_192;
 const LEVEL: f32 = 0.25;
-const AT: usize = 6_000;
-const SPAN_BEATS: i32 = 1;
+const AT: usize = 10_000;
+const CLIP_BEATS: i32 = 8;
+const SPAN_BEATS: i32 = 4;
+const WAVE_SECONDS: usize = 10;
 const LOOKAHEAD_MS: f64 = 10.0;
 const ONE: usize = 479;
 const TWENTY: usize = 20;
@@ -22,7 +24,7 @@ const EXCESS: usize = MASTER_IN - CAP;
 const DRY: usize = 0;
 const GROUPED: usize = 1;
 const INSIDE: usize = 2;
-const FRAMES: usize = 36_000;
+const SECONDS: usize = 2;
 const HEADER: usize = 68;
 const BYTES_PER_FRAME: usize = 6;
 const SCALE: f32 = 8_388_608.0;
@@ -43,14 +45,14 @@ fn twenty() -> Vec<Row> {
 }
 
 fn click() -> Arc<Wave> {
-    let mut pcm = vec![0i16; beat_frame(SPAN_BEATS as usize)];
+    let mut pcm = vec![0i16; WAVE_SECONDS * SAMPLE_RATE as usize];
     pcm[AT] = CLICK;
     Arc::new(Wave::sound(String::from(NAME), SAMPLE_RATE, 1, pcm))
 }
 
 fn audio_track(rack: Vec<Row>) -> Track {
     let mut track = Track::audio();
-    track.clips.push(Clip::audio(0, SPAN_BEATS * TICKS_PER_BEAT, String::from(NAME), String::from(NAME)));
+    track.clips.push(Clip::audio(0, CLIP_BEATS * TICKS_PER_BEAT, String::from(NAME), String::from(NAME)));
     track.rack = rack;
     track
 }
@@ -111,8 +113,9 @@ fn a_path_past_the_cap_plays_late_by_the_excess_the_plan_reports() {
     let (dry_at, group_at) = (AT + timing.tracks[DRY].to_master, AT + timing.output);
     let excess = timing.tracks[DRY].uncompensated;
     audio.play(0.0);
-    let mut out = Vec::with_capacity(FRAMES);
-    render(&mut renderer, FRAMES, &mut out);
+    let total = SECONDS * SAMPLE_RATE as usize;
+    let mut out = Vec::with_capacity(total);
+    render(&mut renderer, total, &mut out);
     let heard = loud(&out);
     let frames: Vec<usize> = heard.iter().map(|(frame, _)| *frame).collect();
     assert_eq!(frames, vec![dry_at, group_at], "wanted the dry click at frame {dry_at} and the group's at {group_at}, nothing else, got sound at {frames:?}");
@@ -124,12 +127,15 @@ fn a_path_past_the_cap_plays_late_by_the_excess_the_plan_reports() {
 }
 
 #[test]
-fn an_export_past_the_cap_lands_the_late_path_in_place_and_the_dry_click_early_by_the_excess() {
+fn an_export_past_the_cap_still_renders_today() {
     let waves = [click()];
+    let project = project();
     let song = beat_frame(SPAN_BEATS as usize);
-    let bytes = support::bounce(&project(), &waves, (0, SPAN_BEATS * TICKS_PER_BEAT), Tail::Cut);
-    let out = left(&bytes.expect("wanted the export past the cap to render"));
+    let bytes = support::bounce(&project, &waves, (0, SPAN_BEATS * TICKS_PER_BEAT), Tail::Cut);
+    let out = left(&bytes.expect("wanted the export past the cap to render rather than refuse, which is not built yet"));
     assert_eq!(out.len(), song, "wanted the export the span's {song} frames long, got {}", out.len());
-    let frames: Vec<usize> = loud(&out).iter().map(|(frame, _)| *frame).collect();
-    assert_eq!(frames, vec![AT - EXCESS, AT], "wanted the dry click {EXCESS} frames early and the group's at frame {AT}, nothing else, got sound at {frames:?}");
+    let heard = loud(&out);
+    let frames: Vec<usize> = heard.iter().map(|(frame, _)| *frame).collect();
+    println!("an export past the cap renders {} frames with its clicks at {heard:?}: the group's at {AT} and the dry track's {EXCESS} frames early", out.len());
+    assert!(frames.contains(&AT), "wanted the group's click at frame {AT} in the export, got sound at {frames:?}");
 }

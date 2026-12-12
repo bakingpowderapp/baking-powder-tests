@@ -9,6 +9,7 @@ use bp::fx::params;
 use bp::fx::{self, Kind, Slot};
 use bp::json::{self, Json};
 use bp::project::{Aim, Clip, Curve, GAIN, LaneLfo, Layer, LfoField, Node, Note, Preset, Project, Row, TICKS_PER_BEAT, VELOCITY, VOL};
+use bp::theory::ChordVariation;
 use support::{BLOCK, BLOCKS, CORE_ROW, HEIGHT, LEVEL, RATE, SAMPLE_RATE, WIDTH, core, core_layer, effect, first_difference, midi, wav};
 
 const KICK: &str = "/x/kick.wav";
@@ -488,6 +489,28 @@ fn each_effect_states_the_values_that_define_it() {
 }
 
 #[test]
+fn the_last_small_words_are_spelled_like_their_neighbours() {
+    assert_eq!((ChordVariation::SixNine.name(), ChordVariation::SevenSus4.name()), ("six-nine", "seven-sus4"), "wanted the chord words in kebab case");
+    let mut patch = Params::DEFAULT;
+    patch.amp.velocity = 0.4;
+    let row = Row::Core(core_layer(1.0, patch));
+    let json = row.to_json();
+    let amp = inside(&json, "ampEnv");
+    assert_eq!(number(amp, "velocityAmount"), 0.4, "wanted the envelope's velocity share under its own word");
+    assert_eq!(Row::from_json(&json), Some(row), "the Core row changed in the save");
+    let arped = midi(Arp { on: true, rate: Division::Sixteenth, ..Arp::DEFAULT });
+    let spelled = arped.to_json();
+    let arp = inside(&spelled, "arp");
+    assert_eq!(word(arp, "division"), "1/16", "wanted the arp's synced step under division");
+    assert_eq!(Row::from_json(&spelled), Some(arped), "the MIDI row changed in the save");
+    let lfo = effect(Kind::VolumeLfo).to_json();
+    let points = inside(&lfo, "points").as_array().expect("points");
+    assert!(points.iter().all(|point| point.get("bend").is_some()), "wanted each point's bow under bend, got {}", lfo.write());
+    let blended = Row::Effect(Slot::new(Kind::Reverb).blended(0.35, 0.65)).to_json();
+    assert_eq!((number(&blended, "forwardLevel"), number(&blended, "reverseLevel")), (0.35, 0.65), "wanted the two blends named as levels");
+}
+
+#[test]
 fn sixteen_empty_returns_print_on_one_line() {
     let text = Project::new().to_json().write();
     let returns = format!(r#""returns": [{}]"#, vec!["{}"; 16].join(", "));
@@ -496,8 +519,12 @@ fn sixteen_empty_returns_print_on_one_line() {
 
 #[test]
 fn every_factory_preset_reads_back_as_it_was_written() {
-    for (name, text) in PRESETS {
-        let opened = Preset::from_json(&parsed(text)).unwrap_or_else(|| panic!("wanted {name} to open"));
+    let preset = |name: &str| {
+        let text = PRESETS.iter().find(|(known, _)| *known == name).unwrap_or_else(|| panic!("wanted {name} in the bank")).1;
+        Preset::from_json(&parsed(text)).unwrap_or_else(|| panic!("wanted {name} to open"))
+    };
+    for (name, _) in PRESETS {
+        let opened = preset(name);
         assert_eq!(Preset::from_json(&opened.to_json()), Some(opened), "{name} changed when saved again");
     }
 }

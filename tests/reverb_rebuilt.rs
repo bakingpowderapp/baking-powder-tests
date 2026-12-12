@@ -17,7 +17,6 @@ const SEED: u64 = 0x5EED_0000_0000_0001;
 const LEVEL: f64 = 0.5;
 const BURST_SECONDS: f64 = 0.05;
 const TAIL_SECONDS: f64 = 1.0;
-const KNOB_SECONDS: f64 = 0.5;
 const SAME: f32 = 1e-6;
 const SWITCH_BLOCKS: usize = 96;
 const FADE_SECONDS: f64 = 0.1;
@@ -444,7 +443,7 @@ fn freeze_silences_the_taps_and_holds_either_tank_until_it_lets_go() {
 #[test]
 fn every_knob_on_the_reverb_is_heard() {
     let base = Reverb { shimmer: 0.3, tap1_level: 0.3, tap2_level: 0.3, tap3_level: 0.3, tap4_level: 0.3, tap5_level: 0.3, tap_cross: 0.3, ..Reverb::DEFAULT };
-    let input = burst(KNOB_SECONDS);
+    let input = burst(TAIL_SECONDS);
     let rest = played(&slot(base), &input);
     let loud = energy(&rest[0]) + energy(&rest[1]);
     let mut silent = Vec::new();

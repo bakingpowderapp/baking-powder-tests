@@ -5,7 +5,7 @@ use bp::division::Division;
 use bp::fx::params::{Delay, DelayMode};
 use bp::fx::{Kind, Params, Slot};
 use bp::project::{Clip, Note, Project, Row, TICKS_PER_BEAT, VELOCITY};
-use support::{BLOCK, FRAMES_PER_BEAT, Onsets, SAMPLE_RATE, WITHIN, beat_frame, core_layer, midi};
+use support::{BLOCK, FRAMES_PER_BEAT, Onsets, SAMPLE_RATE, SILENT, WITHIN, beat_frame, core_layer, midi};
 
 const SLOWER_BPM: f64 = 90.0;
 const SLOWER_FRAMES_PER_BEAT: f64 = SAMPLE_RATE * 60.0 / SLOWER_BPM;
@@ -14,6 +14,7 @@ const LOOP_BEATS: usize = 8;
 const PLAYED_BEATS: usize = 24;
 const KEY: u8 = 60;
 const SHORT: f32 = 0.25;
+const HELD: (f32, f32) = (3.0, 2.0);
 const RELEASE_MS: f64 = 1.0;
 const ECHO_WET: f64 = 0.5;
 
@@ -107,6 +108,17 @@ fn notes_fall_every_slower_beat_from_a_tempo_change_while_looping() {
     let out = slowed(&song(&every(1), Vec::new()), heard_at(PLAYED_BEATS));
     let wanted: Vec<usize> = (0..PLAYED_BEATS).map(heard_at).collect();
     check(&out, &wanted, &format!("a note on every beat of the {LOOP_BEATS} beat loop, {FRAMES_PER_BEAT} frames apart up to the change to {SLOWER_BPM} bpm at frame {} and {SLOWER_FRAMES_PER_BEAT} apart from it", beat_frame(CHANGE_BEAT)));
+}
+
+#[test]
+fn a_note_held_across_a_tempo_change_ends_on_its_beat_at_the_new_tempo() {
+    let (start, length) = HELD;
+    let last = (start + length) as usize;
+    let ended = heard_at(last);
+    let out = slowed(&song(&[HELD], Vec::new()), heard_at(last + 1));
+    let release = (RELEASE_MS * 0.001 * SAMPLE_RATE).round() as usize;
+    let silent = out.iter().rposition(|sample| sample.abs() > SILENT).map_or(0, |at| at + 1);
+    assert!((ended..=ended + release + WITHIN).contains(&silent), "wanted the note held from beat {start} across the change to {SLOWER_BPM} bpm at frame {} to end on beat {last} at frame {ended}, not the old tempo's frame {}, and fall silent within its {release} frame release, got silence from frame {silent}", beat_frame(CHANGE_BEAT), beat_frame(last));
 }
 
 #[test]

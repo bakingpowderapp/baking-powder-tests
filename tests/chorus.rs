@@ -1,7 +1,7 @@
 use bp::division::Division;
 use bp::face::{Faced, View};
 use bp::fx::params::bands::{Band, Bands};
-use bp::fx::params::chorus::{HighCut, LowCut};
+use bp::fx::params::chorus::{HighCut, LowCut, PARAMS};
 use bp::fx::params::{ChorusMode, ChorusShape, ChorusStage, Filter};
 use bp::fx::{Beat, Clock, Effect, Kind, Params, Slot};
 use bp::json::{self, Json};
@@ -167,14 +167,7 @@ fn reach_ms(depth: f64, unit_ms: f64, nearest_ms: f64) -> f64 {
 }
 
 fn swept(slot: &Slot, bpm: f64, from_ms: f64, to_ms: f64) -> Vec<(f64, f64)> {
-    copies_between(&clicked(slot, bpm), from_ms, to_ms)
-}
-
-fn clicked(slot: &Slot, bpm: f64) -> Stereo {
-    played_at(slot, &clicks(SWEEP_SECONDS, EVERY_MS), bpm)
-}
-
-fn copies_between(out: &Stereo, from_ms: f64, to_ms: f64) -> Vec<(f64, f64)> {
+    let out = played_at(slot, &clicks(SWEEP_SECONDS, EVERY_MS), bpm);
     let mut found = Vec::new();
     let mut at = 0.0;
     while frames_of(at + to_ms) <= out[0].len() {
@@ -357,15 +350,43 @@ fn the_manual_tells_the_chorus_filters_apart() {
 }
 
 #[test]
-fn the_face_offers_every_chorus_mode_shape_and_filter_knob() {
+fn the_removed_chorus_controls_are_gone_from_its_modes_its_knobs_and_its_face() {
+    assert_eq!(ChorusMode::KEYS, ["standard", "ensemble", "classic"], "wanted Standard, Ensemble and Classic the only chorus modes");
+    assert_eq!(ChorusShape::KEYS, ["triangle", "sine"], "wanted Triangle and Sine the only chorus shapes");
     let mut slot = Slot::new(Kind::Chorus);
     assert_eq!(slot.params.steps(BAND, "MODE"), ["Standard", "Ensemble", "Classic"], "wanted MODE to offer three modes on the face");
     assert_eq!(slot.params.steps(BAND, "SHAPE"), ["Triangle", "Sine"], "wanted SHAPE to offer Triangle and Sine on the face");
     slot.assign(BAND, "MODE", 9.0);
     assert_eq!(stage_of(&slot).mode, ChorusMode::Classic, "wanted the last MODE the face can reach to be Classic");
-    let filters = [(FIRST_FILTER, "ON"), (FIRST_FILTER, "FREQ"), (FIRST_FILTER, "Q"), (SECOND_FILTER, "FREQ")];
-    let missing: Vec<String> = filters.iter().filter(|(band, name)| slot.assign(band, name, 1.0).is_none()).map(|(band, name)| format!("{band} {name}")).collect();
-    assert!(missing.is_empty(), "wanted FILTER 1 ON, FREQ and Q and FILTER 2 FREQ on the face, missing {missing:?}");
+    let gone = [(FIRST_FILTER, "TYPE"), (FIRST_FILTER, "SLOPE"), (FIRST_FILTER, "RESONANT"), (SECOND_FILTER, "ON"), (SECOND_FILTER, "TYPE"), (SECOND_FILTER, "SLOPE"), (SECOND_FILTER, "RESONANT"), (SECOND_FILTER, "Q")];
+    let knobs = Kind::Chorus.knobs();
+    let still_there: Vec<String> = gone
+        .iter()
+        .filter(|(band, name)| slot.assign(band, name, 1.0).is_some() || slot.automatable_of(band, name).is_some() || knobs.iter().any(|knob| (knob.band, knob.name) == (*band, *name)) || PARAMS.iter().any(|param| (param.band, param.name) == (*band, *name)))
+        .map(|(band, name)| format!("{band} {name}"))
+        .collect();
+    assert!(still_there.is_empty(), "wanted the filters' removed controls gone from the face, the knobs and the params, found {still_there:?}");
+    let kept = [(FIRST_FILTER, "ON"), (FIRST_FILTER, "FREQ"), (FIRST_FILTER, "Q"), (SECOND_FILTER, "FREQ")];
+    let missing: Vec<String> = kept.iter().filter(|(band, name)| slot.assign(band, name, 1.0).is_none()).map(|(band, name)| format!("{band} {name}")).collect();
+    assert!(missing.is_empty(), "wanted FILTER 1 ON, FREQ and Q and FILTER 2 FREQ still on the face, missing {missing:?}");
+}
+
+#[test]
+fn a_chorus_saved_with_removed_keys_opens_on_the_kept_ones_and_saves_without_them() {
+    for mode in ["vintage", "spatial"] {
+        let text = format!(
+            r#"{{"kind":"chorus","bands":[{{"chorus":{{"mode":"{mode}","filter1":{{"on":true,"type":"lowpass","slopeDb":24,"resonant":false,"cutoffHz":500,"q":2}},"filter2":{{"on":false,"type":"highpass","slopeDb":24,"resonant":true,"q":4,"cutoffHz":2000}}}}}}]}}"#
+        );
+        let slot = opened(&text);
+        let stage = stage_of(&slot);
+        assert_eq!(stage.mode, ChorusMode::Standard, "wanted a {mode} chorus to open as Standard");
+        assert_eq!((stage.filter1, stage.filter2), (LowCut { on: true, hz: 500.0, q: 2.0 }, HighCut { hz: 2000.0 }), "wanted the {mode} chorus's filters to keep their on, cutoffs and the high-pass's q, and nothing else");
+        let saved = slot.to_json().write();
+        let stale: Vec<&str> = ["vintage", "spatial", "type", "slopeDb", "resonant", "lowpass", "highpass"].into_iter().filter(|word| saved.contains(word)).collect();
+        assert!(stale.is_empty(), "wanted the {mode} chorus saved without its removed keys, found {stale:?} in {saved}");
+        let second = json::parse(&saved).and_then(|json| json.get("bands")?.as_array()?.first()?.get("chorus")?.get("filter2").cloned()).unwrap_or_else(|| panic!("wanted filter2 saved, got {saved}"));
+        assert_eq!(keys(&second), ["cutoffHz"], "wanted filter2 saved with its cutoff alone, got {}", second.write());
+    }
 }
 
 #[test]
@@ -750,10 +771,10 @@ fn ensemble_fast_mixes_a_fast_sine_at_ratio_times_rate_never_below_floor() {
     let cases = [(1.0, 0.5, 10.0, 0.0, 5.0), (1.0, 0.5, 4.0, 0.0, 2.0), (1.0, 0.5, 4.0, 6.0, 6.0), (1.0, 1.0, 3.0, 0.0, 3.0), (ChorusStage::DEFAULT.fast_mix, 0.5, 10.0, 6.0, 6.0), (0.0, 0.5, 10.0, 6.0, 6.0)];
     for (fast, rate, ratio, floor, fast_hz) in cases {
         let stage = ChorusStage { mode: ChorusMode::Ensemble, spacing_ms: ChorusStage::MAX_SPACING_MS, depth: 0.2, rate_hz: rate, fast_mix: fast, fast_ratio: ratio, fast_floor_hz: floor, ..ChorusStage::DEFAULT };
-        let out = clicked(&chorus(stage), BPM);
+        let slot = chorus(stage);
         for (tap, middle) in [(0, 6.0), (1, 11.0), (2, 16.0)] {
             let turn = f64::from(tap) / 3.0;
-            let found = copies_between(&out, middle - 1.5, middle + 1.5);
+            let found = swept(&slot, BPM, middle - 1.5, middle + 1.5);
             let (miss, at, ms) = worst_miss(&found, |seconds| middle + reach * ((1.0 - fast) * triangle(turn + rate * seconds) + fast * sine(turn + fast_hz * seconds)));
             if miss > SWEPT_SAMPLES {
                 wrong.push(format!("FAST {fast}, RATE {rate}, RATIO {ratio}, FLOOR {floor}, tap {tap}: the copy at {at:.3} s read {ms:.3} ms, {miss:.2} samples off a {fast_hz} Hz fast sine"));
@@ -895,4 +916,44 @@ fn band_input_output_and_wet_set_a_bands_level_and_mix() {
         }
     }
     assert!(wrong.is_empty(), "wanted a band's INPUT and OUTPUT to set its range's level and its WET its share of the chorus, the other band untouched, got {wrong:#?}");
+}
+
+#[test]
+fn an_old_motion_chorus_band_converts_with_the_shape_and_level_it_played() {
+    let cases: [(&str, ChorusMode, ChorusShape, f64); 10] = [
+        ("{}", ChorusMode::Standard, ChorusShape::Triangle, 0.85),
+        (r#"{"mode":"classic"}"#, ChorusMode::Classic, ChorusShape::Sine, 0.85),
+        (r#"{"dual":true}"#, ChorusMode::Standard, ChorusShape::Sine, 0.85),
+        (r#"{"dual":true,"farCenterMs":20}"#, ChorusMode::Standard, ChorusShape::Triangle, 0.85),
+        (r#"{"mode":"ensemble"}"#, ChorusMode::Ensemble, ChorusShape::Triangle, 1.2),
+        (r#"{"mode":"ensemble","dual":true,"farCenterMs":20}"#, ChorusMode::Ensemble, ChorusShape::Sine, 1.2),
+        (r#"{"crossfade":true}"#, ChorusMode::Standard, ChorusShape::Triangle, 1.0),
+        (r#"{"mode":"ensemble","crossfade":true}"#, ChorusMode::Ensemble, ChorusShape::Triangle, 1.0),
+        (r#"{"mode":"classic","crossfade":true}"#, ChorusMode::Classic, ChorusShape::Sine, 1.0),
+        (r#"{"mode":"vintage"}"#, ChorusMode::Standard, ChorusShape::Triangle, 0.85),
+    ];
+    let mut wrong = Vec::new();
+    for (saved, mode, shape, level) in cases {
+        let text = format!(r#"{{"kind":"motion","bandCount":2,"crossoversHz":[300,3000,9000],"bands":[{{"mode":"chorus","wet":0.4,"inputDb":-3,"chorus":{saved}}},{{"mode":"chorus","solo":true}}]}}"#);
+        let slot = opened(&text);
+        let Params::Chorus(bands) = slot.params else { unreachable!() };
+        let stage = bands.bands[0].stage;
+        let carried = (bands.band_count, bands.crossovers_hz, bands.bands[0].on, bands.bands[0].wet, bands.bands[0].input_db, bands.bands[1].on, bands.bands[1].solo);
+        if (stage.mode, stage.shape, stage.level) != (mode, shape, level) || carried != (2, [300.0, 3000.0, 9000.0], true, 0.4, -3.0, true, true) {
+            wrong.push(format!("{saved}: opened as {:?}, {:?}, LEVEL {}, carrying {carried:?}", stage.mode, stage.shape, stage.level));
+        }
+    }
+    assert!(wrong.is_empty(), "wanted an old Motion chorus band to open as a Chorus band with SHAPE Sine where Classic or DUAL was heard, LEVEL 1 under CROSSFADE and 1.2 in Ensemble, and its band count, crossovers and band keys kept, got {wrong:#?}");
+}
+
+#[test]
+fn an_old_crossfade_or_ensemble_chorus_plays_its_copies_at_the_level_it_always_had() {
+    let crossfaded = opened(r#"{"kind":"motion","bandCount":1,"bands":[{"mode":"chorus","chorus":{"crossfade":true,"depth":0}}]}"#);
+    let out = played(&crossfaded, &click(30.0));
+    let copy = copy_near(&out[0], 11.0);
+    assert!((copy.weight - 1.0).abs() < WEIGHED, "wanted an old crossfaded chorus to play its copy at full level, got {:.4}", copy.weight);
+    let ensemble = opened(r#"{"kind":"motion","bandCount":1,"bands":[{"mode":"chorus","chorus":{"mode":"ensemble","depth":0}}]}"#);
+    let out = played(&ensemble, &click(30.0));
+    let taps: Vec<f64> = [8.0, 11.0, 14.0].into_iter().map(|ms| heard(&out[0], 0, ms - 0.4, ms + 0.4).weight).collect();
+    assert!(taps.iter().all(|weight| (weight - 0.4).abs() < WEIGHED), "wanted an old Ensemble chorus to play its three taps at 3 ms spacing each a third of 120%, got {taps:?}");
 }

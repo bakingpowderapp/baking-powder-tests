@@ -14,6 +14,7 @@ const AUDIO_TRACK: &str = "tracks/1";
 const TRACK_GAIN: &str = "tracks/0/gain";
 const DELAY: &str = "delay";
 const KNOB: &str = "feedback";
+const TYPED_BARE_AT: usize = 1;
 const SOUND_LANE: &str = "osc1.fmAmount";
 const ROW_LANE: &str = "wetPan";
 const CURVED: &str = "wet";
@@ -145,18 +146,28 @@ fn assert_told(app: &mut App, reply: &str, path: &str, sent: f64, what: &str) {
 }
 
 #[test]
-fn a_knob_past_its_range_in_a_rack_written_beside_a_sound_is_told_at_the_row_it_landed_on() {
-    let racks: [(&str, &str, &str, usize, Call); 3] = [
-        ("kept_lines_rack", "in a rack beside the sound", TRACK, 2, rack_beside_sound),
-        ("kept_lines_bare_rack", "in a rack without its MIDI row, the app moving the delay down under the one the track keeps", TRACK, 2, bare_rack_beside_sound),
-        ("kept_lines_audio_rack", "in a rack beside an effects sound on an audio track", AUDIO_TRACK, 0, rack_beside_effects),
-    ];
-    for (name, how, host, landed_at, write) in racks {
-        let mut app = open(name);
-        let reply = written(&mut app, &write(PAST_RANGE));
-        assert_eq!(row_of(&mut app, host, DELAY), landed_at, "wanted the delay typed {how} at row {landed_at}");
-        assert_told(&mut app, &reply, &format!("{host}/rack/{landed_at}/{KNOB}"), PAST_RANGE, &format!("the delay's feedback typed past its range {how}"));
-    }
+fn a_knob_past_its_range_in_a_rack_written_beside_a_sound_is_told_as_sent_and_as_kept() {
+    let mut app = open("kept_lines_rack");
+    let reply = written(&mut app, &rack_beside_sound(PAST_RANGE));
+    let row = row_of(&mut app, TRACK, DELAY);
+    assert_told(&mut app, &reply, &format!("{TRACK}/rack/{row}/{KNOB}"), PAST_RANGE, "the delay's feedback typed past its range in a rack beside the sound");
+}
+
+#[test]
+fn a_knob_past_its_range_is_told_at_the_row_it_landed_on_when_the_rack_beside_a_sound_leaves_out_the_midi_row() {
+    let mut app = open("kept_lines_bare_rack");
+    let reply = written(&mut app, &bare_rack_beside_sound(PAST_RANGE));
+    let row = row_of(&mut app, TRACK, DELAY);
+    assert!(row != TYPED_BARE_AT, "wanted the delay typed at row {TYPED_BARE_AT} moved down under the MIDI row the track keeps, got it at row {row}");
+    assert_told(&mut app, &reply, &format!("{TRACK}/rack/{row}/{KNOB}"), PAST_RANGE, "the delay's feedback typed past its range on a row the app moved down");
+}
+
+#[test]
+fn a_knob_past_its_range_in_a_rack_written_beside_an_effects_sound_on_an_audio_track_is_told() {
+    let mut app = open("kept_lines_audio_rack");
+    let reply = written(&mut app, &rack_beside_effects(PAST_RANGE));
+    let row = row_of(&mut app, AUDIO_TRACK, DELAY);
+    assert_told(&mut app, &reply, &format!("{AUDIO_TRACK}/rack/{row}/{KNOB}"), PAST_RANGE, "the delay's feedback typed past its range in a rack beside an effects sound");
 }
 
 #[test]
@@ -171,6 +182,14 @@ fn a_nested_key_past_its_range_and_a_key_the_row_lacks_in_a_rack_beside_a_sound_
 }
 
 #[test]
+fn an_lfo_amount_past_its_range_written_beside_a_sound_is_told() {
+    let mut app = open("kept_lines_lane");
+    let reply = written(&mut app, &lane_beside_sound(PAST_RANGE));
+    let lane = lane_of(&mut app, TRACK, true, SOUND_LANE);
+    assert_told(&mut app, &reply, &format!("{lane}/amount"), PAST_RANGE, "the LFO amount typed past its range beside the sound");
+}
+
+#[test]
 fn an_lfo_centre_and_rate_past_range_written_beside_a_sound_are_each_told() {
     let mut app = open("kept_lines_centre_rate");
     let typed = format!(r#"{{"row":0,"param":"{SOUND_LANE}","amount":{IN_RANGE},"center":{CENTRE_PAST_RANGE},"tempoSync":false,"rateHz":{RATE_PAST_RANGE}}}"#);
@@ -181,18 +200,17 @@ fn an_lfo_centre_and_rate_past_range_written_beside_a_sound_are_each_told() {
 }
 
 #[test]
-fn an_lfo_amount_past_its_range_written_beside_a_sound_or_a_row_preset_is_told_at_the_tracks_lane() {
-    let landings: [(&str, &str, &str, Call); 4] = [
-        ("kept_lines_lane", "a sound", SOUND_LANE, lane_beside_sound),
-        ("kept_lines_row_end", "a row preset added at the end of the rack", ROW_LANE, lane_beside_row_at_the_end),
-        ("kept_lines_row_swapped", "a row preset swapped over a delay written first in the same call", ROW_LANE, lane_beside_row_swapped_in),
-        ("kept_lines_row_nested", "a row preset nested in a written rack", ROW_LANE, lane_beside_row_in_a_rack),
+fn an_lfo_amount_past_its_range_written_beside_a_row_preset_is_told_at_the_tracks_lane() {
+    let landings: [(&str, &str, Call); 3] = [
+        ("kept_lines_row_end", "added at the end of the rack", lane_beside_row_at_the_end),
+        ("kept_lines_row_swapped", "swapped over a delay written first in the same call", lane_beside_row_swapped_in),
+        ("kept_lines_row_nested", "nested in a written rack", lane_beside_row_in_a_rack),
     ];
-    for (name, beside, param, write) in landings {
+    for (name, how, write) in landings {
         let mut app = open(name);
         let reply = written(&mut app, &write(PAST_RANGE));
-        let lane = lane_of(&mut app, TRACK, true, param);
-        assert_told(&mut app, &reply, &format!("{lane}/amount"), PAST_RANGE, &format!("the LFO amount typed past its range beside {beside}"));
+        let lane = lane_of(&mut app, TRACK, true, ROW_LANE);
+        assert_told(&mut app, &reply, &format!("{lane}/amount"), PAST_RANGE, &format!("the LFO amount typed past its range beside a row preset {how}"));
     }
 }
 

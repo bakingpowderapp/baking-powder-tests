@@ -17,9 +17,9 @@ const EXPORT_ITEM_CENTRE: (i32, i32) = (60, 325);
 const WITHOUT_BOTH_ITEM_CENTRE: (i32, i32) = (404, 389);
 const MANUAL_ITEM_CENTRE: (i32, i32) = (404, 421);
 
-fn resumed(folders: &[&str]) -> App {
+fn resumed(folders: &[&str], extra: &str) -> App {
     let listed: Vec<String> = folders.iter().map(|folder| format!("\"{folder}\"")).collect();
-    let session = format!("{{\"project\":{},\"automation\":false,\"keyboard\":false,\"palette\":false,\"folders\":[{}]}}", Project::new().to_json().write(), listed.join(","));
+    let session = format!("{{\"project\":{},\"automation\":false,\"keyboard\":false,\"palette\":false,\"folders\":[{}]{extra}}}", Project::new().to_json().write(), listed.join(","));
     let mut app = App::new();
     assert!(app.resume(&session), "wanted the session to resume");
     app.draw(WIDTH, HEIGHT);
@@ -105,7 +105,7 @@ fn handed_over(requests: Vec<Request>, after: &str) -> (String, Json) {
 
 #[test]
 fn a_saved_project_holds_no_folders_whatever_the_browser_holds() {
-    let file = saved(&mut resumed(&[SAMPLES, SCORES]));
+    let file = saved(&mut resumed(&[SAMPLES, SCORES], ""));
     assert!(file.get("folders").is_none(), "wanted the browser's folders left out of the saved file, got {:?}", strings(&file, "folders"));
     let versions = file.get("versions").and_then(Json::as_array).unwrap_or(&[]);
     let [version] = versions else {
@@ -116,7 +116,7 @@ fn a_saved_project_holds_no_folders_whatever_the_browser_holds() {
 
 #[test]
 fn an_agent_reads_the_added_folders_ahead_of_the_tracks_and_never_the_pinned_factory() {
-    let mut app = resumed(&[SAMPLES, SCORES]);
+    let mut app = resumed(&[SAMPLES, SCORES], "");
     app.factory(String::from(FACTORY));
     app.take_requests();
     let document = read(&mut app);
@@ -126,8 +126,14 @@ fn an_agent_reads_the_added_folders_ahead_of_the_tracks_and_never_the_pinned_fac
 }
 
 #[test]
+fn an_empty_browser_writes_no_folders() {
+    let file = saved(&mut resumed(&[], ""));
+    assert!(file.get("folders").is_none(), "wanted no folders key from an empty browser, got {:?}", file.get("folders").map(Json::write));
+}
+
+#[test]
 fn opening_a_file_adds_none_of_the_folders_it_lists() {
-    let mut app = resumed(&[SAMPLES]);
+    let mut app = resumed(&[SAMPLES], "");
     app.factory(String::from(FACTORY));
     app.take_requests();
     let requests = opened(&mut app, &with_folders(&[SCORES, SAMPLES, FACTORY, SCORES]));
@@ -139,9 +145,18 @@ fn opening_a_file_adds_none_of_the_folders_it_lists() {
 }
 
 #[test]
+fn a_file_naming_the_hidden_factory_and_another_folder_adds_neither() {
+    let mut app = resumed(&[], ",\"factory\":false");
+    app.factory(String::from(FACTORY));
+    app.take_requests();
+    let session = remembered(&opened(&mut app, &with_folders(&[FACTORY, LOOPS])));
+    assert!(session.get("folders").is_none(), "wanted the browser left empty, neither the hidden factory's path nor the other folder taken from the file, got {:?}", strings(&session, "folders"));
+}
+
+#[test]
 fn a_saved_file_reopened_beside_other_folders_brings_none_and_takes_none_away() {
-    let text = saved(&mut resumed(&[SAMPLES, SCORES])).write();
-    let mut app = resumed(&[LOOPS]);
+    let text = saved(&mut resumed(&[SAMPLES, SCORES], "")).write();
+    let mut app = resumed(&[LOOPS], "");
     let session = remembered(&opened(&mut app, &text));
     assert_eq!(strings(&session, "folders"), vec![LOOPS], "wanted the browser to keep its own folder and gain none from the opened project, got {:?}", strings(&session, "folders"));
     let again = saved(&mut app);
@@ -150,7 +165,7 @@ fn a_saved_file_reopened_beside_other_folders_brings_none_and_takes_none_away() 
 
 #[test]
 fn save_as_default_leaves_the_folders_out() {
-    let mut app = resumed(&[SAMPLES]);
+    let mut app = resumed(&[SAMPLES], "");
     let templates: Vec<String> = clicked(&mut app, &[FILE_CELL_CENTRE, SAVE_AS_DEFAULT_ITEM_CENTRE]).into_iter().filter_map(|request| match request {
         Request::Default { json: Some(json) } => Some(json),
         _ => None,
@@ -163,7 +178,7 @@ fn save_as_default_leaves_the_folders_out() {
 
 #[test]
 fn an_exported_project_holds_no_folders() {
-    let mut app = resumed(&[SAMPLES, SCORES]);
+    let mut app = resumed(&[SAMPLES, SCORES], "");
     let (_, file) = handed_over(clicked(&mut app, &[FILE_CELL_CENTRE, EXPORT_ITEM_CENTRE, WITHOUT_BOTH_ITEM_CENTRE]), "File, Export Project then Without Both");
     assert!(file.get("folders").is_none(), "wanted the browser's folders left out of the export, got {:?}", strings(&file, "folders"));
     assert!(file.get("versions").is_none() && file.get("waves").is_none(), "wanted the bare export without versions or waves, got keys {:?}", names(&file));
@@ -171,7 +186,7 @@ fn an_exported_project_holds_no_folders() {
 
 #[test]
 fn the_manual_explains_folders_beside_the_transport() {
-    let mut app = resumed(&[]);
+    let mut app = resumed(&[], "");
     let (name, manual) = handed_over(clicked(&mut app, &[FILE_CELL_CENTRE, EXPORT_ITEM_CENTRE, MANUAL_ITEM_CENTRE]), "File, Export Project then Manual");
     assert_eq!(name, MANUAL_NAME, "wanted the manual offered under its own name");
     let line = manual.get("folders").and_then(Json::as_str).unwrap_or_else(|| panic!("wanted a folders line in the manual, got keys {:?}", names(&manual)));

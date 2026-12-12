@@ -117,24 +117,16 @@ fn a_bare_kind_opens_at_every_default() {
     }
 }
 
-fn strewn(json: Json) -> Json {
-    match json {
-        Json::Array(items) => Json::Array(items.into_iter().map(strewn).collect()),
-        Json::Object(fields) => {
-            let mystery = (String::from("mystery"), Json::String(String::from("?")));
-            let nonsense = (String::from("nonsense"), Json::Number(1.0));
-            let known = fields.into_iter().map(|(key, value)| (key, strewn(value)));
-            Json::Object(std::iter::once(mystery).chain(known).chain([nonsense]).collect())
-        }
-        other => other,
-    }
-}
-
 #[test]
-fn unknown_keys_are_ignored_at_any_depth() {
+fn unknown_keys_are_ignored() {
     for kind in Kind::ALL {
         let (packed, _) = packed(kind);
-        let opened = Slot::from_json(&strewn(packed.to_json())).expect("a row with extra keys opens");
+        let Json::Object(mut fields) = packed.to_json() else {
+            panic!("{}: a saved row is not an object", kind.label());
+        };
+        fields.insert(0, (String::from("mystery"), Json::String(String::from("?"))));
+        fields.push((String::from("nonsense"), Json::Number(1.0)));
+        let opened = Slot::from_json(&Json::Object(fields)).expect("a row with extra keys opens");
         assert!(opened == packed, "{}: unknown keys changed the row, its signal now spelled with it\n  packed {packed:?}\n  opened {opened:?}", kind.label());
     }
 }

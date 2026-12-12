@@ -9,7 +9,7 @@ use bp::project::{Clip, Note, Project, TICKS_PER_BAR, TICKS_PER_BEAT, Track, VEL
 use bp::wav::Wave;
 use std::f64::consts::TAU;
 use std::time::Duration;
-use support::{SAMPLE_RATE, clip_block, frames, painted, remembered, session};
+use support::{SAMPLE_RATE, call, clip_block, frames, painted, remembered, session};
 
 const FIRST: &str = "/songs/first.json";
 const SECOND: &str = "/songs/second.json";
@@ -92,6 +92,11 @@ fn opened(app: &mut App, path: &str, text: &str) {
     assert_eq!(opened, Opened::Project, "wanted {path} to open as a song, got {opened:?}");
 }
 
+fn tempo(app: &mut App) -> f64 {
+    let reply = call(app, "read", BPM);
+    json::parse(&reply.text).and_then(|tempo| tempo.as_f64()).unwrap_or_else(|| panic!("wanted the tempo read as a number, got {}", reply.text))
+}
+
 fn tone(hz: f64) -> Vec<i16> {
     (0..frames(TONE_SECONDS)).map(|frame| (TONE_PEAK * (TAU * hz * frame as f64 / SAMPLE_RATE).sin()).round() as i16).collect()
 }
@@ -141,24 +146,37 @@ fn loudest(heard: &str) -> String {
 }
 
 #[test]
-fn a_write_held_by_a_drag_is_refused_when_another_song_is_opened_and_a_read_behind_it_is_answered_from_that_song() {
+fn a_write_held_by_a_drag_is_refused_when_another_song_is_opened_and_never_lands_in_it() {
     let mut app = open();
     let at = dragging(&mut app);
-    let (write, writing) = Call::new("write", args(TEMPO));
+    let (write, waiting) = Call::new("write", args(TEMPO));
     assert!(!app.deliver(write), "wanted the write held while the drag is in progress");
-    let (read, reading) = Call::new("read", args(BPM));
-    assert!(!app.deliver(read), "wanted the read to wait its turn behind the held write");
     let file = slower_song();
     opened(&mut app, SECOND, &file);
     release(&mut app, at);
     app.tick(TICK);
-    let write = writing.reply(Duration::ZERO, &Pulse::default());
-    assert!(write.failed && write.text.contains(REPLACED), "wanted the waiting write refused and its client told the project was replaced, got {:?}", write.text);
-    let read = reading.reply(Duration::ZERO, &Pulse::default());
-    assert!(!read.failed, "wanted the read behind the refused write answered, not refused with it, got {}", read.text);
-    assert_eq!(json::parse(&read.text).and_then(|tempo| tempo.as_f64()), Some(SECOND_BPM), "wanted the read answered from the opened song, its tempo as its file holds it, got {}", read.text);
+    let reply = waiting.reply(Duration::ZERO, &Pulse::default());
+    let tempo = tempo(&mut app);
+    assert!(reply.failed && reply.text.contains(REPLACED), "wanted the waiting write refused and its client told the project was replaced, got {:?} with the opened song's tempo at {tempo}", reply.text);
+    assert_eq!(tempo, SECOND_BPM, "wanted the opened song's tempo as its file holds it");
     let kept = remembered(&mut app);
     assert!(kept == held(&file), "wanted the opened song left just as its file holds it, got one of {} tracks at tempo {}", kept.tracks.len(), kept.bpm);
+}
+
+#[test]
+fn a_read_waiting_behind_that_write_is_answered_from_the_song_that_was_opened() {
+    let mut app = open();
+    let at = dragging(&mut app);
+    let (write, _writing) = Call::new("write", args(TEMPO));
+    assert!(!app.deliver(write), "wanted the write held while the drag is in progress");
+    let (read, reading) = Call::new("read", args(BPM));
+    assert!(!app.deliver(read), "wanted the read to wait its turn behind the held write");
+    opened(&mut app, SECOND, &slower_song());
+    release(&mut app, at);
+    app.tick(TICK);
+    let reply = reading.reply(Duration::ZERO, &Pulse::default());
+    assert!(!reply.failed, "wanted the read behind the refused write answered, not refused with it, got {}", reply.text);
+    assert_eq!(json::parse(&reply.text).and_then(|tempo| tempo.as_f64()), Some(SECOND_BPM), "wanted the read answered from the opened song, its tempo as its file holds it, got {}", reply.text);
 }
 
 #[test]

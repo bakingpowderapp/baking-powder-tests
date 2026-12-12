@@ -214,6 +214,11 @@ fn a_frozen_hall_neither_bursts_nor_fades() {
     assert!((early - late).abs() < HOLDS_WITHIN_DB, "wanted the frozen hall to hold within {HOLDS_WITHIN_DB} dB over a second, got {early:.1} dB then {late:.1}");
 }
 
+
+
+
+
+
 #[test]
 fn a_short_hall_at_a_large_size_stays_under_its_source() {
     let params = Reverb { tank: Tank::Hall, size: BOOSTED_SIZE, decay_s: BOOSTED_DECAY_S, pre_delay_ms: 0.0, mod_depth: 0.0, ..Reverb::DEFAULT };
@@ -222,3 +227,16 @@ fn a_short_hall_at_a_large_size_stays_under_its_source() {
     let (wet, dry) = (peak_of(&wet_l).max(peak_of(&wet_r)), peak_of(&dry_l).max(peak_of(&dry_r)));
     assert!(wet < QUIETER_THAN_DRY_TIMES * dry, "wanted a hall at {BOOSTED_DECAY_S} s and size {BOOSTED_SIZE} to peak under {QUIETER_THAN_DRY_TIMES} times its source, got {wet} against {dry}");
 }
+
+
+
+
+
+
+
+
+
+
+
+
+

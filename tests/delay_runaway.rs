@@ -28,13 +28,14 @@ const RUN_SECONDS: f64 = 8.0;
 const LONG_SECONDS: f64 = 12.0;
 const SWEEP_SECONDS: f64 = 5.0;
 const CENTRE_SECONDS: f64 = 3.9;
-const ONE_ECHO_SECONDS: f64 = 1.0;
 const BURST_SECONDS: f64 = 0.25;
 const TONE_HZ: f64 = 220.0;
 const LINES_AWAY_MS: f64 = 4000.0;
 const CENTRE_MS: f64 = 100.0;
 const ECHO_MS: f64 = 375.0;
 const LAST_SECOND: f64 = 1.0;
+const SWEEP_ROWS: usize = 160;
+const CENTRE_ROWS: usize = 80;
 const SEED: u64 = 0x5EED_0000_0000_0001;
 const ROWS_SEED: u64 = 0x0DE1_A7ED_0000_0001;
 const CENTRE_SEED: u64 = 0xCE47_0000_0000_0001;
@@ -42,15 +43,11 @@ const OUTPUT_SEED: u64 = 0x0B7E_0000_0000_0001;
 const Q_TOP: f64 = Filter::MAX_Q;
 const RESONANCE_HZ: f64 = 1000.0;
 const LOW_RESONANCE_HZ: f64 = 300.0;
-const LOOPS: Rows = Rows { what: "loop", seed: ROWS_SEED, drawn: any_delay, count: 160, quiet: 1, seconds: SWEEP_SECONDS };
-const CENTRES: Rows = Rows { what: "centre tap", seed: CENTRE_SEED, drawn: any_centre, count: 80, quiet: 1, seconds: CENTRE_SECONDS };
-const OUTPUTS: Rows = Rows { what: "output", seed: OUTPUT_SEED, drawn: any_output, count: 160, quiet: INPUTS.len(), seconds: SWEEP_SECONDS };
 const CROSS: &str = "Effects/Delay/Cross.json";
 const PULSE_II: &str = "Effects/Delay/Pulse II.json";
 const PLUCK_SECONDS: f64 = 0.05;
 const PLUCK_LEVEL: f64 = 0.5;
 const PLUCK_GONE_SECONDS: f64 = 0.5;
-const PLUCK_GONE: f32 = 1e-3;
 const FNV_OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
 const FNV_PRIME: u64 = 0x0000_0100_0000_01b3;
 
@@ -119,58 +116,6 @@ enum Input {
     Burst,
     Tone,
     Hiss,
-}
-
-struct Case {
-    name: String,
-    delay: Delay,
-    input: Input,
-    level: f32,
-    seconds: f64,
-}
-
-impl Case {
-    fn full(name: &str, delay: Delay, input: Input) -> Case {
-        let seconds = if matches!(input, Input::Click | Input::Burst) { RUN_SECONDS } else { SWEEP_SECONDS };
-        Case { name: String::from(name), delay, input, level: 1.0, seconds }
-    }
-
-    fn quiet(name: &str, delay: Delay, input: Input) -> Case {
-        Case { name: String::from(name), delay, input, level: QUIET, seconds: SWEEP_SECONDS }
-    }
-
-    fn rings_out(&self) -> bool {
-        self.seconds == RUN_SECONDS && matches!(self.input, Input::Click | Input::Burst)
-    }
-
-    fn top(&self) -> f32 {
-        if self.level < 1.0 { FLOOR_TOP } else { FULL_SCALE_TOP }
-    }
-}
-
-struct Rows {
-    what: &'static str,
-    seed: u64,
-    drawn: fn(&mut Dice) -> Delay,
-    count: usize,
-    quiet: usize,
-    seconds: f64,
-}
-
-impl Rows {
-    fn cases(&self) -> Vec<Case> {
-        let mut dice = Dice(self.seed);
-        (0..self.count)
-            .flat_map(|at| {
-                let delay = (self.drawn)(&mut dice);
-                let name = format!("{} row {at}, {delay:?}", self.what);
-                let full = INPUTS.map(|input| Case::full(&name, delay, input));
-                let quiet = (0..self.quiet).map(|step| Case::quiet(&name, delay, INPUTS[(at + INPUTS.len() / 2 + step) % INPUTS.len()]));
-                full.into_iter().chain(quiet).collect::<Vec<_>>()
-            })
-            .map(|case| Case { seconds: self.seconds, ..case })
-            .collect()
-    }
 }
 
 const INPUTS: [Input; 4] = [Input::Click, Input::Burst, Input::Tone, Input::Hiss];
@@ -271,12 +216,20 @@ fn side_by_side<T: Sync, R: Send>(jobs: &[T], work: impl Fn(&T) -> R + Sync) -> 
     done.into_iter().map(|(_, result)| result).collect()
 }
 
-fn strays(cases: &[Case], settled: f32) -> Vec<String> {
-    side_by_side(cases, |case| {
-        let heard = played(&slot(case.delay), &fed(case.input, case.level, case.seconds));
-        let (peak, last) = (loudest(&heard), loudest_last_second(&heard));
-        let unsettled = case.rings_out() && last > settled;
-        (peak > case.top() || unsettled).then(|| format!("{} on {:?} at {:+.0} dBFS: {:+.1} dBFS at its loudest, {:+.1} dBFS in its last second", case.name, case.input, db(case.level), db(peak), db(last)))
+fn over(cases: &[(String, Delay, Input)], level: f32, seconds: f64, top: f32) -> Vec<String> {
+    side_by_side(cases, |(label, delay, input)| {
+        let peak = loudest(&played(&slot(*delay), &fed(*input, level, seconds)));
+        (peak > top).then(|| format!("{label} on {input:?}: {:+.1} dBFS", db(peak)))
+    })
+    .into_iter()
+    .flatten()
+    .collect()
+}
+
+fn ringing_on(cases: &[(String, Delay, Input)], seconds: f64, top: f32) -> Vec<String> {
+    side_by_side(cases, |(label, delay, input)| {
+        let held = loudest_last_second(&played(&slot(*delay), &fed(*input, 1.0, seconds)));
+        (held > top).then(|| format!("{label} on {input:?}: {:+.1} dBFS in its last second", db(held)))
     })
     .into_iter()
     .flatten()
@@ -347,10 +300,16 @@ fn cross_row() -> (Row, Vec<LaneLfo>) {
 }
 
 #[test]
-fn cross_copied_without_its_lfos_rings_on_at_half_the_loops_top() {
+fn the_plucked_chord_is_a_loud_hit_that_is_gone_at_once() {
     let dry = plucked_into(vec![midi(Arp::DEFAULT), pluck()], Vec::new());
-    let (plucked, gone) = (loudest(&dry), loudest_from(&dry, PLUCK_GONE_SECONDS));
-    assert!(plucked > STILL_RINGING * HALF_SCALE && plucked <= 1.0 && gone < PLUCK_GONE, "wanted the noisy plucked chord between -12 and 0 dBFS and gone by {PLUCK_GONE_SECONDS} s, got {:+.1} dBFS and {:+.1} dBFS after it", db(plucked), db(gone));
+    let plucked = loudest(&dry);
+    assert!(plucked > STILL_RINGING * HALF_SCALE && plucked <= 1.0, "wanted the noisy plucked chord between -12 and 0 dBFS, got {:+.1} dBFS", db(plucked));
+    let gone = loudest_from(&dry, PLUCK_GONE_SECONDS);
+    assert!(gone < 1e-3, "wanted the pluck gone by {PLUCK_GONE_SECONDS} s, got {:+.1} dBFS after it", db(gone));
+}
+
+#[test]
+fn cross_copied_without_its_lfos_rings_on_at_half_the_loops_top() {
     let (row, _) = cross_row();
     let heard = plucked_into(vec![midi(Arp::DEFAULT), pluck(), row], Vec::new());
     let held = loudest_last_second(&heard);
@@ -371,12 +330,12 @@ fn feedback_past_full_keeps_ringing_and_settles_under_plus_7_dbfs() {
         let heard = played(&slot(Delay { mode, ..past_full() }), &fed(Input::Burst, 1.0, RUN_SECONDS));
         let held = loudest_last_second(&heard);
         assert!(held <= LOOP_TOP, "wanted {} at FEEDBACK 100% and CEILING 120% to settle a full-scale noise burst under +7 dBFS by its last second, got {:+.2} dBFS", mode.name(), db(held));
-        assert!(mode != DelayMode::Clean || held >= STILL_RINGING, "wanted a clean loop past full feedback to keep recirculating, got {:+.1} dBFS in its last second", db(held));
     }
+    let held = loudest_last_second(&played(&slot(past_full()), &fed(Input::Burst, 1.0, RUN_SECONDS)));
+    assert!(held >= STILL_RINGING, "wanted a loop past full feedback to keep recirculating, got {:+.1} dBFS in its last second", db(held));
 }
 
-#[test]
-fn ringing_filters_at_q_10_stay_within_the_bound_and_settle_under_plus_13_dbfs_once_the_input_stops() {
+fn q_10_cases() -> Vec<(String, Delay, Input)> {
     let filters = [
         ("12 dB low-pass", ringing(Pass::Low, Slope::Twelve, RESONANCE_HZ)),
         ("24 dB low-pass", ringing(Pass::Low, Slope::TwentyFour, RESONANCE_HZ)),
@@ -389,19 +348,36 @@ fn ringing_filters_at_q_10_stay_within_the_bound_and_settle_under_plus_13_dbfs_o
             let base = Delay { feedback, ..past_full() };
             let placed = [("FILTER 1", Delay { filter1: filter, ..base }), ("FILTER 2", Delay { filter2: filter, ..base }), ("FB FILTER", Delay { feedback_filter: filter, ..base }), ("all three", Delay { filter1: filter, filter2: filter, feedback_filter: filter, ..base })];
             for (place, delay) in placed {
-                let name = format!("a {name} at Q 10 in {place}, FEEDBACK {:.0}%", feedback * 100.0);
                 for input in [Input::Burst, Input::Tone] {
-                    cases.extend([Case::full(&name, delay, input), Case::quiet(&name, delay, input)].map(|case| Case { seconds: RUN_SECONDS, ..case }));
+                    cases.push((format!("a {name} at Q 10 in {place}, FEEDBACK {:.0}%", feedback * 100.0), delay, input));
                 }
             }
         }
     }
-    let loud = strays(&cases, FLOOR_TOP);
-    assert!(loud.is_empty(), "wanted no Q 10 filter anywhere in the Delay to lift a full-scale input past +25 dBFS, where noise once reached +94 dBFS, or one at -24 dBFS past +13, and every loop to settle under +13 dBFS once a full-scale burst has gone, got {loud:#?}");
+    cases
 }
 
 #[test]
-fn every_way_round_the_loop_past_full_feedback_stays_within_the_bound_and_settles_under_plus_7_dbfs() {
+fn ringing_filters_at_q_10_stay_within_24_db_of_a_full_scale_input() {
+    let loud = over(&q_10_cases(), 1.0, RUN_SECONDS, FULL_SCALE_TOP);
+    assert!(loud.is_empty(), "wanted no Q 10 filter anywhere in the Delay to lift a full-scale input past +25 dBFS, where noise once reached +94 dBFS, got {loud:#?}");
+}
+
+#[test]
+fn ringing_filters_at_q_10_settle_under_plus_13_dbfs_once_the_input_stops() {
+    let bursts: Vec<(String, Delay, Input)> = q_10_cases().into_iter().filter(|(_, _, input)| matches!(input, Input::Burst)).collect();
+    let loud = ringing_on(&bursts, RUN_SECONDS, FLOOR_TOP);
+    assert!(loud.is_empty(), "wanted every Q 10 loop to settle under +13 dBFS once a full-scale burst has gone, got {loud:#?}");
+}
+
+#[test]
+fn ringing_filters_at_q_10_never_lift_a_quiet_input_past_plus_13_dbfs() {
+    let loud = over(&q_10_cases(), QUIET, RUN_SECONDS, FLOOR_TOP);
+    assert!(loud.is_empty(), "wanted no Q 10 filter to lift an input at -24 dBFS past +13 dBFS, got {loud:#?}");
+}
+
+#[test]
+fn every_way_round_the_loop_settles_under_plus_7_dbfs_past_full_feedback() {
     let base = past_full();
     let ways = [
         ("PING-PONG 100%", Delay { ping_pong: 1.0, ..base }),
@@ -419,9 +395,12 @@ fn every_way_round_the_loop_past_full_feedback_stays_within_the_bound_and_settle
         ("INPUT and WET DRIVE", Delay { input_drive: 1.0, wet_drive: 1.0, ..base }),
         ("the shortest time", Delay { time_l_ms: Delay::MIN_TIME, time_r_ms: Delay::MIN_TIME, ..base }),
     ];
-    let cases: Vec<Case> = ways.iter().flat_map(|(name, delay)| INPUTS.map(|input| Case::full(name, *delay, input))).collect();
-    let loud = strays(&cases, LOOP_TOP);
-    assert!(loud.is_empty(), "wanted every route round a loop past full feedback to stay under +25 dBFS fed full scale and settle under +7 dBFS once a full-scale click or burst has gone, got {loud:#?}");
+    let cases: Vec<(String, Delay, Input)> = ways.iter().flat_map(|(name, delay)| [Input::Click, Input::Burst].map(|input| (String::from(*name), *delay, input))).collect();
+    let loud = ringing_on(&cases, RUN_SECONDS, LOOP_TOP);
+    assert!(loud.is_empty(), "wanted every route round a loop past full feedback to settle under +7 dBFS once a full-scale click or burst has gone, got {loud:#?}");
+    let fed_on: Vec<(String, Delay, Input)> = ways.iter().flat_map(|(name, delay)| INPUTS.map(|input| (String::from(*name), *delay, input))).collect();
+    let loud = over(&fed_on, 1.0, SWEEP_SECONDS, FULL_SCALE_TOP);
+    assert!(loud.is_empty(), "wanted every route round a loop past full feedback to stay under +25 dBFS fed full scale, got {loud:#?}");
 }
 
 #[test]
@@ -501,19 +480,30 @@ fn any_output(dice: &mut Dice) -> Delay {
     }
 }
 
-fn any_centre(dice: &mut Dice) -> Delay {
-    Delay { level_c: 1.0, pan_balance: true, time_l_ms: LINES_AWAY_MS, time_r_ms: LINES_AWAY_MS, feedback_r: None, ..any_delay(dice) }
+#[test]
+fn no_setting_lifts_a_full_scale_input_past_plus_25_dbfs() {
+    let mut dice = Dice(ROWS_SEED);
+    let cases: Vec<(String, Delay, Input)> = (0..SWEEP_ROWS).flat_map(|at| {
+        let delay = any_delay(&mut dice);
+        INPUTS.map(|input| (format!("row {at}, {delay:?}"), delay, input))
+    }).collect();
+    let loud = over(&cases, 1.0, SWEEP_SECONDS, FULL_SCALE_TOP);
+    assert!(loud.is_empty(), "wanted none of {SWEEP_ROWS} random Delay rows, every loop, filter, Q, mode, cross and follow setting drawn, to lift a click, a burst, a tone or held noise at full scale past +25 dBFS, got {loud:#?}");
 }
 
 #[test]
-fn no_setting_lifts_a_full_scale_input_past_plus_25_dbfs_or_a_quiet_one_past_plus_13() {
-    let cases: Vec<Case> = [LOOPS, CENTRES, OUTPUTS].iter().flat_map(Rows::cases).collect();
-    let loud = strays(&cases, FLOOR_TOP);
-    assert!(loud.is_empty(), "wanted none of {} random Delay rows, every loop, filter, Q, mode, cross and follow setting drawn, the centre tap heard alone, or TRIM, WET PAN, WIDTH and FOLLOW WET drawn with the loop, to lift a click, a burst, a tone or held noise at full scale past +25 dBFS or one at -24 dBFS past +13, got {loud:#?}", [LOOPS, CENTRES, OUTPUTS].iter().map(|rows| rows.count).sum::<usize>());
+fn no_setting_lifts_the_centre_tap_past_plus_25_dbfs() {
+    let mut dice = Dice(CENTRE_SEED);
+    let cases: Vec<(String, Delay, Input)> = (0..CENTRE_ROWS).flat_map(|at| {
+        let delay = Delay { level_c: 1.0, pan_balance: true, time_l_ms: LINES_AWAY_MS, time_r_ms: LINES_AWAY_MS, feedback_r: None, ..any_delay(&mut dice) };
+        INPUTS.map(|input| (format!("row {at}, {delay:?}"), delay, input))
+    }).collect();
+    let loud = over(&cases, 1.0, CENTRE_SECONDS, FULL_SCALE_TOP);
+    assert!(loud.is_empty(), "wanted none of {CENTRE_ROWS} random rows to lift the centre tap, heard alone, past +25 dBFS from a full-scale input, got {loud:#?}");
 }
 
 #[test]
-fn trim_wet_pan_and_width_after_the_loop_stay_within_the_bound_and_settle_under_plus_13_dbfs() {
+fn trim_wet_pan_and_width_after_the_loop_stay_within_the_bound() {
     let loud = Delay { wet_trim_db: 12.0, ..past_full() };
     let outputs = [
         ("TRIM +12", loud),
@@ -526,9 +516,27 @@ fn trim_wet_pan_and_width_after_the_loop_stay_within_the_bound_and_settle_under_
         ("TRIM +12, FOLLOW lifting the wet", Delay { follow_wet: Delay::MAX_FOLLOW, follow_threshold_db: -90.0, ..loud }),
         ("TRIM +12, the dry kept", Delay { dry: 1.0, ..loud }),
     ];
-    let cases: Vec<Case> = outputs.iter().flat_map(|(name, delay)| INPUTS.into_iter().flat_map(|input| [Case::full(name, *delay, input), Case::quiet(name, *delay, input)])).collect();
-    let loud = strays(&cases, FLOOR_TOP);
-    assert!(loud.is_empty(), "wanted TRIM, WET PAN, WIDTH and FOLLOW WET after a loop past full to keep a full-scale input under +25 dBFS, where it came out at +30, one at -24 dBFS under +13, and to settle under +13 dBFS once a full-scale click or burst has gone, got {loud:#?}");
+    let cases: Vec<(String, Delay, Input)> = outputs.iter().flat_map(|(name, delay)| INPUTS.map(|input| (String::from(*name), *delay, input))).collect();
+    let fed_full = over(&cases, 1.0, SWEEP_SECONDS, FULL_SCALE_TOP);
+    assert!(fed_full.is_empty(), "wanted TRIM, WET PAN, WIDTH and FOLLOW WET after the loop to keep a full-scale input under +25 dBFS, where a loop past full came out at +30 dBFS, got {fed_full:#?}");
+    let fed_quiet = over(&cases, QUIET, SWEEP_SECONDS, FLOOR_TOP);
+    assert!(fed_quiet.is_empty(), "wanted those gains after the loop to keep an input at -24 dBFS under +13 dBFS, got {fed_quiet:#?}");
+    let tails: Vec<(String, Delay, Input)> = cases.into_iter().filter(|(_, _, input)| matches!(input, Input::Click | Input::Burst)).collect();
+    let rung = ringing_on(&tails, RUN_SECONDS, FLOOR_TOP);
+    assert!(rung.is_empty(), "wanted those gains after a loop past full to settle under +13 dBFS once a full-scale input has gone, got {rung:#?}");
+}
+
+#[test]
+fn no_output_setting_lifts_a_quiet_input_past_plus_13_dbfs() {
+    let mut dice = Dice(OUTPUT_SEED);
+    let cases: Vec<(String, Delay, Input)> = (0..SWEEP_ROWS).flat_map(|at| {
+        let delay = any_output(&mut dice);
+        INPUTS.map(|input| (format!("row {at}, {delay:?}"), delay, input))
+    }).collect();
+    let loud = over(&cases, QUIET, SWEEP_SECONDS, FLOOR_TOP);
+    assert!(loud.is_empty(), "wanted none of {SWEEP_ROWS} random Delay rows, TRIM, WET PAN, WIDTH, the centre tap and FOLLOW WET drawn with the loop, to lift an input at -24 dBFS past +13 dBFS, got {loud:#?}");
+    let loud = over(&cases, 1.0, SWEEP_SECONDS, FULL_SCALE_TOP);
+    assert!(loud.is_empty(), "wanted none of those rows to lift a full-scale input past +25 dBFS, got {loud:#?}");
 }
 
 fn plain(delay: Delay) -> Delay {
@@ -547,10 +555,15 @@ fn hot_then_quiet() -> Stereo {
 }
 
 #[test]
-fn a_loop_fed_hot_keeps_that_headroom_while_the_input_is_near_and_comes_back_down_once_it_has_gone() {
+fn a_loop_fed_hot_keeps_that_headroom_while_the_input_is_near() {
     let heard = played(&slot(past_full()), &hot_then_quiet());
     let early = peak_of(&heard[0][frames(1.0)..frames(3.0)]).max(peak_of(&heard[1][frames(1.0)..frames(3.0)]));
     assert!(early > LOOP_TOP, "wanted a loop past full, a click at {:+.0} dBFS just fed, free to ring over +7 dBFS in the seconds after, got {:+.2} dBFS", db(HOT), db(early));
+}
+
+#[test]
+fn a_cap_lifted_by_a_hot_input_comes_back_down_once_it_has_gone() {
+    let heard = played(&slot(past_full()), &hot_then_quiet());
     let held = loudest_last_second(&heard);
     assert!(held <= LOOP_TOP, "wanted a loop past full, lifted by a click at {:+.0} dBFS and then fed a quiet burst, back under +7 dBFS {LONG_SECONDS} s on rather than held at the loudest input, got {:+.2} dBFS", db(HOT), db(held));
 }
@@ -558,7 +571,7 @@ fn a_loop_fed_hot_keeps_that_headroom_while_the_input_is_near_and_comes_back_dow
 #[test]
 fn a_one_off_hot_echo_comes_out_whole() {
     let single = plain(Delay { feedback: 0.0, ..Delay::DEFAULT });
-    let heard = played(&slot(single), &fed(Input::Burst, HOT, ONE_ECHO_SECONDS));
+    let heard = played(&slot(single), &fed(Input::Burst, HOT, RUN_SECONDS));
     let peak = loudest(&heard);
     assert!(peak >= HOT * STILL_RINGING, "wanted one echo of a burst at {:+.0} dBFS to come out near that level rather than be held to full scale, got {:+.2} dBFS", db(HOT), db(peak));
 }
