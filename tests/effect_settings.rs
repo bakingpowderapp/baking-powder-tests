@@ -43,7 +43,7 @@ const PUSHED_DB: f64 = 18.0;
 const CEILING_DB: f64 = -12.0;
 const SHARPEST: f64 = 18.0;
 const TOP_HZ: f64 = 20_000.0;
-const OVERFLOWING: f32 = 1e6;
+const LINE_DB: f32 = 26.0;
 const RETURNED_WITHIN: f32 = 1e-3;
 const ECHO_SECONDS: f64 = 4.5;
 const LONG_LINES: [(&str, &str, f64); 5] = [("TIME", "LEFT SYNC", 0.0), ("TIME", "RIGHT SYNC", 0.0), ("TIME", "LEFT TIME", WILD), ("TIME", "RIGHT TIME", WILD), ("LOOP", "FEEDBACK", 0.0)];
@@ -364,7 +364,7 @@ fn a_restart_leaves_the_utility_alone_while_its_limiter_still_holds_sound() {
 }
 
 #[test]
-fn an_eq_that_overflowed_passes_sound_again_at_safe_settings() {
+fn eight_stacked_steep_bands_stay_within_the_line_and_the_eq_then_passes_sound_again() {
     let mut stacked = Eq::DEFAULT;
     for band in &mut stacked.bands {
         (band.on, band.shape, band.hz, band.q) = (true, Shape::LowPassPlus, TOP_HZ, SHARPEST);
@@ -372,13 +372,14 @@ fn an_eq_that_overflowed_passes_sound_again_at_safe_settings() {
     let (wild, calm) = (Slot { params: Params::Eq(stacked), ..Slot::new(Kind::Eq) }, Slot::new(Kind::Eq));
     let (input, key) = (passage(SECONDS), kicks(SECONDS));
     let mut effect = Effect::new(Kind::Eq, SAMPLE_RATE, MAX_FRAMES);
-    let overdriven = run(&mut effect, &wild, &input, &key, &UNIFORM);
-    assert!(finite(&overdriven), "eight stacked steep bands put out a sample that is not a number");
-    assert!(loudest(&overdriven, 0) > OVERFLOWING, "wanted eight stacked steep bands to drive the EQ far past full scale, got a peak of {:e}", loudest(&overdriven, 0));
+    let stacked_up = run(&mut effect, &wild, &input, &key, &UNIFORM);
+    let line = loudest(&input, 0) * 10f32.powf(LINE_DB / 20.0);
+    assert!(finite(&stacked_up), "eight stacked steep bands put out a sample that is not a number");
+    assert!(loudest(&stacked_up, 0) <= line, "wanted eight stacked steep bands at Q {SHARPEST} and {TOP_HZ} Hz to stay within {LINE_DB} dB of the input's peak, got {:.1} dB over it", 20.0 * (loudest(&stacked_up, 0) / loudest(&input, 0)).log10());
     run(&mut effect, &calm, &input, &key, &UNIFORM);
     let heard = run(&mut effect, &calm, &input, &key, &UNIFORM);
     let worst = worst_delta(&heard[0], &input[0]).max(worst_delta(&heard[1], &input[1]));
-    assert!(worst < RETURNED_WITHIN, "back at its defaults after overflowing, the EQ is up to {worst:e} from its input");
+    assert!(worst < RETURNED_WITHIN, "back at its defaults after eight stacked steep bands, the EQ is up to {worst:e} from its input");
 }
 
 #[test]
