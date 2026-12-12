@@ -3,7 +3,7 @@ use bp::audio::Audio;
 use bp::core::Params as CoreParams;
 use bp::core::params::Envelope;
 use bp::fx::Slot;
-use bp::fx::params::{ChorusMode, ChorusStage};
+use bp::fx::params::{ChorusMode, ChorusShape, ChorusStage};
 use bp::project::{Project, Row, VELOCITY};
 use support::{AUDIBLE, BLOCK, SAMPLE_RATE, SILENT, core_layer, midi, one_stage, peak_of};
 
@@ -39,7 +39,7 @@ fn click() -> CoreParams {
 }
 
 fn dual(mode: ChorusMode, depth: f64, start_phase: f64) -> Row {
-    let chorus = ChorusStage { mode, dual: true, depth, center_ms: CENTER_MS, spread: 0.0, start_phase, rate_hz: SLOW_HZ, feedback: 0.0, width: 1.0, crossfade: true, ..ChorusStage::DEFAULT };
+    let chorus = ChorusStage { mode, shape: ChorusShape::Sine, dual: true, depth, center_ms: CENTER_MS, spread: 0.0, start_phase, rate_hz: SLOW_HZ, feedback: 0.0, width: 1.0, level: 1.0, crossfade: true, ..ChorusStage::DEFAULT };
     Row::Effect(Slot { wet: 1.0, ..one_stage(chorus) })
 }
 
