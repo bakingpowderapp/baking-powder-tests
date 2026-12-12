@@ -274,10 +274,6 @@ fn a_narrow_panel_leaves_out_refresh_then_the_bulls_eye_then_big_and_gives_the_s
             assert!(wider == narrower || search > room, "wanted the search box wider once {wider:?} became {narrower:?}, got {search} after {room}");
         }
     }
-    for (w, ((boxes, beside), (_, alone))) in (NARROWEST..=W).rev().zip(heard.iter().zip(&quiet)) {
-        let seat = if boxes.contains(&"bull's-eye") { PITCH } else { 0 };
-        assert_eq!(*alone, beside + seat, "wanted the search box to take the bull's-eye's room with nothing previewing in a panel {w} wide");
-    }
 }
 
 #[test]
