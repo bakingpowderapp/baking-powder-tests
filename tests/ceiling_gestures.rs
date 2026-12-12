@@ -232,8 +232,8 @@ fn named(fills: &[Fill], name: &str) -> bool {
     shown(fills, name, READOUT_SCALE)
 }
 
-fn unsaid<'a>(fills: &[Fill], desc: &'a str) -> Vec<&'a str> {
-    desc.split(' ').filter(|word| !shown(fills, word, LABEL_SCALE)).collect()
+fn said<'a>(fills: &[Fill], desc: &'a str) -> Vec<&'a str> {
+    desc.split(' ').filter(|word| shown(fills, word, LABEL_SCALE)).collect()
 }
 
 #[test]
@@ -451,7 +451,7 @@ fn a_bent_fades_middle_node_sits_on_its_line_and_a_shift_press_straightens_it() 
 }
 
 #[test]
-fn hovering_a_boxs_edges_names_the_part_and_says_what_a_drag_and_shift_press_do() {
+fn hovering_a_boxs_edges_names_the_part_and_draws_no_line_on_using_it() {
     let mut app = open();
     let view = view(&mut app);
     let edge = outline(view, drawn(&mut app, view));
@@ -459,25 +459,25 @@ fn hovering_a_boxs_edges_names_the_part_and_says_what_a_drag_and_shift_press_do(
     for (what, at) in [("top", (x, edge.top)), ("bottom", (x, edge.bottom))] {
         let fills = hovered(&mut app, at);
         assert!(named(&fills, "CEILING") && !named(&fills, "CEILING START") && !named(&fills, "CEILING END"), "wanted the {what} edge named CEILING while hovered");
-        assert!(unsaid(&fills, CEILING_DESC).is_empty() && !shown(&fills, "this", LABEL_SCALE), "wanted the {what} edge to explain: {CEILING_DESC}; words missing {:?}, the edge's \"this\" shown {}", unsaid(&fills, CEILING_DESC), shown(&fills, "this", LABEL_SCALE));
+        assert!(said(&fills, CEILING_DESC).is_empty() && said(&fills, CEILING_EDGE_DESC).is_empty(), "wanted the {what} edge to draw no line on using it, got the words {:?}", [said(&fills, CEILING_DESC), said(&fills, CEILING_EDGE_DESC)].concat());
     }
     for (name, at) in [("CEILING START", (edge.left, view.middle)), ("CEILING END", (edge.right, view.middle))] {
         let fills = hovered(&mut app, at);
         assert!(named(&fills, name), "wanted the edge named {name} while hovered");
-        assert!(unsaid(&fills, CEILING_EDGE_DESC).is_empty() && !shown(&fills, "loud", LABEL_SCALE), "wanted {name} to explain: {CEILING_EDGE_DESC}; words missing {:?}, the top's \"loud\" shown {}", unsaid(&fills, CEILING_EDGE_DESC), shown(&fills, "loud", LABEL_SCALE));
+        assert!(said(&fills, CEILING_EDGE_DESC).is_empty() && said(&fills, CEILING_DESC).is_empty(), "wanted {name} to draw no line on using it, got the words {:?}", [said(&fills, CEILING_EDGE_DESC), said(&fills, CEILING_DESC)].concat());
     }
 }
 
 #[test]
-fn hovering_the_wave_says_a_shift_drag_boxes_a_ceiling_and_over_a_fade_that_its_middle_node_bends_it() {
+fn hovering_the_wave_names_select_and_the_fades_middle_node_its_bend_with_no_line_on_using_them() {
     let mut app = open();
     let view = view(&mut app);
     let fills = hovered(&mut app, (x_at(view, MOVED_TO), above(view, REACH)));
-    assert!(named(&fills, "SELECT") && unsaid(&fills, SELECT_DESC).is_empty(), "wanted the wave to say: {SELECT_DESC}; words missing {:?}", unsaid(&fills, SELECT_DESC));
+    assert!(named(&fills, "SELECT") && said(&fills, SELECT_DESC).is_empty(), "wanted the wave named SELECT with no line on using it, got the words {:?}", said(&fills, SELECT_DESC));
     faded(&mut app, "fadeIn");
     let fills = hovered(&mut app, (x_at(view, OVER_FADE.0), above(view, REACH)));
-    assert!(named(&fills, "SELECT") && unsaid(&fills, FADE_SELECT_DESC).is_empty(), "wanted the wave over a fade to say: {FADE_SELECT_DESC}; words missing {:?}", unsaid(&fills, FADE_SELECT_DESC));
+    assert!(named(&fills, "SELECT") && said(&fills, FADE_SELECT_DESC).is_empty(), "wanted the wave over a fade named SELECT with no line on using it, got the words {:?}", said(&fills, FADE_SELECT_DESC));
     let node = middle_node(&mut app, view);
     let fills = hovered(&mut app, centre(node));
-    assert!(named(&fills, "FADE IN BEND") && unsaid(&fills, IN_BEND_DESC).is_empty(), "wanted the fade's middle node named FADE IN BEND and to say: {IN_BEND_DESC}; words missing {:?}", unsaid(&fills, IN_BEND_DESC));
+    assert!(named(&fills, "FADE IN BEND") && said(&fills, IN_BEND_DESC).is_empty(), "wanted the fade's middle node named FADE IN BEND with no line on using it, got the words {:?}", said(&fills, IN_BEND_DESC));
 }

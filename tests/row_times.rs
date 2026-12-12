@@ -370,9 +370,9 @@ fn a_preset_that_will_not_fit_is_refused_with_the_rows_it_lacks_and_one_pressed_
     let row = Preset::Row(timed(effect(Kind::Reverb), MOST), Vec::new());
     assert_eq!(project.plan(Host::Master, &row, None, false), Err(Denial::NoRoom(2)), "wanted a row of {MOST} joining a rack with two free refused, two rows short");
     let last = project.master.rack.len() - 1;
-    assert_eq!(project.plan(Host::Master, &row, Some(last), false), Ok(Plan::Joins { stripped: false }), "wanted the same row pressed onto a row of 2 to fit, that row's two freed");
+    assert_eq!(project.plan(Host::Master, &row, Some(last), false), Ok(Plan::Joins), "wanted the same row pressed onto a row of 2 to fit, that row's two freed");
     let fits = Preset::Row(timed(effect(Kind::Reverb), 2), Vec::new());
-    assert_eq!(project.plan(Host::Master, &fits, None, false), Ok(Plan::Joins { stripped: false }), "wanted a row of 2 to join a rack with two free");
+    assert_eq!(project.plan(Host::Master, &fits, None, false), Ok(Plan::Joins), "wanted a row of 2 to join a rack with two free");
     let sound = Preset::Rack(Sound { rack: [timed(core(LEVEL), MOST)].into_iter().chain(nearly_full(0)).collect(), lfos: Vec::new() });
     assert_eq!(project.plan(Host::Track(0), &sound, None, false), Err(Denial::NoRoom(MOST + 1)), "wanted a sound of a Core at {MOST} and {RACK_ROWS} rows of effects refused, the track's own MIDI row counted with them");
     assert_eq!(Denial::NoRoom(1).reason(), "NO ROOM", "wanted the refusal read as NO ROOM");

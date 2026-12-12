@@ -177,7 +177,7 @@ fn flatten_inside_a_bus_takes_that_buss_cores_alone_and_keeps_its_level() {
 }
 
 #[test]
-fn flatten_refuses_a_row_that_is_no_midi_row_one_with_its_arp_off_and_a_path_that_is_no_row() {
+fn flatten_refuses_a_row_that_is_no_midi_row_one_with_its_arp_off_and_a_path_that_is_no_row_and_points_a_sidechain_to_duck() {
     let mut ducked = Slot::new(Kind::Sidechain);
     ducked.wet = 0.5;
     let project = playing(vec![midi(Arp::DEFAULT), high(), Row::Effect(ducked)]);
@@ -185,7 +185,7 @@ fn flatten_refuses_a_row_that_is_no_midi_row_one_with_its_arp_off_and_a_path_tha
     let core = refused(&mut app, "tracks/0/rack/1");
     assert!(core.contains("is a core row; flatten takes a midi row"), "wanted a Core row refused, got {core}");
     let sidechain = refused(&mut app, "tracks/0/rack/2");
-    assert!(sidechain.contains("is a sidechain row; flatten takes a midi row") && sidechain.contains("the user presses it in the app"), "wanted a sidechain row refused, its own FLATTEN left to the user, got {sidechain}");
+    assert!(sidechain.contains("is a sidechain row; flatten takes a midi row") && sidechain.contains("the duck tool prints a sidechain row's duck"), "wanted a sidechain row refused and its FLATTEN pointed to the duck tool, got {sidechain}");
     let off = refused(&mut app, "tracks/0/rack/0");
     assert!(off.contains("can't be flattened: Arp is off"), "wanted a MIDI row with its arp off refused with the words its FLAT cell shows, got {off}");
     let track = refused(&mut app, "tracks/0");

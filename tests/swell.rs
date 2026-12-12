@@ -313,8 +313,8 @@ fn shown(fills: &[Fill], text: &str, tone: Tone, scale: i32) -> bool {
     !written(fills, text, tone, scale).is_empty()
 }
 
-fn unsaid<'a>(fills: &[Fill], desc: &'a str) -> Vec<&'a str> {
-    desc.split(' ').filter(|word| !shown(fills, word, Tone::Ink75, LABEL_SCALE)).collect()
+fn said<'a>(fills: &[Fill], desc: &'a str) -> Vec<&'a str> {
+    desc.split(' ').filter(|word| shown(fills, word, Tone::Ink75, LABEL_SCALE)).collect()
 }
 
 fn header_word(app: &mut App, word: &str) -> Option<Rect> {
@@ -670,7 +670,7 @@ fn the_tool_refuses_no_single_pick_a_missing_track_or_clip_and_a_bad_path() {
 }
 
 #[test]
-fn hovering_swell_names_the_clips_length_and_says_what_it_does() {
+fn hovering_swell_names_the_clips_length_and_draws_no_line_on_what_it_does() {
     let song = song(STUDIO_120.bpm, vec![riser(ROOMY)]);
     let mut app = open(&song, &[tone()]);
     pick(&mut app, &song, 0, 0);
@@ -678,8 +678,8 @@ fn hovering_swell_names_the_clips_length_and_says_what_it_does() {
     let fills = hovered(&mut app, cell);
     assert!(shown(&fills, SWELL, Tone::Ink50, READOUT_SCALE), "wanted the readout headed SWELL");
     assert!(shown(&fills, ROOMY_SPELLED, Tone::Ink75, READOUT_SCALE), "wanted the readout to name the picked clip's length, {ROOMY_SPELLED}");
-    let missing = unsaid(&fills, SWELL_DESC);
-    assert!(missing.is_empty(), "wanted the readout to say: {SWELL_DESC}; words missing {missing:?}");
+    let drawn = said(&fills, SWELL_DESC);
+    assert!(drawn.is_empty(), "wanted the readout to draw no line on what SWELL does, got the words {drawn:?}");
 }
 
 fn lands_on_the_clips_start(pace: Pace) {
