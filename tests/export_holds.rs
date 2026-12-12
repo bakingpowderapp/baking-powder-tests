@@ -241,7 +241,7 @@ fn next_song() -> String {
 }
 
 fn slap() -> String {
-    Preset::Row(effect(fx::Kind::Delay), Vec::new()).to_json().write()
+    Preset::Row(effect(fx::Kind::Delay), Vec::new(), Vec::new()).to_json().write()
 }
 
 fn tone(hz: f64) -> Vec<i16> {

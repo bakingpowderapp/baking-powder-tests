@@ -19,7 +19,7 @@ fn core_at(level: f64) -> Row {
 }
 
 fn file(name: &str, row: Row) -> Found {
-    Found { path: format!("{ROOT}/{name}.json"), name: format!("{name}.json"), item: Item::read(&Preset::Row(row, Vec::new()).to_json().write()) }
+    Found { path: format!("{ROOT}/{name}.json"), name: format!("{name}.json"), item: Item::read(&Preset::Row(row, Vec::new(), Vec::new()).to_json().write()) }
 }
 
 fn open(files: Vec<Found>) -> App {

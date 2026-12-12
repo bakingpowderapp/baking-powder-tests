@@ -122,8 +122,9 @@ fn opened(bpm: f64, held: &Held) -> Project {
     match held {
         Held::Row(row, lfos) => song(bpm, vec![row.clone()], lfos.iter().map(on_first_row).collect()),
         Held::Preset(preset) => {
-            let Some(Document::Preset(Preset::Row(row, lfos))) = Document::from_json(preset) else {
-                panic!("wanted the preset to open as one row");
+            let (row, lfos) = match Document::from_json(preset) {
+                Some(Document::Preset(Preset::Row(row, chain, lfos))) if chain.is_empty() => (row, lfos),
+                _ => panic!("wanted the preset to open as one row"),
             };
             let mut project = song(bpm, Vec::new(), Vec::new());
             project.tracks[0].rack = vec![row];

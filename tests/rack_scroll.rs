@@ -13,7 +13,7 @@ fn rows(count: usize) -> Vec<Row> {
 }
 
 fn offer() -> Offer {
-    Offer { cores: Cores::Required, paste: false }
+    Offer { cores: Cores::Required, paste: false, chained: false }
 }
 
 fn name_at(rack: &mut Rack, slot: usize, rows: &[Row]) -> Option<usize> {

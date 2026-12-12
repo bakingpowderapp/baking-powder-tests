@@ -34,7 +34,7 @@ fn rack(rows: Vec<Row>) -> Preset {
 }
 
 fn row(row: Row) -> Preset {
-    Preset::Row(row, Vec::new())
+    Preset::Row(row, Vec::new(), Vec::new())
 }
 
 fn utility(gain_db: f64) -> Row {
@@ -50,7 +50,7 @@ fn utilities(count: usize) -> Vec<Row> {
 }
 
 fn stock_offered(kind: Kind) -> bool {
-    PRESETS.iter().filter(|(path, _)| path.starts_with(EFFECTS)).any(|(_, text)| json::parse(text).and_then(|json| Preset::from_json(&json)).is_some_and(|preset| matches!(preset, Preset::Row(Row::Effect(slot), _) if slot.kind() == kind)))
+    PRESETS.iter().filter(|(path, _)| path.starts_with(EFFECTS)).any(|(_, text)| json::parse(text).and_then(|json| Preset::from_json(&json)).is_some_and(|preset| matches!(preset, Preset::Row(Row::Effect(slot), ..) if slot.kind() == kind)))
 }
 
 fn save_square(face: Rect, kind: Kind) -> Rect {

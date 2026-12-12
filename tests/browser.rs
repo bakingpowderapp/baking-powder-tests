@@ -50,7 +50,7 @@ fn rack_text(kind: Kind) -> String {
 }
 
 fn row_text(kind: Kind) -> String {
-    Preset::Row(effect(kind), Vec::new()).to_json().write()
+    Preset::Row(effect(kind), Vec::new(), Vec::new()).to_json().write()
 }
 
 fn square(face: Rect, slot: i32) -> Rect {

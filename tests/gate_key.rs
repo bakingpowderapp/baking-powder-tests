@@ -181,7 +181,7 @@ fn a_row_preset_pressed_onto_a_keyed_gate_keeps_that_rows_key() {
     let mut project = song(Some(SOURCE), true);
     let mut loaded = gate(None, false);
     loaded.wet = 0.5;
-    let preset = Preset::Row(Row::Effect(loaded), Vec::new());
+    let preset = Preset::Row(Row::Effect(loaded), Vec::new(), Vec::new());
     let host = Host::Track(GATED);
     let plan = project.plan(host, &preset, Some(GATE_ROW), false).expect("wanted the gate preset to land on the gate row");
     project.land(host, preset, plan, Some(GATE_ROW), ("Half", ""));

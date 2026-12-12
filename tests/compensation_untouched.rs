@@ -42,7 +42,7 @@ fn placed(name: &str, preset: &Preset) -> Option<Track> {
         Preset::Rack(sound) => {
             track.take_sound(sound.clone());
         }
-        Preset::Row(row, _) => track.rack = vec![*row],
+        Preset::Row(row, chain, _) => track.rack = std::iter::once(row).chain(chain).copied().collect(),
         Preset::Chords(_) => return None,
     }
     Some(track)

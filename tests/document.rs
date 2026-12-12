@@ -256,7 +256,7 @@ fn a_rich_project_bounces_the_same_bytes_after_reopening() {
 fn presets_save_the_same_text_after_reopening() {
     let lead = &project().tracks[1];
     let rack = Preset::Rack(lead.sound());
-    let rows = lead.rack[..4].iter().map(|row| Preset::Row(*row, Vec::new()));
+    let rows = lead.rack[..4].iter().map(|row| Preset::Row(*row, Vec::new(), Vec::new()));
     let chords = Preset::Chords(project().decks[1]);
     for preset in std::iter::once(rack).chain(rows).chain([chords]) {
         let text = preset.to_json().write();

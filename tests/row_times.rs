@@ -125,7 +125,7 @@ fn read(app: &mut App, path: &str) -> Json {
 }
 
 fn offer() -> Offer {
-    Offer { cores: Cores::Refused, paste: false }
+    Offer { cores: Cores::Refused, paste: false, chained: false }
 }
 
 #[test]
@@ -367,11 +367,11 @@ fn a_preset_that_will_not_fit_is_refused_with_the_rows_it_lacks_and_one_pressed_
     let project = crowded_master(2);
     let taken = RACK_ROWS - 2;
     assert_eq!(project.master.rack.iter().map(Row::times).sum::<usize>(), taken, "wanted the master holding {taken} of its {RACK_ROWS} rows");
-    let row = Preset::Row(timed(effect(Kind::Reverb), MOST), Vec::new());
+    let row = Preset::Row(timed(effect(Kind::Reverb), MOST), Vec::new(), Vec::new());
     assert_eq!(project.plan(Host::Master, &row, None, false), Err(Denial::NoRoom(2)), "wanted a row of {MOST} joining a rack with two free refused, two rows short");
     let last = project.master.rack.len() - 1;
     assert_eq!(project.plan(Host::Master, &row, Some(last), false), Ok(Plan::Joins), "wanted the same row pressed onto a row of 2 to fit, that row's two freed");
-    let fits = Preset::Row(timed(effect(Kind::Reverb), 2), Vec::new());
+    let fits = Preset::Row(timed(effect(Kind::Reverb), 2), Vec::new(), Vec::new());
     assert_eq!(project.plan(Host::Master, &fits, None, false), Ok(Plan::Joins), "wanted a row of 2 to join a rack with two free");
     let sound = Preset::Rack(Sound { rack: [timed(core(LEVEL), MOST)].into_iter().chain(nearly_full(0)).collect(), lfos: Vec::new() });
     assert_eq!(project.plan(Host::Track(0), &sound, None, false), Err(Denial::NoRoom(MOST + 1)), "wanted a sound of a Core at {MOST} and {RACK_ROWS} rows of effects refused, the track's own MIDI row counted with them");
@@ -384,7 +384,7 @@ fn reread(preset: &Preset) -> Preset {
 
 #[test]
 fn a_preset_recalls_the_times_its_rows_were_saved_at() {
-    let row = reread(&Preset::Row(timed(effect(Kind::Delay), 3), Vec::new()));
+    let row = reread(&Preset::Row(timed(effect(Kind::Delay), 3), Vec::new(), Vec::new()));
     let mut project = song(vec![midi(Arp::DEFAULT), core(LEVEL), effect(Kind::Reverb)]);
     let host = Host::Track(0);
     let plan = project.plan(host, &row, None, false).expect("wanted the row preset to join the rack");
@@ -394,7 +394,7 @@ fn a_preset_recalls_the_times_its_rows_were_saved_at() {
     let plan = project.plan(host, &sound, None, false).expect("wanted the sound to replace the track's");
     project.land(host, sound, plan, None, ("Stacked", ""));
     assert_eq!(project.tracks[0].rack.iter().map(Row::times).collect::<Vec<_>>(), [2, 2, MOST], "wanted the sound's MIDI row, Core and delay landed at the times they were saved at");
-    let pressed = reread(&Preset::Row(timed(effect(Kind::Delay), 2), Vec::new()));
+    let pressed = reread(&Preset::Row(timed(effect(Kind::Delay), 2), Vec::new(), Vec::new()));
     let plan = project.plan(host, &pressed, Some(2), false).expect("wanted the row preset pressed onto the delay's row");
     project.land(host, pressed, plan, Some(2), ("Twice", ""));
     assert_eq!(project.tracks[0].rack[2].times(), 2, "wanted a row preset pressed onto a row to bring its own times in place of that row's");

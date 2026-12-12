@@ -101,7 +101,7 @@ fn a_midi_row_saves_as_a_one_row_preset_and_lands_back_in_place() {
     let mut app = open(&source, MIDI_ROW);
     let (name, preset) = saved(&mut app, &[MidiRow::LABEL, Preset::RACK], 0);
     let lfo = LaneLfo { amount: GATE_SWING, ..LaneLfo::blank(Aim::knob(0, "ARP", "GATE")) };
-    assert_eq!((name.as_str(), &preset), ("MIDI.json", &Preset::Row(row, vec![lfo.clone()])), "wanted the shown MIDI row saved as a one-row preset carrying its gate LFO");
+    assert_eq!((name.as_str(), &preset), ("MIDI.json", &Preset::Row(row, Vec::new(), vec![lfo.clone()])), "wanted the shown MIDI row saved as a one-row preset carrying its gate LFO");
     let mut app = open(&racked(vec![midi(kept()), core(0.6)]), MIDI_ROW);
     let project = loaded(&mut app, &preset);
     assert_eq!(unseeded(&project.tracks[0].rack), vec![row, core(0.6)], "wanted the MIDI row preset to land in place of the shown MIDI row, the Core left as it was");

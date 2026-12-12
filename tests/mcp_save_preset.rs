@@ -103,7 +103,7 @@ fn a_rack_row_is_saved_as_a_one_row_preset_with_its_lfo_lanes_and_its_descriptio
     assert_eq!(reply, format!("Wrote the delay row at tracks/0/rack/2 as a preset to {path}; the song stays as it is"), "wanted the reply to say what was written and where");
     assert_eq!((preset.get("kind").and_then(Json::as_str), preset.get("description").and_then(Json::as_str)), (Some("delay"), Some(WORDS)), "wanted the row's kind and the description given, got {}", preset.write());
     let wanted = built(Host::Track(0), Keeping::Row(DELAY));
-    assert!(matches!(&wanted, Preset::Row(Row::Effect(_), lfos) if lfos.len() == 1), "wanted the save panel's own routine to keep the delay with its one LFO lane");
+    assert!(matches!(&wanted, Preset::Row(Row::Effect(_), _, lfos) if lfos.len() == 1), "wanted the save panel's own routine to keep the delay with its one LFO lane");
     assert_eq!(read_as(&preset), wanted, "wanted the file to hold the preset the save panel builds for that row");
     let _ = std::fs::remove_dir_all(&root);
 }

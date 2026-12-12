@@ -147,7 +147,7 @@ fn preset_text(path: &str) -> &'static str {
 }
 
 fn cross_lane(aim: &Aim) -> LaneLfo {
-    let Some(Preset::Row(_, lfos)) = Preset::from_json(&json::parse(preset_text(CROSS)).expect("wanted Cross to parse")) else {
+    let Some(Preset::Row(_, _, lfos)) = Preset::from_json(&json::parse(preset_text(CROSS)).expect("wanted Cross to parse")) else {
         panic!("wanted {CROSS} to read as a row preset");
     };
     moved_lfos(lfos, |_| Some(DELAY_ROW)).into_iter().find(|lfo| lfo.aim == *aim).unwrap_or_else(|| panic!("wanted {CROSS} to bring a wave on {aim:?}"))

@@ -62,7 +62,7 @@ fn a_row_preset_pressed_on_a_full_rack_replaces_the_row_it_shows() {
     let mut project = Project::new();
     project.tracks[0].rack = [midi(Arp::DEFAULT), core(1.0)].into_iter().chain((2..RACK_ROWS).map(|_| effect(Kind::Utility))).collect();
     let mut app = open(&project);
-    app.listed(ROOT, vec![file("Bright", &Preset::Row(core(0.5), Vec::new()))]);
+    app.listed(ROOT, vec![file("Bright", &Preset::Row(core(0.5), Vec::new(), Vec::new()))]);
     let row = browser_row(&mut app, 0);
     click(&mut app, row);
     let loaded = landed(&mut app);

@@ -284,7 +284,7 @@ fn pluck() -> Row {
 
 fn cross_row() -> (Row, Vec<LaneLfo>) {
     let (_, text) = PRESETS.iter().find(|(listed, _)| *listed == CROSS).expect("wanted Cross in the bank");
-    let Some(Preset::Row(row, lfos)) = json::parse(text).as_ref().and_then(Preset::from_json) else {
+    let Some(Preset::Row(row, _, lfos)) = json::parse(text).as_ref().and_then(Preset::from_json) else {
         panic!("wanted Cross to read as a row preset with its LFOs")
     };
     let moved = lfos

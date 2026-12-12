@@ -82,7 +82,7 @@ fn the_new_keys_read_back_and_view_a_shows_four_oscillator_rows() {
     patch.osc3.tune = THIRD_TUNE;
     patch.osc4.level = 0.2;
     patch.modulator = Modulator::Osc3;
-    let preset = Preset::Row(Row::Core(core_layer(1.0, patch)), Vec::new());
+    let preset = Preset::Row(Row::Core(core_layer(1.0, patch)), Vec::new(), Vec::new());
     let text = preset.to_json().write();
     assert!(text.contains("\"osc3\"") && text.contains("\"osc4\"") && text.contains("\"modulator\": \"osc3\""), "wanted osc3, osc4 and modulator in the saved row, got {text}");
     assert_eq!(Preset::from_json(&json::parse(&text).expect("a saved row is valid JSON")), Some(preset), "the Core row changed in the save");

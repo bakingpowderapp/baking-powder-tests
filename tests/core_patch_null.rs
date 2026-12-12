@@ -165,7 +165,7 @@ pub(crate) fn placed(name: &str, text: &str) -> Option<Project> {
         Preset::Rack(sound) if sound.rack.iter().any(Row::is_core) => {
             track.take_sound(sound);
         }
-        Preset::Row(row, _) if row.is_core() => track.rack = vec![struck(Arp::DEFAULT), row],
+        Preset::Row(row, _, _) if row.is_core() => track.rack = vec![struck(Arp::DEFAULT), row],
         _ => return None,
     }
     Some(alone(track))

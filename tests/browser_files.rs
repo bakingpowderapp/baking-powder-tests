@@ -43,7 +43,7 @@ fn rack_text() -> String {
 }
 
 fn row_text() -> String {
-    Preset::Row(effect(Kind::Delay), Vec::new()).to_json().write()
+    Preset::Row(effect(Kind::Delay), Vec::new(), Vec::new()).to_json().write()
 }
 
 fn project_text() -> String {

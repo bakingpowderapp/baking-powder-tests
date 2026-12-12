@@ -68,7 +68,7 @@ fn widener(name: &str) -> (String, Preset) {
 
 fn widener_slot(name: &str) -> Slot {
     match widener(name).1 {
-        Preset::Row(Row::Effect(slot), lfos) if slot.kind() == Kind::Chorus => {
+        Preset::Row(Row::Effect(slot), chain, lfos) if slot.kind() == Kind::Chorus && chain.is_empty() => {
             assert!(lfos.is_empty(), "wanted {name} without LFO lanes");
             slot
         }

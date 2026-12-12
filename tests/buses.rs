@@ -63,7 +63,7 @@ fn labels(rack: &[Row]) -> Vec<&'static str> {
 }
 
 fn offer() -> Offer {
-    Offer { cores: Cores::Required, paste: false }
+    Offer { cores: Cores::Required, paste: false, chained: false }
 }
 
 fn name_at(rack: &mut Rack, slot: usize, rows: &[Row]) -> Option<usize> {

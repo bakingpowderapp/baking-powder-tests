@@ -66,7 +66,7 @@ fn a_preset_brings_no_signal_into_a_song_and_one_row_pressed_onto_its_kind_keeps
     let sound = landed(song(), preset, None);
     assert_eq!(wirings(&sound.tracks[HOST].rack), [UNSIGNALLED_PRE; 3], "wanted the gate, sidechain and space of a rack preset whose file names a track to arrive taking no signal, each keeping PRE");
     for kind in SIGNALLED {
-        let joined = landed(song(), Preset::Row(wired(kind, Some(SOURCE), true), Vec::new()), None);
+        let joined = landed(song(), Preset::Row(wired(kind, Some(SOURCE), true), Vec::new(), Vec::new()), None);
         assert_eq!(wirings(&joined.tracks[HOST].rack), [UNSIGNALLED_PRE], "wanted a {} row preset to join the rack taking no signal, keeping PRE", kind.label());
         let mut keyed = song();
         keyed.tracks[HOST].rack.push(wired(kind, Some(SOURCE), false));

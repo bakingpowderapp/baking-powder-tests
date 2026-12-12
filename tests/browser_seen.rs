@@ -31,6 +31,6 @@ fn a_file_that_is_no_document_is_known_as_one() {
 #[test]
 fn a_preset_is_read_on_every_listing() {
     let mut seen = Seen::NONE;
-    seen.keep(PATH, STAMP, &Item::read(&Preset::Row(core(0.5), Vec::new()).to_json().write()));
+    seen.keep(PATH, STAMP, &Item::read(&Preset::Row(core(0.5), Vec::new(), Vec::new()).to_json().write()));
     assert!(!known(&seen, STAMP), "wanted a preset left out of what is known: its file is small and its rows are held by the browser itself");
 }
