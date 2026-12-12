@@ -17,8 +17,10 @@ const RATES: [f64; 2] = [44_100.0, 48_000.0];
 const SECONDS: f64 = 4.0;
 const PLAY_ON_SECONDS: f64 = 16.0;
 const FIRST_QUARTER: usize = (SECONDS / WINDOW_SECONDS) as usize / 4;
-const DRAWN_ROWS: usize = 64;
-const BLIND_ROWS: usize = 18;
+const ROWS: usize = 64;
+const ROWS_TURNED_AGAIN: usize = 18;
+const INPUTS_PER_ROW: usize = 4;
+const INPUTS_PER_PART: usize = 2;
 const SEED: u64 = 0x5EED_0019_0000_0001;
 const BPM: f64 = 120.0;
 const BLOCK: usize = 256;
@@ -82,7 +84,7 @@ enum Draw {
 }
 
 const ROW_DRAWS: [Draw; 3] = [Draw::Mixed, Draw::Any, Draw::Loud];
-const PART_DRAWS: [Draw; 3] = [Draw::Loud, Draw::Loud, Draw::Mixed];
+const PART_DRAWS: [Draw; 6] = [Draw::Loud, Draw::Loud, Draw::Loud, Draw::Loud, Draw::Mixed, Draw::Mixed];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Input {
@@ -96,10 +98,8 @@ enum Input {
     Side,
 }
 
-const INPUT_COUNT: usize = 8;
-const ALL_BUT_SWEEP: [Input; INPUT_COUNT - 1] = [Input::Click, Input::Noise, Input::Burst, Input::Chord, Input::Tone, Input::Bursts, Input::Side];
-const PLAIN_INPUTS: [Input; 2] = [Input::Sweep, Input::Noise];
-const HELD_INPUTS: [Input; 4] = [Input::Sweep, Input::Noise, Input::Tone, Input::Side];
+const INPUTS: [Input; 8] = [Input::Click, Input::Noise, Input::Burst, Input::Chord, Input::Tone, Input::Bursts, Input::Sweep, Input::Side];
+const ALL_BUT_SWEEP: [Input; INPUTS.len() - 1] = [Input::Click, Input::Noise, Input::Burst, Input::Chord, Input::Tone, Input::Bursts, Input::Side];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Key {
@@ -408,7 +408,8 @@ fn named(part: &[String]) -> String {
 struct Setting {
     label: String,
     slot: Slot,
-    inputs: Vec<Input>,
+    turns: usize,
+    again: Vec<Input>,
 }
 
 fn rotating(at: usize) -> Input {
@@ -421,27 +422,26 @@ fn settings(kind: Kind) -> Vec<Setting> {
     let schema = fields.into_json();
     let mut dice = Dice(SEED ^ (kind as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15));
     let draw_all = |draw: Draw, dice: &mut Dice| drawn(&schema, "", draw, dice).unwrap_or_else(|| panic!("wanted {} to draw", kind.name()));
-    let mut out = vec![Setting { label: String::from("its defaults"), slot: Slot { wet: 1.0, ..Slot::new(kind) }, inputs: PLAIN_INPUTS.to_vec() }];
-    for (draw, inputs) in [(Draw::Low, PLAIN_INPUTS.to_vec()), (Draw::High, HELD_INPUTS.to_vec())] {
+    let mut out = vec![Setting { label: String::from("its defaults"), slot: Slot { wet: 1.0, ..Slot::new(kind) }, turns: INPUTS.len(), again: Vec::new() }];
+    for draw in [Draw::Low, Draw::High] {
         let body = sounding(draw_all(draw, &mut dice), draw);
-        out.push(Setting { label: format!("every key at its {draw:?}"), slot: Slot { wet: 1.0, ..slot_of(kind, body) }, inputs });
+        out.push(Setting { label: format!("every key at its {draw:?}"), slot: Slot { wet: 1.0, ..slot_of(kind, body) }, turns: INPUTS.len(), again: Vec::new() });
     }
     let loudest = LOUDEST_ROWS.iter().find(|(named, _)| *named == kind).map_or(&[][..], |(_, rows)| *rows);
-    for row in 0..DRAWN_ROWS {
+    for row in 0..ROWS {
         let draw = ROW_DRAWS[row % ROW_DRAWS.len()];
         let mut slot = slot_of(kind, sounding(draw_all(draw, &mut dice), draw));
         if dice.chance(ALWAYS_FULL_WET) {
             slot.wet = 1.0;
         }
-        let blind = (row < BLIND_ROWS).then(|| rotating(row));
-        let inputs = blind.into_iter().chain(loudest.iter().filter(|(named, _)| *named == row).map(|(_, input)| *input)).collect();
-        out.push(Setting { label: format!("random row {row}, drawn {draw:?}"), slot, inputs });
+        let turned_again = (row < ROWS_TURNED_AGAIN).then(|| rotating(row));
+        let again = turned_again.into_iter().chain(loudest.iter().filter(|(named, _)| *named == row).map(|(_, input)| *input)).collect();
+        out.push(Setting { label: format!("random row {row}, drawn {draw:?}"), slot, turns: INPUTS_PER_ROW, again });
     }
-    for (part_at, part) in parts(&schema).into_iter().enumerate() {
+    for part in parts(&schema) {
         for draw in PART_DRAWS {
             let body = drawn_part(&schema, &part, draw, &mut dice).unwrap_or_else(|| panic!("wanted {} to draw {}", kind.name(), named(&part)));
-            let input = if draw == Draw::Loud { Input::Sweep } else { ALL_BUT_SWEEP[part_at % ALL_BUT_SWEEP.len()] };
-            out.push(Setting { label: format!("only {} drawn {draw:?}", named(&part)), slot: slot_of(kind, switched(body, &SOUNDING)), inputs: vec![input] });
+            out.push(Setting { label: format!("only {} drawn {draw:?}", named(&part)), slot: slot_of(kind, switched(body, &SOUNDING)), turns: INPUTS_PER_PART, again: Vec::new() });
         }
     }
     out
@@ -483,7 +483,7 @@ fn fed(input: Input, hz: f64, rate: f64, seconds: f64) -> Stereo {
 }
 
 fn heard_by(case: &Case, seconds: f64) -> Stereo {
-    static FED: [[OnceLock<Stereo>; RATES.len()]; INPUT_COUNT] = [const { [const { OnceLock::new() }; RATES.len()] }; INPUT_COUNT];
+    static FED: [[OnceLock<Stereo>; RATES.len()]; INPUTS.len()] = [const { [const { OnceLock::new() }; RATES.len()] }; INPUTS.len()];
     let shared = RATES.iter().position(|rate| *rate == case.rate).filter(|_| seconds == SECONDS && !matches!(case.input, Input::Tone | Input::Bursts | Input::Side));
     match shared {
         Some(rate) => FED[case.input as usize][rate].get_or_init(|| fed(case.input, case.hz, case.rate, seconds)).clone(),
@@ -597,7 +597,7 @@ fn verdict(case: &Case) -> Option<String> {
     } else if heard.peak > gain(RUNAWAY_DBFS) {
         format!("a peak of {:+.1} dBFS", db(heard.peak))
     } else if grew(case, &heard) || climbed(case, &heard) {
-        format!("{:+.1} dB of growth to the end of the {} s after the {:.2} s its kind can reach from their loudest quarter before the middle, the first {WINDOW_SECONDS} s aside, and {:+.1} dB of climb there from the louder of that first {WINDOW_SECONDS} s and their loudest quarter of the first {SECONDS} s, at {:+.1} dBFS", growth(&heard), heard.seconds, heard.reach, climb(&heard), db(heard.late_peak))
+        format!("a peak of {:+.1} dBFS, {:+.1} dB of growth to the end of the {} s after the {:.2} s its kind can reach from their loudest quarter before the middle, the first {WINDOW_SECONDS} s aside, and {:+.1} dB of climb there from the louder of that first {WINDOW_SECONDS} s and their loudest quarter of the first {SECONDS} s, at {:+.1} dBFS", db(heard.peak), growth(&heard), heard.seconds, heard.reach, climb(&heard), db(heard.late_peak))
     } else {
         return None;
     };
@@ -612,20 +612,23 @@ fn named_rows() -> impl Iterator<Item = Case> {
     })
 }
 
+fn plays(at: usize, turns: usize, keys: &[Key]) -> Vec<(Input, f64, Key)> {
+    let inputs: Vec<Input> = if turns == INPUTS.len() { INPUTS.to_vec() } else { iter::once(Input::Sweep).chain((1..turns).map(|step| ALL_BUT_SWEEP[(at * turns + step) % ALL_BUT_SWEEP.len()])).collect() };
+    inputs.into_iter().enumerate().map(|(step, input)| (input, RATES[(at + step) % RATES.len()], keys[(at + step) % keys.len()])).collect()
+}
+
 fn cases() -> Vec<Case> {
     let mut out: Vec<Case> = named_rows().collect();
     for kind in Kind::ALL.into_iter().filter(|kind| std::env::var("RUNAWAY_KINDS").map_or(true, |names| names.split(',').any(|name| name == kind.name()))) {
         let keys: &[Key] = if kind.takes_signal() { &KEYS } else { &[Key::Starved] };
-        for (at, Setting { label, slot, inputs }) in settings(kind).into_iter().enumerate() {
+        for (at, Setting { label, slot, turns, again }) in settings(kind).into_iter().enumerate() {
             let mut found = Vec::new();
             frequencies(&slot.to_json(), &mut found);
             let mut dice = Dice(SEED ^ ((at as u64 + 1) << 8) ^ kind as u64);
             let hz = if found.is_empty() { PLAIN_HZ } else { found[dice.below(found.len())] };
-            for (step, input) in inputs.into_iter().enumerate() {
-                let rate = RATES[(at / 2 + step) % RATES.len()];
-                let key = keys[(at + step) % keys.len()];
-                out.push(Case { label: label.clone(), slot, input, key, rate, hz });
-            }
+            let turned = plays(at, turns, keys);
+            let again = again.into_iter().map(|input| (input, RATES[at / 2 % RATES.len()], keys[at % keys.len()])).filter(|play| !turned.contains(play));
+            out.extend(turned.iter().copied().chain(again).map(|(input, rate, key)| Case { label: label.clone(), slot, input, key, rate, hz }));
         }
     }
     out
@@ -658,8 +661,9 @@ fn no_effect_runs_away_at_any_setting_from_an_input_at_full_scale() {
     let runaways: Vec<String> = side_by_side(&cases, verdict).into_iter().flatten().collect();
     assert!(
         runaways.is_empty(),
-        "wanted no effect, at its defaults, every key at its low or high end, {BLIND_ROWS} seeded random rows and those known to come out loudest, each part of it drawn alone, or a row named for running away once or for reaching what holds it back, to run past {RUNAWAY_DBFS:+.0} dBFS, grow more than {GROWTH_DB} dB past {GROWTH_FLOOR_DBFS:+.0} dBFS over {SECONDS} s and still over the {PLAY_ON_SECONDS} s after the farthest its kind can reach, end those {PLAY_ON_SECONDS} s more than {CLIMB_DB} dB over the louder of their first {WINDOW_SECONDS} s and their loudest early quarter, or play NaN from a click, noise, a chord, a tone, tone bursts, a sweep or a side tone at full scale at {RATES:?} Hz, with every gain, trim and width held at unity or below, got {}:\n{}",
+        "wanted no effect, at its defaults, every key at its low or high end, {ROWS} seeded random rows, each part of it drawn alone, or a row named for running away once or for reaching what holds it back, to run past {RUNAWAY_DBFS:+.0} dBFS, grow more than {GROWTH_DB} dB past {GROWTH_FLOOR_DBFS:+.0} dBFS over {SECONDS} s and still over the {PLAY_ON_SECONDS} s after the farthest its kind can reach, end those {PLAY_ON_SECONDS} s more than {CLIMB_DB} dB over the louder of their first {WINDOW_SECONDS} s and their loudest early quarter, or play NaN from a click, noise, a chord, a tone, tone bursts, a sweep or a side tone at full scale at {RATES:?} Hz, with every gain, trim and width held at unity or below, got {} of {} cases:\n{}",
         runaways.len(),
+        cases.len(),
         runaways.join("\n")
     );
 }
