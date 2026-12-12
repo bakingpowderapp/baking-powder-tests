@@ -242,6 +242,8 @@ const HELD_CHORD: Playback = Playback::through(&KEYS, BEATS);
 const HELD_FOR_THE_WHOLE_PATTERN: Playback = Playback::through(&HELD, WHOLE_PATTERN_BEATS);
 const MOVING_CHORDS: Playback = Playback::through(&MOVING, MOVING_BEATS);
 const MOVING_AT_ANOTHER_TEMPO: Playback = Playback { bpm: OTHER_BPM, ..MOVING_CHORDS };
+const CUT_MID_BAR_AT_ANOTHER_TEMPO: Playback = Playback { beats: 5.0, ..MOVING_AT_ANOTHER_TEMPO };
+const CUT_OFF_THE_BEAT_AT_ANOTHER_TEMPO: Playback = Playback { beats: 4.25, ..MOVING_AT_ANOTHER_TEMPO };
 const PLAYED_OUT_AT_ANOTHER_TEMPO: Playback = Playback { start: LATE_START, ..MOVING_AT_ANOTHER_TEMPO };
 const SINGLE_NOTES: Playback = Playback::through(&SINGLE, MOVING_BEATS);
 const FIRST_SINGLE_NOTES: Playback = Playback::through(&SINGLE, PHRASE_BEATS);
@@ -297,7 +299,7 @@ fn line(project: &Project, track: usize, row: usize) -> Vec<SongNote> {
 
 #[test]
 fn flatten_prints_the_very_notes_every_factory_arp_row_sends_over_chords_and_single_notes_at_two_tempos() {
-    for (what, playback) in [("a chord held for the whole pattern", HELD_FOR_THE_WHOLE_PATTERN), ("chords changing off the beat", MOVING_CHORDS), ("chords changing at another tempo", MOVING_AT_ANOTHER_TEMPO), ("single notes overlapping and apart", SINGLE_NOTES)] {
+    for (what, playback) in [("a chord held for the whole pattern", HELD_FOR_THE_WHOLE_PATTERN), ("chords changing off the beat", MOVING_CHORDS), ("chords changing at another tempo", MOVING_AT_ANOTHER_TEMPO), ("chords cut a frame after a step at another tempo", CUT_MID_BAR_AT_ANOTHER_TEMPO), ("chords cut a frame after a step off the beat at another tempo", CUT_OFF_THE_BEAT_AT_ANOTHER_TEMPO), ("single notes overlapping and apart", SINGLE_NOTES)] {
         for Arped { path, project, row } in factory_arps() {
             let project = playback.song(project);
             let mut flat = project.clone();
