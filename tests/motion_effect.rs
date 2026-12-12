@@ -4,6 +4,7 @@ use bp::core::Params;
 use bp::core::params::Osc;
 use bp::fx::params::{FreakSlope, MOTION_BANDS, Motion};
 use bp::fx::{self, Kind, Slot};
+use bp::json;
 use bp::project::{Clip, Note, Project, Row, TICKS_PER_BEAT, Track};
 use std::num::NonZeroUsize;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -120,7 +121,8 @@ fn word(on: bool) -> &'static str {
 
 #[test]
 fn a_neutral_row_is_its_input_late_by_its_reported_latency_on_every_slope() {
-    assert!(neutral(FreakSlope::Linkwitz, MOTION_BANDS, true) == Slot::new(Kind::Motion), "wanted the 24 slope on {MOTION_BANDS} bands, every band on, to be the row at its defaults");
+    let bare = Slot::from_json(&json::parse(r#"{"kind":"motion"}"#).expect("wanted the bare row to parse")).expect("wanted the bare row to open");
+    assert!(neutral(FreakSlope::Linkwitz, MOTION_BANDS, true) == bare, "wanted the 24 slope on {MOTION_BANDS} bands, every band on, to be the row at its defaults, as one saved with nothing but its kind opens");
     let mut cases: Vec<(String, Slot, usize)> = SLOPES.iter().flat_map(|&(slope, late)| BANDS_ON.map(|on| (format!("{} slope, {MOTION_BANDS} bands, every band {}", slope.name(), word(on)), neutral(slope, MOTION_BANDS, on), late))).collect();
     cases.push((String::from("linear slope, one band"), neutral(FreakSlope::Linear, ONE_BAND, true), 0));
     let projects: Vec<Project> = iter::once(song(&[])).chain(cases.iter().map(|(_, slot, _)| song(&[Row::Effect(*slot)]))).collect();
