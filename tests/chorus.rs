@@ -337,7 +337,16 @@ fn the_manual_lists_every_kept_chorus_key_with_its_range_and_default() {
     ];
     let wrong: Vec<String> = filters.iter().filter(|(json, key, wanted)| !says(line(json, key), wanted)).map(|(json, key, wanted)| format!("{key}: wanted {wanted:?}, got {:?}", line(json, key))).collect();
     assert!(wrong.is_empty(), "wanted the two filters' ranges and defaults in the manual, got {wrong:#?}");
-    assert!(line(first, "cutoffHz").contains("high-pass") && line(second, "cutoffHz").contains("low-pass"), "wanted filter1 told as the wet's high-pass and filter2 as the low-pass, got {:?} and {:?}", line(first, "cutoffHz"), line(second, "cutoffHz"));
+}
+
+#[test]
+fn the_manual_tells_the_chorus_filters_apart() {
+    let manual = stage_manual();
+    let first = manual.get("filter1").expect("wanted filter1 in the manual");
+    let second = manual.get("filter2").expect("wanted filter2 in the manual");
+    let told = [("filter1.on", line(first, "on"), "filter on"), ("filter1.cutoffHz", line(first, "cutoffHz"), "high-pass"), ("filter1.q", line(first, "q"), "resonance"), ("filter2.cutoffHz", line(second, "cutoffHz"), "low-pass")];
+    let untold: Vec<String> = told.iter().filter(|(_, text, word)| !text.contains(word)).map(|(key, text, word)| format!("{key}: wanted {word:?} told, got {text:?}")).collect();
+    assert!(untold.is_empty(), "wanted the manual to tell filter1 as the wet's resonant high-pass and filter2 as its low-pass, as the face does, got {untold:#?}");
 }
 
 #[test]
@@ -531,7 +540,8 @@ fn classic_sweeps_on_a_log_curve_around_center() {
     for (shape, start, swing) in [(ChorusShape::Sine, 0.0, 0.0), (ChorusShape::Sine, 0.25, 1.0), (ChorusShape::Sine, 0.75, -1.0), (ChorusShape::Triangle, 0.0, 1.0), (ChorusShape::Triangle, 0.5, -1.0)] {
         let stage = ChorusStage { mode: ChorusMode::Classic, shape, rate_hz: 0.05, depth: 1.0, center_ms: 10.0, start_phase: start, crossfade: true, ..ChorusStage::DEFAULT };
         let copy = heard(&played(&chorus(stage), &click(30.0))[0], 0, 1.0, 25.0);
-        let wanted = 10.0 * (CLASSIC_SWING * swing).exp();
+        let wanted = 10.0 * (CLASSIC_SWING * wave(shape, start + 0.05 * copy.ms / 1000.0)).exp();
+        assert!((wave(shape, start) - swing).abs() < 1e-9, "wanted {shape:?} at PHASE {start} to stand at {swing}");
         if (copy.ms - wanted).abs() * PER_MS > SWEPT_SAMPLES {
             wrong.push(format!("{shape:?} from PHASE {start}: wanted the copy at {wanted:.3} ms, got {:.3}", copy.ms));
         }
