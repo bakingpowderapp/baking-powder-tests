@@ -26,7 +26,7 @@ const RAIL: i32 = 45;
 const TILE: i32 = 120;
 const BORDER: i32 = 8;
 const FOLD_MARK: (i32, i32) = (16, 62);
-const STEP: usize = 2;
+const STEP: usize = 16;
 const RAIL_W: i32 = 1900;
 
 fn hushing() -> Row {
