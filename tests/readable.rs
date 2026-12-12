@@ -271,6 +271,7 @@ fn every_knob_has_a_key_and_keeps_its_lanes_through_a_save() {
         Kind::Flanger => named(params::flanger::PARAMS),
         Kind::Freak => named(params::freak::PARAMS),
         Kind::Gate => named(params::gate::PARAMS),
+        Kind::Parallel => named(params::parallel::PARAMS),
         Kind::Phaser => named(params::phaser::PARAMS),
         Kind::Repeat => named(params::repeat::PARAMS),
         Kind::Reverb => named(params::reverb::PARAMS),

@@ -115,6 +115,12 @@ fn effect_rows() -> Vec<Row> {
                     p.bands[1].stage.feedback = -0.4;
                     p.bands[1].wet = 0.7;
                 }
+                fx::Params::Parallel(p) => {
+                    p.band_count = 2;
+                    p.crossovers_hz[0] = 300.0;
+                    p.bands[0].stage.rows = 1;
+                    p.bands[1].wet = 0.5;
+                }
                 fx::Params::Phaser(p) => {
                     p.band_count = 4;
                     p.slope = fx::params::FreakSlope::Linear;
@@ -176,9 +182,9 @@ fn lane(aim: Aim, lfo: Option<LfoField>) -> Curve {
 
 fn project() -> Project {
     let mut effects = effect_rows();
-    let returns = effects.split_off(14);
-    let mastered = effects.split_off(12);
-    let audible = effects.split_off(10);
+    let returns = effects.split_off(15);
+    let mastered = effects.split_off(13);
+    let audible = effects.split_off(11);
     let mut group = Track::group();
     group.name = String::from("GROUP 1");
     group.folded = true;
