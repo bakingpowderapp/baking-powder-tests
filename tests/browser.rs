@@ -204,7 +204,7 @@ fn a_row_preset_joins_the_rack_and_a_full_rack_refuses_it() {
 #[test]
 fn a_preset_dragged_onto_the_core_loads_and_dropped_elsewhere_does_not() {
     let mut app = browsing();
-    app.listed(ROOT, vec![file("Chrome", &rack_text(Kind::Motion))]);
+    app.listed(ROOT, vec![file("Chrome", &rack_text(Kind::Chorus))]);
     let fills = painted(&mut app);
     let (browser, face) = (browser_rect(&fills), face_rect(&fills));
     let row = name_cell(browser, 1, 1, false);
@@ -217,9 +217,9 @@ fn a_preset_dragged_onto_the_core_loads_and_dropped_elsewhere_does_not() {
     let ghost = Rect::new(fx - row.w / 2, fy - row.h / 2, row.w, row.h);
     assert!(lifted.iter().any(|fill| fill.tone == Tone::Ground && fill.rect == ghost), "wanted the lifted row's ghost under the pointer at {ghost:?}");
     app.event(Event::Up { x: fx, y: fy });
-    assert_eq!(unseeded(&rack_of(&session(&mut app))), vec![midi(Arp::DEFAULT), core(1.0), effect(Kind::Motion)], "wanted the preset let go over the Core to replace the rack, the MIDI row kept at row 0");
+    assert_eq!(unseeded(&rack_of(&session(&mut app))), vec![midi(Arp::DEFAULT), core(1.0), effect(Kind::Chorus)], "wanted the preset let go over the Core to replace the rack, the MIDI row kept at row 0");
     let mut untouched = browsing();
-    untouched.listed(ROOT, vec![file("Chrome", &rack_text(Kind::Motion))]);
+    untouched.listed(ROOT, vec![file("Chrome", &rack_text(Kind::Chorus))]);
     let browser = browser_rect(&painted(&mut untouched));
     drag(&mut untouched, name_cell(browser, 1, 1, false), (WIDTH / 2, HEADER_Y));
     assert_eq!(unseeded(&rack_of(&session(&mut untouched))), vec![midi(Arp::DEFAULT), core(1.0)], "wanted a preset let go over the header, off the tracks, to change nothing");

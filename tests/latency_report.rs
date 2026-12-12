@@ -1,9 +1,10 @@
-use bp::fx::params::{Compressor, FREAK_BANDS, Freak, FreakSlope, Gate, Lookahead, MOTION_BANDS, Motion, MotionMode, Sidechain, Suppressor, Utility};
+use bp::fx::params::bands::Bands;
+use bp::fx::params::{ChorusStage, Compressor, FREAK_BANDS, FlangerStage, Freak, FreakSlope, Gate, Lookahead, PhaserStage, SPLIT_BANDS, Sidechain, Suppressor, Utility};
 use bp::fx::{Clock, Effect, Kind, Params, Slot};
 use std::num::NonZeroUsize;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::{iter, panic, thread};
-use support::{BLOCK, stage};
+use support::{BLOCK, Banded, banded};
 
 const RATES: [f64; 3] = [44_100.0, 48_000.0, 96_000.0];
 const BPM: f64 = 120.0;
@@ -98,20 +99,31 @@ fn soloed_freak(slope: FreakSlope, oversample: bool) -> Slot {
     with(Params::Freak(freak))
 }
 
-fn wired_motion(slope: FreakSlope, band_count: usize) -> Slot {
-    with(Params::Motion(Motion { slope, band_count, ..Motion::DEFAULT }))
+fn split<S: Banded>(slope: FreakSlope, band_count: usize, solo: bool) -> Slot {
+    let mut bands = Bands::<S> { slope, band_count, ..Bands::DEFAULT };
+    for band in &mut bands.bands {
+        band.on = false;
+        band.solo = solo;
+    }
+    banded(bands)
+}
+
+fn split_cases<S: Banded>() -> Vec<(Kind, Case)> {
+    let case = |option, slot, expected, judge| (S::KIND, Case { option, slot, expected, judge });
+    vec![
+        case("12 slope, every band off, a wire", split::<S>(FreakSlope::TwoPole, SPLIT_BANDS, false), NONE, Judge::Exact),
+        case("24 slope, every band off, a wire", split::<S>(FreakSlope::Linkwitz, SPLIT_BANDS, false), NONE, Judge::Exact),
+        case("30 slope, every band off, a wire", split::<S>(FreakSlope::Butterworth, SPLIT_BANDS, false), NONE, Judge::Exact),
+        case("LIN slope, every band off, a wire", split::<S>(FreakSlope::Linear, SPLIT_BANDS, false), LINEAR, Judge::Exact),
+        case("LIN slope, one band off, a wire", split::<S>(FreakSlope::Linear, ONE_BAND, false), NONE, Judge::Exact),
+        case("24 slope, every band off and soloed, all-pass phase from the click", split::<S>(FreakSlope::Linkwitz, SPLIT_BANDS, true), NONE, Judge::AllPass),
+        case("30 slope, every band off and soloed, all-pass phase from the click", split::<S>(FreakSlope::Butterworth, SPLIT_BANDS, true), NONE, Judge::AllPass),
+        case("LIN slope, every band off and soloed", split::<S>(FreakSlope::Linear, SPLIT_BANDS, true), LINEAR, Judge::Close),
+    ]
 }
 
 fn banded_suppressor(slope: FreakSlope) -> Slot {
     with(Params::Suppressor(Suppressor { band_count: 2, slope, ..Suppressor::DEFAULT }))
-}
-
-fn soloed_motion(slope: FreakSlope) -> Slot {
-    let mut motion = Motion { slope, ..Motion::DEFAULT };
-    for band in &mut motion.bands {
-        band.solo = true;
-    }
-    with(Params::Motion(motion))
 }
 
 fn cases() -> Vec<(Kind, Case)> {
@@ -143,15 +155,7 @@ fn cases() -> Vec<(Kind, Case)> {
         (Kind::Freak, case("30 slope, every band soloed, all-pass phase from the click", soloed_freak(FreakSlope::Butterworth, false), NONE, Judge::AllPass)),
         (Kind::Freak, case("LIN slope, every band soloed, oversampled", soloed_freak(FreakSlope::Linear, true), LINEAR_AND_HALFBANDS, Judge::Dispersive)),
         (Kind::Freak, case("LIN slope, every band soloed", soloed_freak(FreakSlope::Linear, false), LINEAR, Judge::Close)),
-        (Kind::Motion, case("12 slope, a wire", wired_motion(FreakSlope::TwoPole, MOTION_BANDS), NONE, Judge::Exact)),
-        (Kind::Motion, case("24 slope, a wire", wired_motion(FreakSlope::Linkwitz, MOTION_BANDS), NONE, Judge::Exact)),
-        (Kind::Motion, case("30 slope, a wire", wired_motion(FreakSlope::Butterworth, MOTION_BANDS), NONE, Judge::Exact)),
-        (Kind::Motion, case("LIN slope, a wire", wired_motion(FreakSlope::Linear, MOTION_BANDS), LINEAR, Judge::Exact)),
-        (Kind::Motion, case("LIN slope, one band, a wire", wired_motion(FreakSlope::Linear, ONE_BAND), NONE, Judge::Exact)),
-        (Kind::Motion, case("24 slope, every band soloed, all-pass phase from the click", soloed_motion(FreakSlope::Linkwitz), NONE, Judge::AllPass)),
-        (Kind::Motion, case("30 slope, every band soloed, all-pass phase from the click", soloed_motion(FreakSlope::Butterworth), NONE, Judge::AllPass)),
-        (Kind::Motion, case("LIN slope, every band soloed", soloed_motion(FreakSlope::Linear), LINEAR, Judge::Close)),
-        (Kind::Motion, case("one band, a phaser at its defaults", stage(MotionMode::Phaser), NONE, Judge::Dispersive)),
+        (Kind::Phaser, case("one band at its defaults", Slot::new(Kind::Phaser), NONE, Judge::Dispersive)),
         (Kind::Eq, case("defaults", Slot::new(Kind::Eq), NONE, Judge::Dispersive)),
         (Kind::Space, case("no key", Slot::new(Kind::Space), SPECTRAL_HOP, Judge::Exact)),
         (Kind::Suppressor, case("defaults, a 5 ms look-ahead", Slot::new(Kind::Suppressor), FIVE_MS, Judge::Close)),
@@ -160,6 +164,9 @@ fn cases() -> Vec<(Kind, Case)> {
         (Kind::Time, case("playing", Slot::new(Kind::Time), SINC_HALF, Judge::Exact)),
         (Kind::Transient, case("defaults", Slot::new(Kind::Transient), NONE, Judge::Dispersive)),
     ];
+    cases.extend(split_cases::<ChorusStage>());
+    cases.extend(split_cases::<FlangerStage>());
+    cases.extend(split_cases::<PhaserStage>());
     for (kind, why) in CONVENTION_ZERO {
         cases.push((kind, case(why, dry(kind), NONE, Judge::Exact)));
     }

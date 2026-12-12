@@ -1,10 +1,9 @@
 use bp::arp::Arp;
 use bp::audio::{Audio, Renderer};
-use bp::fx::params::motion::MotionBand;
-use bp::fx::params::{MotionMode, Phaser, Utility};
+use bp::fx::params::{PhaserStage, Utility};
 use bp::fx::{Kind, Params, Slot};
 use bp::project::{Host, Project, RACK_ROWS, Row, VELOCITY};
-use support::{AUDIBLE, BLOCK, CORE_ROW, HUSH_DB, LEVEL, SAMPLE_RATE, core_layer, first_difference, midi, one_band, peak};
+use support::{AUDIBLE, BLOCK, CORE_ROW, HUSH_DB, LEVEL, SAMPLE_RATE, core_layer, first_difference, midi, one_stage, peak};
 
 const BLOCKS: usize = 240;
 const SETTLE: usize = 24;
@@ -62,8 +61,7 @@ fn quieter() -> Row {
 }
 
 fn sweeping() -> Row {
-    let phaser = Phaser { sync: false, rate_hz: SWEEP_HZ, ..Phaser::DEFAULT };
-    Row::Effect(one_band(MotionBand { mode: MotionMode::Phaser, phaser, ..MotionBand::DEFAULT }))
+    Row::Effect(one_stage(PhaserStage { sync: false, rate_hz: SWEEP_HZ, ..PhaserStage::DEFAULT }))
 }
 
 fn squashing() -> Row {

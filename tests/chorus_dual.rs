@@ -3,10 +3,9 @@ use bp::audio::Audio;
 use bp::core::Params as CoreParams;
 use bp::core::params::Envelope;
 use bp::fx::Slot;
-use bp::fx::params::motion::MotionBand;
-use bp::fx::params::{Chorus, ChorusMode, MotionMode};
+use bp::fx::params::{ChorusMode, ChorusStage};
 use bp::project::{Project, Row, VELOCITY};
-use support::{AUDIBLE, BLOCK, SAMPLE_RATE, SILENT, core_layer, midi, one_band, peak_of};
+use support::{AUDIBLE, BLOCK, SAMPLE_RATE, SILENT, core_layer, midi, one_stage, peak_of};
 
 const KEY: u8 = 60;
 const CENTER_MS: f64 = 40.0;
@@ -40,8 +39,8 @@ fn click() -> CoreParams {
 }
 
 fn dual(mode: ChorusMode, depth: f64, start_phase: f64) -> Row {
-    let chorus = Chorus { mode, dual: true, depth, center_ms: CENTER_MS, spread: 0.0, start_phase, rate_hz: SLOW_HZ, feedback: 0.0, width: 1.0, crossfade: true, ..Chorus::DEFAULT };
-    Row::Effect(Slot { wet: 1.0, ..one_band(MotionBand { mode: MotionMode::Chorus, chorus, ..MotionBand::DEFAULT }) })
+    let chorus = ChorusStage { mode, dual: true, depth, center_ms: CENTER_MS, spread: 0.0, start_phase, rate_hz: SLOW_HZ, feedback: 0.0, width: 1.0, crossfade: true, ..ChorusStage::DEFAULT };
+    Row::Effect(Slot { wet: 1.0, ..one_stage(chorus) })
 }
 
 fn rendered(chorus: Row) -> Vec<f32> {

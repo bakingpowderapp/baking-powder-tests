@@ -154,12 +154,12 @@ fn a_rack_with_a_core_dragged_onto_a_midi_track_replaces_its_rack() {
     let mut project = Project::new();
     project.tracks[1].rack = vec![midi(Arp::DEFAULT), core(1.0), effect(Kind::Eq)];
     let mut app = open(&project, 0);
-    app.listed(ROOT, vec![file("Chrome", &rack(vec![core(0.5), effect(Kind::Motion)]))]);
+    app.listed(ROOT, vec![file("Chrome", &rack(vec![core(0.5), effect(Kind::Chorus)]))]);
     let rows = track_rows(&mut app, 2);
     let from = browser_row(&mut app, 0);
     drag(&mut app, from, onto_lane(&rows, 1));
     let project = landed(&mut app);
-    assert_eq!(unseeded(&project.tracks[1].rack), vec![midi(Arp::DEFAULT), core(0.5), effect(Kind::Motion)], "wanted the Core rack to become MIDI 2's rack under its MIDI row, its EQ gone");
+    assert_eq!(unseeded(&project.tracks[1].rack), vec![midi(Arp::DEFAULT), core(0.5), effect(Kind::Chorus)], "wanted the Core rack to become MIDI 2's rack under its MIDI row, its EQ gone");
     assert_eq!(unseeded(&project.tracks[0].rack), vec![midi(Arp::DEFAULT), core(1.0)], "wanted MIDI 1 left alone");
 }
 
@@ -212,13 +212,13 @@ fn an_audio_tracks_rack_saves_as_an_effects_rack_that_joins_a_midi_rack_after_it
 #[test]
 fn a_core_racks_cores_are_stripped_on_an_audio_track_and_a_core_row_is_refused() {
     let mut app = open(&with_audio_track(vec![effect(Kind::Eq)]), 0);
-    app.listed(ROOT, vec![file("1 Chrome", &rack(vec![midi(Arp::DEFAULT), core(1.0), effect(Kind::Motion), core(0.5), effect(Kind::Delay)])), file("2 Bright", &row(core(0.5)))]);
+    app.listed(ROOT, vec![file("1 Chrome", &rack(vec![midi(Arp::DEFAULT), core(1.0), effect(Kind::Chorus), core(0.5), effect(Kind::Delay)])), file("2 Bright", &row(core(0.5)))]);
     let rows = track_rows(&mut app, 3);
     let from = browser_row(&mut app, 0);
     drag(&mut app, from, onto_lane(&rows, AUDIO_TRACK));
-    let stripped = vec![effect(Kind::Eq), effect(Kind::Motion), effect(Kind::Delay)];
+    let stripped = vec![effect(Kind::Eq), effect(Kind::Chorus), effect(Kind::Delay)];
     let project = landed(&mut app);
-    assert_eq!(project.tracks[AUDIO_TRACK].rack, stripped, "wanted the MIDI row and both Cores left out and the Motion row and delay added after the EQ");
+    assert_eq!(project.tracks[AUDIO_TRACK].rack, stripped, "wanted the MIDI row and both Cores left out and the Chorus row and delay added after the EQ");
     let from = browser_row(&mut app, 1);
     drag(&mut app, from, onto_lane(&rows, AUDIO_TRACK));
     let refused = after(&mut app);
@@ -228,12 +228,12 @@ fn a_core_racks_cores_are_stripped_on_an_audio_track_and_a_core_row_is_refused()
 #[test]
 fn an_effects_rack_joins_the_end_of_the_rack_and_one_that_does_not_fit_is_refused() {
     let mut app = open(&with_audio_track(utilities(8)), 0);
-    app.listed(ROOT, vec![file("1 Space", &rack(vec![effect(Kind::Motion), effect(Kind::Delay), effect(Kind::Reverb), effect(Kind::Eq)])), file("2 Wall", &rack(utilities(RACK_ROWS - 1)))]);
+    app.listed(ROOT, vec![file("1 Space", &rack(vec![effect(Kind::Chorus), effect(Kind::Delay), effect(Kind::Reverb), effect(Kind::Eq)])), file("2 Wall", &rack(utilities(RACK_ROWS - 1)))]);
     let rows = track_rows(&mut app, 3);
     let from = browser_row(&mut app, 0);
     drag(&mut app, from, onto_lane(&rows, AUDIO_TRACK));
     let project = landed(&mut app);
-    let joined: Vec<Row> = utilities(8).into_iter().chain([effect(Kind::Motion), effect(Kind::Delay), effect(Kind::Reverb), effect(Kind::Eq)]).collect();
+    let joined: Vec<Row> = utilities(8).into_iter().chain([effect(Kind::Chorus), effect(Kind::Delay), effect(Kind::Reverb), effect(Kind::Eq)]).collect();
     assert_eq!(project.tracks[AUDIO_TRACK].rack, joined, "wanted all four effects after the utilities");
     let from = browser_row(&mut app, 1);
     drag(&mut app, from, onto_lane(&rows, AUDIO_TRACK));

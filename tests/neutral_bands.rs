@@ -2,14 +2,15 @@ use bp::arp::{Arp, Articulation};
 use bp::audio::Audio;
 use bp::core::Params;
 use bp::core::params::Osc;
-use bp::fx::params::{FreakSlope, MOTION_BANDS, Motion};
-use bp::fx::{self, Kind, Slot};
+use bp::fx::Slot;
+use bp::fx::params::bands::Bands;
+use bp::fx::params::{ChorusStage, FlangerStage, FreakSlope, PhaserStage, SPLIT_BANDS};
 use bp::json;
 use bp::project::{Clip, Note, Project, Row, TICKS_PER_BEAT, Track};
 use std::num::NonZeroUsize;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::{iter, panic, thread};
-use support::{AUDIBLE, BLOCK, LEVEL, SAMPLE_RATE, core_layer, frames, midi, peak_of};
+use support::{AUDIBLE, BLOCK, Banded, LEVEL, SAMPLE_RATE, banded, core_layer, frames, midi, peak_of};
 
 const SECONDS: f64 = 3.0;
 const CLIP_BEATS: i32 = 6;
@@ -19,7 +20,6 @@ const NOTES: [(u8, f32, f32, u8); 6] = [(36, 0.0, 1.0, 127), (60, 1.5, 1.5, 40),
 const LINEAR_LATE: usize = 431;
 const SLOPES: [(FreakSlope, usize); 4] = [(FreakSlope::TwoPole, 0), (FreakSlope::Linkwitz, 0), (FreakSlope::Butterworth, 0), (FreakSlope::Linear, LINEAR_LATE)];
 const ONE_BAND: usize = 1;
-const BANDS_ON: [bool; 2] = [true, false];
 const SIDES: [&str; 2] = ["left", "right"];
 
 type Heard = [Vec<f32>; 2];
@@ -107,24 +107,26 @@ fn first_parting(one: &Heard, other: &Heard, late: usize) -> Option<Parting> {
     })
 }
 
-fn neutral(slope: FreakSlope, band_count: usize, on: bool) -> Slot {
-    let mut motion = Motion { slope, band_count, ..Motion::DEFAULT };
-    for band in &mut motion.bands {
-        band.on = on;
+fn neutral<S: Banded>(slope: FreakSlope, band_count: usize) -> Slot {
+    let mut bands = Bands::<S> { slope, band_count, ..Bands::DEFAULT };
+    for band in &mut bands.bands {
+        band.on = false;
     }
-    Slot { params: fx::Params::Motion(motion), ..Slot::new(Kind::Motion) }
+    banded(bands)
 }
 
-fn word(on: bool) -> &'static str {
-    if on { "on" } else { "off" }
+fn neutral_cases<S: Banded>() -> Vec<(String, Slot, usize)> {
+    let kind = S::KIND.label();
+    let mut cases: Vec<(String, Slot, usize)> = SLOPES.iter().map(|&(slope, late)| (format!("{kind}, {} slope, {SPLIT_BANDS} bands, every band off", slope.name()), neutral::<S>(slope, SPLIT_BANDS), late)).collect();
+    cases.push((format!("{kind}, linear slope, one band, off"), neutral::<S>(FreakSlope::Linear, ONE_BAND), 0));
+    cases
 }
 
 #[test]
 fn a_neutral_row_is_its_input_late_by_its_reported_latency_on_every_slope() {
-    let bare = Slot::from_json(&json::parse(r#"{"kind":"motion"}"#).expect("wanted the bare row to parse")).expect("wanted the bare row to open");
-    assert!(neutral(FreakSlope::Linkwitz, MOTION_BANDS, true) == bare, "wanted the 24 slope on {MOTION_BANDS} bands, every band on, to be the row at its defaults, as one saved with nothing but its kind opens");
-    let mut cases: Vec<(String, Slot, usize)> = SLOPES.iter().flat_map(|&(slope, late)| BANDS_ON.map(|on| (format!("{} slope, {MOTION_BANDS} bands, every band {}", slope.name(), word(on)), neutral(slope, MOTION_BANDS, on), late))).collect();
-    cases.push((String::from("linear slope, one band"), neutral(FreakSlope::Linear, ONE_BAND, true), 0));
+    let bare = Row::from_json(&json::parse(r#"{"kind":"motion"}"#).expect("wanted the bare row to parse"));
+    assert!(bare == Some(Row::Effect(neutral::<ChorusStage>(FreakSlope::Linkwitz, SPLIT_BANDS))), "wanted a song's Motion row saved with nothing but its kind, four bands at none, to open as the Chorus on the 24 slope and {SPLIT_BANDS} bands, every band off, got {bare:?}");
+    let cases: Vec<(String, Slot, usize)> = [neutral_cases::<ChorusStage>(), neutral_cases::<FlangerStage>(), neutral_cases::<PhaserStage>()].concat();
     let projects: Vec<Project> = iter::once(song(&[])).chain(cases.iter().map(|(_, slot, _)| song(&[Row::Effect(*slot)]))).collect();
     let renders = side_by_side(&projects, heard);
     let (input, rest) = renders.split_first().expect("wanted the material rendered without the row");
@@ -140,5 +142,5 @@ fn a_neutral_row_is_its_input_late_by_its_reported_latency_on_every_slope() {
             first_parting(input, got, reported).map(|at| format!("{label}: frame {} on the {} wanted {}, the input {reported} frames earlier, got {}", at.frame, at.side, at.one, at.other))
         })
         .collect();
-    assert!(strays.is_empty(), "wanted every neutral Motion row bit for bit its input late by its reported latency over {SECONDS} s, got {strays:#?}");
+    assert!(strays.is_empty(), "wanted every neutral Chorus, Flanger and Phaser row bit for bit its input late by its reported latency over {SECONDS} s, got {strays:#?}");
 }

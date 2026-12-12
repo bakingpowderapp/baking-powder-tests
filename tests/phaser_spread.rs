@@ -1,12 +1,11 @@
 use bp::arp::{Arp, Articulation};
 use bp::audio::Audio;
 use bp::core::Params;
-use bp::fx::params::motion::MotionBand;
-use bp::fx::params::{MotionMode, Phaser};
+use bp::fx::params::PhaserStage;
 use bp::fx::{self, Slot};
 use bp::json;
 use bp::project::{Clip, Note, Project, Row, TICKS_PER_BEAT, VELOCITY};
-use support::{BLOCK, SAMPLE_RATE, amplitude, core_layer, midi, one_band, worst_delta};
+use support::{BLOCK, SAMPLE_RATE, amplitude, core_layer, midi, one_stage, worst_delta};
 
 const SOURCE_MIDI: u8 = 96;
 const SOURCE_FINE_CENTS: f64 = 25.7;
@@ -25,14 +24,14 @@ fn source_hz() -> f64 {
     440.0 * ((f64::from(SOURCE_MIDI) - 69.0) / 12.0 + SOURCE_FINE_CENTS / 1200.0).exp2()
 }
 
-fn phaser(tweak: impl FnOnce(&mut Phaser)) -> Row {
+fn phaser(tweak: impl FnOnce(&mut PhaserStage)) -> Row {
     mixed(0.5, tweak)
 }
 
-fn mixed(wet: f64, tweak: impl FnOnce(&mut Phaser)) -> Row {
-    let mut phaser = Phaser { center_hz: CENTRE_HZ, depth_octaves: 0.0, feedback: 0.0, spread: 0.0, stages: 4, ..Phaser::DEFAULT };
+fn mixed(wet: f64, tweak: impl FnOnce(&mut PhaserStage)) -> Row {
+    let mut phaser = PhaserStage { center_hz: CENTRE_HZ, depth_octaves: 0.0, feedback: 0.0, spread: 0.0, stages: 4, ..PhaserStage::DEFAULT };
     tweak(&mut phaser);
-    Row::Effect(Slot { wet, ..one_band(MotionBand { mode: MotionMode::Phaser, phaser, ..MotionBand::DEFAULT }) })
+    Row::Effect(Slot { wet, ..one_stage(phaser) })
 }
 
 fn project(row: Row) -> Project {
@@ -96,8 +95,8 @@ fn rate_through_the_save(rate_hz: f64) -> f64 {
     let parsed = json::parse(&written).unwrap_or_else(|| panic!("wanted the phaser row to write valid JSON, got {written}"));
     let Some(Row::Effect(slot)) = Row::from_json(&parsed) else { panic!("wanted the phaser row to read back as an effect from {written}") };
     match slot.params {
-        fx::Params::Motion(motion) if motion.bands[0].mode == MotionMode::Phaser => motion.bands[0].phaser.rate_hz,
-        _ => panic!("wanted a Motion row with its phaser band back from {written}"),
+        fx::Params::Phaser(phaser) => phaser.bands[0].stage.rate_hz,
+        _ => panic!("wanted a Phaser row back from {written}"),
     }
 }
 
@@ -105,6 +104,6 @@ fn rate_through_the_save(rate_hz: f64) -> f64 {
 fn the_rate_floor_is_the_phasers_own() {
     let slow = rate_through_the_save(SLOW_RATE_HZ);
     assert!((slow - SLOW_RATE_HZ).abs() < 1e-9, "wanted a rate of {SLOW_RATE_HZ} Hz, under the other rows' floor of {}, kept through the save, got {slow}", bp::fx::params::RATE_MIN_HZ);
-    let floor = rate_through_the_save(Phaser::MIN_RATE_HZ / 2.0);
-    assert!((floor - Phaser::MIN_RATE_HZ).abs() < 1e-9, "wanted a rate under the phaser's floor clamped up to {}, got {floor}", Phaser::MIN_RATE_HZ);
+    let floor = rate_through_the_save(PhaserStage::MIN_RATE_HZ / 2.0);
+    assert!((floor - PhaserStage::MIN_RATE_HZ).abs() < 1e-9, "wanted a rate under the phaser's floor clamped up to {}, got {floor}", PhaserStage::MIN_RATE_HZ);
 }

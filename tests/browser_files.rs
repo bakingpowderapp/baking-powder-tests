@@ -39,7 +39,7 @@ fn wave(name: &str) -> Found {
 }
 
 fn rack_text() -> String {
-    Preset::Rack(bp::project::Sound { rack: vec![core(1.0), effect(Kind::Motion)], lfos: Vec::new() }).to_json().write()
+    Preset::Rack(bp::project::Sound { rack: vec![core(1.0), effect(Kind::Chorus)], lfos: Vec::new() }).to_json().write()
 }
 
 fn row_text() -> String {

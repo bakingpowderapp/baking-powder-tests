@@ -103,10 +103,23 @@ fn effect_rows() -> Vec<Row> {
                     p.signal.source = 1.0;
                     p.signal.pre = true;
                 }
-                fx::Params::Motion(p) => {
+                fx::Params::Chorus(p) => {
                     p.band_count = 3;
-                    p.bands[1].mode = fx::params::MotionMode::Chorus;
-                    p.bands[1].chorus.depth = 1.5;
+                    p.bands[0].on = false;
+                    p.bands[1].stage.depth = 1.5;
+                    p.bands[2].mute = true;
+                }
+                fx::Params::Flanger(p) => {
+                    p.band_count = 2;
+                    p.crossovers_hz[0] = 400.0;
+                    p.bands[1].stage.feedback = -0.4;
+                    p.bands[1].wet = 0.7;
+                }
+                fx::Params::Phaser(p) => {
+                    p.band_count = 4;
+                    p.slope = fx::params::FreakSlope::Linear;
+                    p.bands[2].stage.stages = 8;
+                    p.bands[3].output_db = -3.0;
                 }
                 fx::Params::Eq(p) => {
                     p.bands[3].on = true;
@@ -163,9 +176,9 @@ fn lane(aim: Aim, lfo: Option<LfoField>) -> Curve {
 
 fn project() -> Project {
     let mut effects = effect_rows();
-    let returns = effects.split_off(12);
-    let mastered = effects.split_off(10);
-    let audible = effects.split_off(8);
+    let returns = effects.split_off(14);
+    let mastered = effects.split_off(12);
+    let audible = effects.split_off(10);
     let mut group = Track::group();
     group.name = String::from("GROUP 1");
     group.folded = true;

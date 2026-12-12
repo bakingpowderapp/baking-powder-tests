@@ -2,14 +2,14 @@ use bp::arp::{Arp, Articulation};
 use bp::audio::{Audio, Renderer};
 use bp::core::Params;
 use bp::division::Division;
-use bp::fx::params::{Freak, FreakSlope, MotionMode};
+use bp::fx::params::{Freak, FreakSlope};
 use bp::fx::params::freak::Order;
 use bp::fx::{self, Kind, Slot};
 use bp::project::{Aim, Bus, Clip, LaneLfo, Layer, LfoClock, LfoShape, Node, Note, Project, Row, TICKS_PER_BEAT, Track, VELOCITY};
 use bp::wav::Wave;
 use std::sync::Arc;
 use support::heap::heap_calls;
-use support::{BLOCK, CHORD, CORE_ROW, SAMPLE_RATE, core, core_layer, effect, midi, stage};
+use support::{BLOCK, CHORD, CORE_ROW, SAMPLE_RATE, core, core_layer, effect, midi};
 
 const WARM_UP: usize = 64;
 const MEASURED: usize = 512;
@@ -87,7 +87,7 @@ fn edits() -> Vec<(&'static str, Edit)> {
         }),
         ("turning an effect knob", |project, _| project.tracks[0].rack[2] = Row::Effect(Slot { wet: 0.3, ..Slot::new(Kind::Delay) })),
         ("adding a row", |project, _| project.tracks[0].rack.push(effect(Kind::Reverb))),
-        ("swapping a row's kind", |project, _| project.tracks[0].rack[2] = Row::Effect(stage(MotionMode::Chorus))),
+        ("swapping a row's kind", |project, _| project.tracks[0].rack[2] = effect(Kind::Chorus)),
         ("moving a row", |project, _| {
             let row = project.tracks[0].rack.remove(3);
             project.tracks[0].rack.insert(2, row);
@@ -133,7 +133,7 @@ fn edits() -> Vec<(&'static str, Edit)> {
 #[test]
 fn the_render_path_never_touches_the_heap() {
     let mut project = Project::new();
-    project.tracks[0].rack = vec![midi(Arp { on: true, rate: Division::Sixteenth, ..Arp::DEFAULT }), Row::Core(core_layer(1.0, Params::DEFAULT)), Row::Effect(Slot::new(Kind::Delay)), Row::Effect(Slot::new(Kind::Reverb)), Row::Core(Layer::DEFAULT), Row::Effect(stage(MotionMode::Chorus))];
+    project.tracks[0].rack = vec![midi(Arp { on: true, rate: Division::Sixteenth, ..Arp::DEFAULT }), Row::Core(core_layer(1.0, Params::DEFAULT)), Row::Effect(Slot::new(Kind::Delay)), Row::Effect(Slot::new(Kind::Reverb)), Row::Core(Layer::DEFAULT), effect(Kind::Chorus)];
     project.tracks[0].clips.push(Clip::chord(0, String::new(), &[60, 64, 67]));
     project.tracks[1].sends[0] = 0.5;
     project.sends[0].rack = vec![Row::Effect(Slot::new(Kind::Reverb))];

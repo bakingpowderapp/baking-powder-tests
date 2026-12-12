@@ -40,9 +40,9 @@ const ARP_TABLE: [(&str, &str); 4] = [("ARP", "TIME"), ("ARP", "GATE"), ("ARP", 
 
 const CELLS: usize = 1024;
 
-const BAND_SWITCHES: [(Kind, &str, &str); 5] = [(Kind::Freak, "BAND 1", "LINKED"), (Kind::Freak, "BAND 4", "BIAS PRE"), (Kind::Motion, "BAND 1", "MODE"), (Kind::Motion, "PHASER 4", "VINTAGE"), (Kind::Motion, "CHORUS 2", "CROSSFADE")];
+const BAND_SWITCHES: [(Kind, &str, &str); 6] = [(Kind::Freak, "BAND 1", "LINKED"), (Kind::Freak, "BAND 4", "BIAS PRE"), (Kind::Chorus, "CHORUS 1", "MODE"), (Kind::Chorus, "CHORUS 2", "CROSSFADE"), (Kind::Flanger, "FLANGER 3", "POLARITY"), (Kind::Phaser, "PHASER 4", "VINTAGE")];
 
-const HELD: [(Kind, &str, &str); 9] = [
+const HELD: [(Kind, &str, &str); 11] = [
     (Kind::Compressor, "DETECT", "LOOKAHEAD"),
     (Kind::Gate, "GATE", "LOOKAHEAD"),
     (Kind::Sidechain, "SIGNAL", "LOOKAHEAD"),
@@ -50,7 +50,9 @@ const HELD: [(Kind, &str, &str); 9] = [
     (Kind::Utility, "LIMIT", "LIMIT"),
     (Kind::Utility, "LIMIT", "HARD CLIP"),
     (Kind::Freak, "BANDS", "SLOPE"),
-    (Kind::Motion, "BANDS", "SLOPE"),
+    (Kind::Chorus, "BANDS", "SLOPE"),
+    (Kind::Flanger, "BANDS", "SLOPE"),
+    (Kind::Phaser, "BANDS", "SLOPE"),
     (Kind::Suppressor, "BANDS", "SLOPE"),
 ];
 
@@ -262,12 +264,14 @@ fn a_lane_aimed_at_nothing_is_dropped() {
 #[test]
 fn every_knob_has_a_key_and_keeps_its_lanes_through_a_save() {
     let table_of = |kind: Kind| match kind {
+        Kind::Chorus => named(params::chorus::PARAMS),
         Kind::Compressor => named(params::compressor::PARAMS),
         Kind::Delay => named(params::delay::PARAMS),
         Kind::Eq => named(params::eq::PARAMS),
+        Kind::Flanger => named(params::flanger::PARAMS),
         Kind::Freak => named(params::freak::PARAMS),
         Kind::Gate => named(params::gate::PARAMS),
-        Kind::Motion => named(params::motion::PARAMS),
+        Kind::Phaser => named(params::phaser::PARAMS),
         Kind::Repeat => named(params::repeat::PARAMS),
         Kind::Reverb => named(params::reverb::PARAMS),
         Kind::Sidechain => named(params::sidechain::PARAMS),

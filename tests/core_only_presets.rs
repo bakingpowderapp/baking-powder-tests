@@ -28,7 +28,7 @@ fn racked() -> Project {
 fn preset() -> Preset {
     let mut lfo = LaneLfo::blank(Aim::knob(1, "OSC 1", "LEVEL"));
     lfo.amount = AMOUNT;
-    Preset::Rack(bp::project::Sound { rack: vec![core(LEVELS[0]), core(LEVELS[1]), effect(Kind::Motion)], lfos: vec![lfo] })
+    Preset::Rack(bp::project::Sound { rack: vec![core(LEVELS[0]), core(LEVELS[1]), effect(Kind::Chorus)], lfos: vec![lfo] })
 }
 
 fn open() -> App {
@@ -79,6 +79,6 @@ fn a_preset_pressed_with_shift_swaps_in_only_its_cores_and_the_effects_stay() {
 fn a_preset_pressed_without_shift_still_replaces_the_whole_rack() {
     let mut app = open();
     let project = press(&mut app, false);
-    assert_eq!(unseeded(&project.tracks[0].rack), vec![midi(TRACK_ARP), core(LEVELS[0]), core(LEVELS[1]), effect(Kind::Motion)], "wanted the preset's whole rack under the track's own MIDI row, the EQ and delay gone");
+    assert_eq!(unseeded(&project.tracks[0].rack), vec![midi(TRACK_ARP), core(LEVELS[0]), core(LEVELS[1]), effect(Kind::Chorus)], "wanted the preset's whole rack under the track's own MIDI row, the EQ and delay gone");
     assert!(curve_rows(&project).is_empty(), "wanted the delay's curve gone with the delay, got curves on rows {:?}", curve_rows(&project));
 }

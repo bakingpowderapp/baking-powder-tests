@@ -7,17 +7,16 @@ use bp::core::params::Envelope;
 use bp::draw::Rect;
 use bp::face::{CELL, PITCH};
 use bp::factory::PRESETS;
-use bp::fx::params::motion::MotionBand;
-use bp::fx::params::{Chorus, MotionMode, Utility};
+use bp::fx::params::{ChorusStage, Utility};
 use bp::fx::{Kind, Params, Slot};
 use bp::json::{self, Json};
 use bp::project::{Preset, Project, Row, VELOCITY};
-use support::{AUDIBLE, BLOCK, SAMPLE_RATE, browser_rect, centre, core, core_layer, midi, one_band, painted, peak_of, stage, worst_delta};
+use support::{AUDIBLE, BLOCK, SAMPLE_RATE, browser_rect, centre, core, core_layer, effect, midi, one_stage, painted, peak_of, worst_delta};
 
 const ROOT: &str = "/x/Presets";
 const KEY: u8 = 60;
 const RENDER_SECONDS: f64 = 0.25;
-const WIDENERS: [&str; 2] = ["Effects/Motion/Stereo Widener 1.json", "Effects/Motion/Stereo Widener 2.json"];
+const WIDENERS: [&str; 2] = ["Effects/Chorus/Stereo Widener 1.json", "Effects/Chorus/Stereo Widener 2.json"];
 const LISTED: &str = "Stereo Widener 1.json";
 const WET: f64 = 0.5904;
 const DOUBLE_DB: f64 = 6.020_599_913_28;
@@ -34,8 +33,7 @@ fn click() -> CoreParams {
 }
 
 fn chorus(wet: f64, trim_db: f64) -> Row {
-    let chorus = Chorus { crossfade: true, trim_db, ..Chorus::DEFAULT };
-    Row::Effect(Slot { wet, ..one_band(MotionBand { mode: MotionMode::Chorus, chorus, ..MotionBand::DEFAULT }) })
+    Row::Effect(Slot { wet, ..one_stage(ChorusStage { crossfade: true, trim_db, ..ChorusStage::DEFAULT }) })
 }
 
 fn utility(gain_db: f64) -> Row {
@@ -70,25 +68,25 @@ fn widener(name: &str) -> (String, Preset) {
 
 fn widener_slot(name: &str) -> Slot {
     match widener(name).1 {
-        Preset::Row(Row::Effect(slot), lfos) if slot.kind() == Kind::Motion => {
+        Preset::Row(Row::Effect(slot), lfos) if slot.kind() == Kind::Chorus => {
             assert!(lfos.is_empty(), "wanted {name} without LFO lanes");
             slot
         }
-        _ => panic!("wanted {name} to be a single Motion row"),
+        _ => panic!("wanted {name} to be a single Chorus row"),
     }
 }
 
-fn chorus_of(slot: &Slot) -> &Chorus {
+fn chorus_of(slot: &Slot) -> &ChorusStage {
     match &slot.params {
-        Params::Motion(motion) if motion.count() == 1 && motion.bands[0].mode == MotionMode::Chorus => &motion.bands[0].chorus,
-        _ => panic!("wanted a Motion row of one chorus band"),
+        Params::Chorus(chorus) if chorus.count() == 1 && chorus.bands[0].on => &chorus.bands[0].stage,
+        _ => panic!("wanted a Chorus row of one band, on"),
     }
 }
 
 fn untrimmed(slot: Slot) -> Row {
     let mut slot = slot;
-    if let Params::Motion(motion) = &mut slot.params {
-        motion.bands[0].chorus.trim_db = 0.0;
+    if let Params::Chorus(chorus) = &mut slot.params {
+        chorus.bands[0].stage.trim_db = 0.0;
     }
     Row::Effect(slot)
 }
@@ -96,7 +94,7 @@ fn untrimmed(slot: Slot) -> Row {
 fn open_with_chorus_shown(listed: &str) -> App {
     let mut project = Project::new();
     project.tracks.truncate(1);
-    project.tracks[0].rack = vec![midi(Arp::DEFAULT), core(1.0), Row::Effect(stage(MotionMode::Chorus))];
+    project.tracks[0].rack = vec![midi(Arp::DEFAULT), core(1.0), effect(Kind::Chorus)];
     let session = format!("{{\"project\":{},\"selected\":0,\"open\":{OPEN_ROW},\"aside\":\"browser\",\"keyboard\":false,\"palette\":false,\"folders\":[\"{ROOT}\"],\"unfolded\":[\"{ROOT}\"]}}", project.to_json().write());
     let mut app = App::new();
     app.resume(&session);
@@ -142,7 +140,7 @@ fn a_widener_is_one_chorus_row_written_as_the_app_writes_it() {
         if let Json::Object(fields) = &mut bare {
             fields.retain(|(key, _)| key != "description");
         }
-        assert_eq!(bare, preset.to_json(), "wanted {name} written as the app writes a Motion row, its description aside");
+        assert_eq!(bare, preset.to_json(), "wanted {name} written as the app writes a Chorus row, its description aside");
     }
 }
 
@@ -168,9 +166,9 @@ fn a_widener_pressed_with_a_chorus_open_takes_the_open_rows_place() {
     let rack = pressed(&mut app, row);
     assert_eq!(rack.len(), 3, "wanted {LISTED} to take the open chorus's place rather than join after it, got {} rows", rack.len());
     let Row::Effect(slot) = &rack[OPEN_ROW] else {
-        panic!("wanted the Motion row still at row {OPEN_ROW}, got {:?}", rack[OPEN_ROW]);
+        panic!("wanted the Chorus row still at row {OPEN_ROW}, got {:?}", rack[OPEN_ROW]);
     };
-    assert_eq!(slot.kind(), Kind::Motion, "wanted row {OPEN_ROW} still a Motion row, got {:?}", slot.kind());
+    assert_eq!(slot.kind(), Kind::Chorus, "wanted row {OPEN_ROW} still a Chorus row, got {:?}", slot.kind());
     let (chorus, listed) = (chorus_of(slot), chorus_of(&wanted));
     assert_eq!((chorus.center_ms, chorus.trim_db, slot.wet), (listed.center_ms, listed.trim_db, wanted.wet), "wanted the open chorus to take the preset's settings");
 }

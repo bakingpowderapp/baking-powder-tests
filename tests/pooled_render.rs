@@ -1,14 +1,14 @@
 use bp::arp::{Arp, Articulation};
 use bp::audio::Audio;
 use bp::core::{FilterMode, Params};
-use bp::fx::params::{Freak, FreakSlope, Lookahead, MotionMode};
+use bp::fx::params::{Freak, FreakSlope, Lookahead};
 use bp::fx::params::freak::Order;
 use bp::fx::{self, Kind, Slot};
 use bp::project::{Aim, Bus, Clip, Curve, LaneLfo, Node, Note, Project, Row, TICKS_PER_BAR, TICKS_PER_BEAT, Track, VELOCITY};
 use bp::wav::Wave;
 use std::sync::Arc;
 use std::{panic, thread};
-use support::{AUDIBLE, CORE_ROW, FRAMES_PER_BEAT, SAMPLE_RATE, core_layer, effect, half_wet, midi, peak_of, stage};
+use support::{AUDIBLE, CORE_ROW, FRAMES_PER_BEAT, SAMPLE_RATE, core_layer, effect, half_wet, midi, peak_of};
 
 const LEAD: usize = 1;
 const DRUMS: usize = 3;
@@ -131,7 +131,7 @@ fn project() -> Project {
     group.automation.curves = vec![ramp(Aim::Gain, 0.75, 0.6)];
     let mut lead = Track::blank();
     lead.inside = true;
-    lead.rack = vec![midi(Arp::DEFAULT), core(0.6, wide(7, 22.0)), Row::Effect(stage(MotionMode::Chorus)), half_wet(Kind::Delay), half_wet(Kind::Reverb), keyed(Kind::Sidechain, KEYS, false), core(0.4, wide(4, 12.0)), Row::Effect(stage(MotionMode::Phaser)), core(0.5, sine()), Row::Bus(Bus { levels: BUS_LEVELS, ..Bus::DEFAULT }), core(0.3, wide(2, 8.0)), Row::Effect(stage(MotionMode::Flanger)), half_wet(Kind::Delay)];
+    lead.rack = vec![midi(Arp::DEFAULT), core(0.6, wide(7, 22.0)), effect(Kind::Chorus), half_wet(Kind::Delay), half_wet(Kind::Reverb), keyed(Kind::Sidechain, KEYS, false), core(0.4, wide(4, 12.0)), effect(Kind::Phaser), core(0.5, sine()), Row::Bus(Bus { levels: BUS_LEVELS, ..Bus::DEFAULT }), core(0.3, wide(2, 8.0)), effect(Kind::Flanger), half_wet(Kind::Delay)];
     lead.sends[1] = 0.3;
     lead.clips.push(clip(notes(&[60, 64, 67, 71], 0.0, 3.5)));
     lead.automation.curves = vec![ramp(Aim::knob(CORE_ROW, "FILTER", "CUTOFF"), 0.3, 0.8), ramp(Aim::Level(8), 0.9, 0.4)];
