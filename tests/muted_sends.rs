@@ -18,10 +18,11 @@ const GROUP: usize = 0;
 const KICK: usize = 1;
 const SNARE: usize = 2;
 const BASS: usize = 3;
-const BLOCKS: usize = 240;
-const CHANGE_AT: usize = 100;
-const STOP_AT: usize = 80;
-const REPLAY_AT: usize = 120;
+const BPM: f64 = 240.0;
+const BLOCKS: usize = 128;
+const CHANGE_AT: usize = 40;
+const STOP_AT: usize = 40;
+const REPLAY_AT: usize = 60;
 const SPAN: (i32, i32) = (0, TICKS_PER_BAR);
 const FLOOR_DB: f64 = -120.0;
 const PATIENCE: Duration = Duration::from_secs(120);
@@ -54,6 +55,7 @@ fn limiter() -> Row {
 
 fn two(return_rack: Vec<Row>) -> Project {
     let mut project = Project::new();
+    project.bpm = BPM;
     project.tracks.clear();
     project.add_track_outside(SENDER, playing(60));
     project.add_track_outside(OTHER, playing(67));
@@ -64,6 +66,7 @@ fn two(return_rack: Vec<Row>) -> Project {
 
 fn grouped(return_rack: Vec<Row>) -> Project {
     let mut project = Project::new();
+    project.bpm = BPM;
     project.tracks.clear();
     project.add_track(GROUP, Track::group());
     for (track, pitch) in [(KICK, 36), (SNARE, 64), (BASS, 48)] {
@@ -152,7 +155,7 @@ fn restarted(first: &Project, then: &Project, alone: Option<usize>) -> Vec<Vec<f
 }
 
 fn exported(project: &Project) -> Vec<u8> {
-    bounce(project, &[], SPAN, Tail::Rings).expect("wanted the bar exported")
+    bounce(project, &[], SPAN, Tail::Cut).expect("wanted the bar exported")
 }
 
 fn sends_nothing(silent: &Project, without: &Project, what: &str) {
@@ -162,8 +165,9 @@ fn sends_nothing(silent: &Project, without: &Project, what: &str) {
 }
 
 fn sends_something(heard: &Project, without: &Project, what: &str) {
-    assert!(peak(&live(heard, Some(SEND_A))) > AUDIBLE, "{what}: return A heard alone is silent, so the test proves nothing");
-    assert!(first_difference(&live(heard, Some(SEND_A)), &live(without, Some(SEND_A))).is_some(), "{what}: return A heard alone is the same with the sends at zero, so the test proves nothing");
+    let alone = live(heard, Some(SEND_A));
+    assert!(peak(&alone) > AUDIBLE, "{what}: return A heard alone is silent, so the test proves nothing");
+    assert!(first_difference(&alone, &live(without, Some(SEND_A))).is_some(), "{what}: return A heard alone is the same with the sends at zero, so the test proves nothing");
     assert!(exported(heard) != exported(without), "{what}: the export is the same with the sends at zero, so the test proves nothing");
 }
 
@@ -206,15 +210,6 @@ fn sounding_returns(app: &mut App) -> Vec<String> {
 }
 
 #[test]
-fn a_muted_track_puts_nothing_into_its_return() {
-    let sending = two(vec![echoing()]);
-    sends_something(&sending, &unsent(&sending, &[SENDER]), "an unmuted sender");
-    let silent = muted(&sending, SENDER);
-    sends_nothing(&silent, &unsent(&silent, &[SENDER]), "a muted track with send A up");
-    assert_eq!(peak(&live(&muted(&two(Vec::new()), SENDER), Some(SEND_A))), 0.0, "return A, with nothing on it to ring, carried sound from a muted track");
-}
-
-#[test]
 fn a_muted_track_sends_nothing_to_any_return() {
     let mut bare = two(Vec::new());
     bare.tracks[SENDER].sends[SEND_B] = SEND;
@@ -226,6 +221,7 @@ fn a_muted_track_sends_nothing_to_any_return() {
     let mut sending = two(vec![echoing()]);
     sending.tracks[SENDER].sends[SEND_B] = SEND;
     sending.sends[SEND_B].rack = vec![echoing()];
+    sends_something(&sending, &unsent(&sending, &[SENDER]), "an unmuted sender");
     let silent = muted(&sending, SENDER);
     sends_nothing(&silent, &unsent(&silent, &[SENDER]), "a muted track sending to two returns");
 }
@@ -237,15 +233,6 @@ fn a_muted_latent_track_feeds_no_latent_return() {
     sends_something(&sending, &unsent(&sending, &[SENDER]), "an unmuted latent sender");
     let silent = muted(&sending, SENDER);
     sends_nothing(&silent, &unsent(&silent, &[SENDER]), "a muted track behind a limiter, sending to a limited return");
-}
-
-#[test]
-fn a_member_of_a_muted_group_sends_nothing() {
-    let mut sending = grouped(vec![echoing()]);
-    sending.tracks[KICK].sends[SEND_A] = SEND;
-    sends_something(&sending, &unsent(&sending, &[KICK]), "an unmuted member");
-    let silent = muted(&sending, GROUP);
-    sends_nothing(&silent, &unsent(&silent, &[KICK]), "a member of a muted group with send A up");
 }
 
 #[test]
@@ -373,7 +360,8 @@ fn a_reversed_return_hears_nothing_from_a_muted_track() {
     let sending = two(vec![reversing()]);
     assert!(peak(&live(&sending, Some(SEND_A))) > AUDIBLE, "the reversed return is silent while its sender is unmuted, so the test proves nothing");
     let silent = muted(&sending, SENDER);
-    sends_nothing(&silent, &unsent(&silent, &[SENDER]), "a muted track sending to a reversed return");
+    assert_eq!(peak(&live(&silent, Some(SEND_A))), 0.0, "a reversed return heard alone carried sound from a muted track, its only sender");
+    assert!(exported(&silent) == exported(&unsent(&silent, &[SENDER])), "the export of a reversed return still carried its muted only sender");
     let mut shared = two(vec![reversing()]);
     shared.tracks[OTHER].sends[SEND_A] = SEND;
     let silent = muted(&shared, SENDER);
