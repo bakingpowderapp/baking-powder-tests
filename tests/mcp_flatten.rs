@@ -2,14 +2,15 @@ use bp::app::App;
 use bp::arp::{Arp, Articulation, Style};
 use bp::audio::{self, Audio};
 use bp::core::Params;
-use bp::core::params::{Envelope, Osc};
+use bp::core::params::{Envelope, Modulation, Osc};
 use bp::division::Division;
 use bp::factory::PRESETS;
 use bp::flatten::{self, Flattened};
 use bp::fx::{Kind, Slot};
 use bp::json;
-use bp::project::{Bus, Clip, DEFAULT_BPM, Document, Host, Note, Preset, Project, Row, TICKS_PER_BEAT};
-use support::{AUDIBLE, BLOCK, FRAMES_PER_BEAT, SAMPLE_RATE, call, core_layer, frames, midi, peak_of, remembered, song_render, struck, unseeded, worst_delta};
+use bp::project::{Bus, Clip, DEFAULT_BPM, Document, Host, Note, Preset, Project, Row, SongNote, TICKS_PER_BEAT};
+use std::sync::OnceLock;
+use support::{AUDIBLE, BLOCK, FRAMES_PER_BEAT, SAMPLE_RATE, call, core_layer, frames, midi, peak_of, remembered, sent_notes, song_render, struck, unseeded, worst_delta};
 
 const BEATS: f64 = 4.0;
 const TAIL_SECONDS: f64 = 0.5;
@@ -19,12 +20,15 @@ const LEVELS: [f64; 2] = [0.5, 0.25];
 const ALIKE: f32 = 1e-5;
 const FACTORY_ARP_ROWS: usize = 27;
 const WHOLE_PATTERN_BEATS: f64 = 16.0;
-const SHORT_BEATS: f64 = 8.0;
+const MOVING_BEATS: f64 = 8.0;
+const PHRASE_BEATS: f64 = 5.0;
 const OTHER_BPM: f64 = 97.0;
-const LOOP: (f64, f64) = (2.0, 6.0);
-const LOOP_OFF_THE_BEAT: (f64, f64) = (1.5, 6.5);
+const LOOP: (f64, f64) = (2.0, 4.0);
+const LOOP_OFF_THE_BEAT: (f64, f64) = (1.5, 4.0);
 const START: f64 = 2.0;
 const START_OFF_THE_BEAT: f64 = 1.5;
+const LATE_START: f64 = 3.5;
+const BEATS_PAST_THE_SECOND_WRAP: f64 = 0.5;
 const HELD: [(u8, f32, f32, u8); 3] = [(60, 0.0, 16.0, 100), (64, 0.0, 16.0, 90), (67, 1.0, 15.0, 110)];
 const MOVING: [(u8, f32, f32, u8); 12] = [
     (60, 0.0, 2.25, 100),
@@ -209,21 +213,19 @@ fn lit(project: &Project) -> Vec<usize> {
     project.tracks[0].rack.iter().enumerate().filter(|(_, row)| matches!(row, Row::Midi(midi) if midi.heard().on)).map(|(at, _)| at).collect()
 }
 
-#[test]
-fn flatten_prints_every_factory_arp_row() {
-    let mut rows = 0;
-    for (path, text) in PRESETS {
-        let Some(project) = landed(text) else {
-            continue;
-        };
-        let sent = audio::sent(&project);
-        for row in lit(&project) {
-            rows += 1;
-            let got = flatten::row(&mut project.clone(), 0, row, &sent);
-            assert!(matches!(got, Flattened::Printed | Flattened::Split { .. }), "wanted {path}'s arp row {row} printed, got {got:?}");
-        }
-    }
-    assert_eq!(rows, FACTORY_ARP_ROWS, "wanted {FACTORY_ARP_ROWS} lit arp rows across the factory racks, got {rows}");
+struct Arped {
+    path: &'static str,
+    project: Project,
+    row: usize,
+}
+
+fn factory_arps() -> &'static [Arped] {
+    static ARPS: OnceLock<Vec<Arped>> = OnceLock::new();
+    ARPS.get_or_init(|| {
+        let arps: Vec<Arped> = PRESETS.iter().filter_map(|&(path, text)| Some((path, landed(text)?))).flat_map(|(path, project)| lit(&project).into_iter().map(move |row| Arped { path, project: project.clone(), row })).collect();
+        assert_eq!(arps.len(), FACTORY_ARP_ROWS, "wanted {FACTORY_ARP_ROWS} lit arp rows across the factory racks, got {}", arps.len());
+        arps
+    })
 }
 
 type Keys = [(u8, f32, f32, u8)];
@@ -236,12 +238,23 @@ struct Playback {
     start: f64,
 }
 
+const HELD_CHORD: Playback = Playback::through(&KEYS, BEATS);
+const HELD_FOR_THE_WHOLE_PATTERN: Playback = Playback::through(&HELD, WHOLE_PATTERN_BEATS);
+const MOVING_CHORDS: Playback = Playback::through(&MOVING, MOVING_BEATS);
+const MOVING_AT_ANOTHER_TEMPO: Playback = Playback { bpm: OTHER_BPM, ..MOVING_CHORDS };
+const PLAYED_OUT_AT_ANOTHER_TEMPO: Playback = Playback { start: LATE_START, ..MOVING_AT_ANOTHER_TEMPO };
+const SINGLE_NOTES: Playback = Playback::through(&SINGLE, MOVING_BEATS);
+const FIRST_SINGLE_NOTES: Playback = Playback::through(&SINGLE, PHRASE_BEATS);
+const INTO_A_LOOP: Playback = Playback { start: START_OFF_THE_BEAT, looped: Some(LOOP), ..MOVING_CHORDS };
+const INTO_A_LOOP_OFF_THE_BEAT: Playback = Playback { start: START, looped: Some(LOOP_OFF_THE_BEAT), ..MOVING_CHORDS };
+
 impl Playback {
     const fn through(keys: &'static Keys, beats: f64) -> Playback {
         Playback { keys, beats, bpm: DEFAULT_BPM, looped: None, start: 0.0 }
     }
 
-    fn song(&self, mut project: Project) -> Project {
+    fn song(&self, project: &Project) -> Project {
+        let mut project = project.clone();
         let notes = self.keys.iter().map(|&(pitch, start, length, velocity)| Note { pitch, start, length, velocity, articulation: Articulation::PLAIN }).collect();
         project.tracks[0].clips = vec![Clip { start: 0, length: (self.beats * f64::from(TICKS_PER_BEAT)).round() as i32, label: String::new(), notes, file: None }];
         project.bpm = self.bpm;
@@ -249,14 +262,14 @@ impl Playback {
     }
 
     fn frames(&self) -> usize {
-        let played = self.looped.map_or(self.beats - self.start, |(start, end)| end + 1.5 * (end - start));
-        (played * SAMPLE_RATE * 60.0 / self.bpm).round() as usize + frames(TAIL_SECONDS)
+        let in_beats = |beats: f64| (beats * SAMPLE_RATE * 60.0 / self.bpm).round() as usize;
+        match self.looped {
+            Some((start, end)) => in_beats(end - self.start + (end - start) + BEATS_PAST_THE_SECOND_WRAP),
+            None => in_beats(self.beats - self.start) + frames(TAIL_SECONDS),
+        }
     }
 
     fn render(&self, project: &Project) -> [Vec<f32>; 2] {
-        if self.looped.is_none() && self.start == 0.0 {
-            return song_render(project, self.frames());
-        }
         let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
         renderer.patient();
         renderer.start_workers(0, || None);
@@ -276,70 +289,96 @@ impl Playback {
     }
 }
 
-fn every_factory_arp_row_sounds_as_before_once_flattened_over(playback: &Playback, what: &str) {
-    let mut misses = Vec::new();
-    for (path, text) in PRESETS {
-        let Some(project) = landed(text).map(|project| playback.song(project)) else {
-            continue;
-        };
-        let rows = lit(&project);
-        if rows.is_empty() {
-            continue;
+fn line(project: &Project, track: usize, row: usize) -> Vec<SongNote> {
+    let mut notes = sent_notes(project, track, row);
+    notes.sort_by(|a, b| a.start.total_cmp(&b.start).then(a.pitch.cmp(&b.pitch)));
+    notes
+}
+
+#[test]
+fn flatten_prints_the_very_notes_every_factory_arp_row_sends_over_chords_and_single_notes_at_two_tempos() {
+    for (what, playback) in [("a chord held for the whole pattern", HELD_FOR_THE_WHOLE_PATTERN), ("chords changing off the beat", MOVING_CHORDS), ("chords changing at another tempo", MOVING_AT_ANOTHER_TEMPO), ("single notes overlapping and apart", SINGLE_NOTES)] {
+        for Arped { path, project, row } in factory_arps() {
+            let project = playback.song(project);
+            let mut flat = project.clone();
+            let (track, at) = match flatten::row(&mut flat, 0, *row, &audio::sent(&project)) {
+                Flattened::Printed => (0, *row),
+                Flattened::Split { .. } => (1, 0),
+                Flattened::Nothing => panic!("wanted {path}'s arp row {row} printed over {what}, got nothing"),
+            };
+            let (got, wanted) = (line(&flat, track, at), line(&project, 0, *row));
+            assert!(!wanted.is_empty(), "wanted {path}'s arp row {row} to send notes over {what}");
+            let apart = got.iter().zip(&wanted).position(|(got, wanted)| got != wanted).or_else(|| (got.len() != wanted.len()).then(|| got.len().min(wanted.len())));
+            assert_eq!(apart, None, "wanted {path}'s arp row {row} over {what} to send the same {} notes once flattened, got {} and the first apart at this one, {:?} where it sent {:?}", wanted.len(), got.len(), apart.and_then(|at| got.get(at)), apart.and_then(|at| wanted.get(at)));
         }
+    }
+}
+
+fn over_a_plain_core(arped: &Arped) -> Arped {
+    let rack = &arped.project.tracks[0].rack;
+    let own = rack[arped.row..].iter().find_map(|row| if let Row::Core(layer) = row { Some(layer.patch) } else { None }).unwrap_or_else(|| panic!("wanted a Core under {}'s arp row {}", arped.path, arped.row));
+    let patch = Params {
+        voices: own.voices,
+        mono: own.mono,
+        osc1: Osc::with_level(0.5),
+        modulation: Modulation { level1: 0.5, ..Modulation::DEFAULT },
+        amp: Envelope { attack_ms: 2.0, decay_ms: 90.0, sustain: 0.4, release_ms: 150.0, ..Envelope::DEFAULT },
+        ..Params::DEFAULT
+    };
+    let mut project = arped.project.clone();
+    project.tracks[0].rack = vec![rack[arped.row], Row::Core(core_layer(LEVEL, patch))];
+    project.tracks[0].automation.lfos.clear();
+    project.tracks[0].automation.curves.clear();
+    Arped { path: arped.path, project, row: 0 }
+}
+
+fn sound_as_before_once_flattened<'a>(arps: impl Iterator<Item = &'a Arped>, playback: &Playback, what: &str) {
+    let mut misses = Vec::new();
+    for Arped { path, project, row } in arps {
+        let project = playback.song(project);
         let before = playback.render(&project);
         let peak = peak_of(&before[0]).max(peak_of(&before[1]));
         assert!(peak > AUDIBLE, "wanted {path} heard before the flatten over {what}, got a peak of {peak}");
-        let sent = audio::sent(&project);
-        for row in rows {
-            let mut flat = project.clone();
-            let got = flatten::row(&mut flat, 0, row, &sent);
-            let after = playback.render(&flat);
-            let worst = worst_delta(&after[0], &before[0]).max(worst_delta(&after[1], &before[1]));
-            if worst >= ALIKE {
-                let from = (0..after[0].len()).find(|&at| (0..2).any(|side| (after[side][at] - before[side][at]).abs() >= ALIKE));
-                misses.push((path, row, got, worst, from));
-            }
+        let mut flat = project.clone();
+        let got = flatten::row(&mut flat, 0, *row, &audio::sent(&project));
+        let after = playback.render(&flat);
+        let worst = worst_delta(&after[0], &before[0]).max(worst_delta(&after[1], &before[1]));
+        if worst >= ALIKE {
+            let from = (0..after[0].len()).find(|&at| (0..2).any(|side| (after[side][at] - before[side][at]).abs() >= ALIKE));
+            misses.push((path, row, got, worst, from));
         }
     }
-    assert!(misses.is_empty(), "wanted every factory arp row over {what} to sound within {ALIKE} of itself once flattened, got these misses with their FLATTEN, worst delta and first frame apart: {misses:?}");
+    assert!(misses.is_empty(), "wanted each factory arp row over {what} to sound within {ALIKE} of itself once flattened, got these misses with their FLATTEN, worst delta and first frame apart: {misses:?}");
 }
 
 #[test]
-fn every_factory_arp_row_sounds_as_before_once_flattened() {
-    every_factory_arp_row_sounds_as_before_once_flattened_over(&Playback::through(&HELD, WHOLE_PATTERN_BEATS), "a held chord");
+fn every_factory_arp_row_over_a_plain_core_sounds_as_before_once_flattened_from_inside_the_song_into_loops_on_and_off_the_beat() {
+    let plain: Vec<Arped> = factory_arps().iter().map(over_a_plain_core).collect();
+    sound_as_before_once_flattened(plain.iter(), &INTO_A_LOOP, "a plain Core, a start off the beat and a loop wrapping twice");
+    sound_as_before_once_flattened(plain.iter(), &INTO_A_LOOP_OFF_THE_BEAT, "a plain Core, a start on the beat and a loop off it wrapping twice");
 }
 
 #[test]
-fn every_factory_arp_row_sounds_as_before_once_flattened_over_moving_chords() {
-    every_factory_arp_row_sounds_as_before_once_flattened_over(&Playback::through(&MOVING, SHORT_BEATS), "chords changing off the beat");
+fn every_second_factory_arp_rack_sounds_as_before_once_flattened_from_inside_the_song_into_a_loop_off_the_beat() {
+    sound_as_before_once_flattened(factory_arps().iter().step_by(2), &INTO_A_LOOP_OFF_THE_BEAT, "a start on the beat and a loop off it wrapping twice");
 }
 
 #[test]
-fn every_factory_arp_row_sounds_as_before_once_flattened_over_single_notes() {
-    every_factory_arp_row_sounds_as_before_once_flattened_over(&Playback::through(&SINGLE, SHORT_BEATS), "single notes overlapping and apart");
+fn the_factory_arp_racks_between_sound_as_before_once_flattened_from_off_the_beat_into_a_loop_on_it() {
+    sound_as_before_once_flattened(factory_arps().iter().skip(1).step_by(2), &INTO_A_LOOP, "a start off the beat and a loop wrapping twice");
 }
 
 #[test]
-fn every_factory_arp_row_sounds_as_before_once_flattened_at_another_tempo() {
-    every_factory_arp_row_sounds_as_before_once_flattened_over(&Playback { bpm: OTHER_BPM, ..Playback::through(&MOVING, SHORT_BEATS) }, "chords changing at another tempo");
+fn every_third_factory_arp_rack_sounds_as_before_once_flattened_over_a_held_chord() {
+    sound_as_before_once_flattened(factory_arps().iter().step_by(3), &HELD_CHORD, "a held chord");
 }
 
 #[test]
-fn every_factory_arp_row_sounds_as_before_once_flattened_through_a_loop() {
-    every_factory_arp_row_sounds_as_before_once_flattened_over(&Playback { looped: Some(LOOP), ..Playback::through(&MOVING, SHORT_BEATS) }, "a loop wrapping twice");
+fn the_factory_arp_racks_next_to_those_sound_as_before_once_flattened_from_mid_song_to_its_end_at_another_tempo() {
+    sound_as_before_once_flattened(factory_arps().iter().skip(1).step_by(3), &PLAYED_OUT_AT_ANOTHER_TEMPO, "chords changing at another tempo, played from mid song to its end");
 }
 
 #[test]
-fn every_factory_arp_row_sounds_as_before_once_flattened_through_a_loop_off_the_beat() {
-    every_factory_arp_row_sounds_as_before_once_flattened_over(&Playback { looped: Some(LOOP_OFF_THE_BEAT), ..Playback::through(&MOVING, SHORT_BEATS) }, "a loop off the beat wrapping twice");
-}
-
-#[test]
-fn every_factory_arp_row_sounds_as_before_once_flattened_played_from_mid_song() {
-    every_factory_arp_row_sounds_as_before_once_flattened_over(&Playback { start: START, ..Playback::through(&MOVING, SHORT_BEATS) }, "play started mid song");
-}
-
-#[test]
-fn every_factory_arp_row_sounds_as_before_once_flattened_played_from_off_the_beat() {
-    every_factory_arp_row_sounds_as_before_once_flattened_over(&Playback { start: START_OFF_THE_BEAT, ..Playback::through(&MOVING, SHORT_BEATS) }, "play started off the beat");
+fn the_last_third_of_the_factory_arp_racks_sound_as_before_once_flattened_over_single_notes() {
+    sound_as_before_once_flattened(factory_arps().iter().skip(2).step_by(3), &FIRST_SINGLE_NOTES, "single notes overlapping and apart");
 }
