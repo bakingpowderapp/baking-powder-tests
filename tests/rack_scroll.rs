@@ -27,12 +27,12 @@ fn the_rack_shows_fifteen_of_forty_rows_and_the_wheel_reaches_the_rest() {
     let mut rack = Rack::new(W);
     assert_eq!(name_at(&mut rack, 0, &rows), Some(0), "wanted the first row at the top before any scroll");
     assert_eq!(name_at(&mut rack, SHOWN - 1, &rows), Some(SHOWN - 1), "wanted row {SHOWN} at the bottom of the view");
-    assert!(rack.wheel(-PITCH, &rows), "a wheel notch did not scroll the rack");
+    assert!(rack.wheel(-PITCH, &rows, offer()), "a wheel notch did not scroll the rack");
     assert_eq!(name_at(&mut rack, 0, &rows), Some(1), "wanted the second row at the top after one notch");
-    rack.wheel(-PITCH * RACK_ROWS as i32, &rows);
+    rack.wheel(-PITCH * RACK_ROWS as i32, &rows, offer());
     assert_eq!(name_at(&mut rack, SHOWN - 1, &rows), Some(RACK_ROWS - 1), "wanted the last row at the bottom after scrolling past the end");
-    assert!(!rack.wheel(-PITCH, &rows), "a full rack scrolled past its last row");
-    assert!(rack.wheel(PITCH * 2 * RACK_ROWS as i32, &rows), "scrolling back changed nothing");
+    assert!(!rack.wheel(-PITCH, &rows, offer()), "a full rack scrolled past its last row");
+    assert!(rack.wheel(PITCH * 2 * RACK_ROWS as i32, &rows, offer()), "scrolling back changed nothing");
     assert_eq!(name_at(&mut rack, 0, &rows), Some(0), "wanted the first row back at the top after scrolling past the start");
 }
 
@@ -56,7 +56,7 @@ fn the_add_cell_waits_after_the_last_row_until_the_rack_scrolls_to_it() {
     rack.down(W / 2, bottom, 1, false, offer(), &mut pressed);
     rack.up(W / 2, bottom, &rows, offer());
     assert!(!rack.panel_open(), "pressing the bottom slot while the add cell is out of view opened the panel");
-    rack.wheel(-PITCH * 2, &rows);
+    rack.wheel(-PITCH * 2, &rows, offer());
     let (changed, action) = rack.down(W / 2, bottom, 1, false, offer(), &mut pressed);
     assert!(changed && action.is_none() && rack.panel_open(), "pressing the add cell after the last row did not open the panel");
 }

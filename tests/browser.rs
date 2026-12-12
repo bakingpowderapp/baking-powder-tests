@@ -237,7 +237,7 @@ fn return_renames_through_the_shell_and_a_taken_name_is_refused() {
     press(&mut app, Key::Return, false);
     type_word(&mut app, "Warm");
     press(&mut app, Key::Return, false);
-    let renamed = Request::Rename { path: under("b.json"), name: String::from("Warm.json") };
+    let renamed = Request::Move { from: under("b.json"), to: under("Warm.json") };
     assert_eq!(shell_requests(&mut app), vec![renamed, list(ROOT)], "wanted the shell asked to rename b.json to Warm.json and list the folder again");
     click(&mut app, row, 1);
     press(&mut app, Key::Return, false);
