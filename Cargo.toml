@@ -15,6 +15,7 @@ bp = { path = "../Baking Powder/bp" }
 support = { path = "support" }
 
 [profile.dev]
-opt-level = 2
+opt-level = 3
+debug = false
 
 [workspace]
