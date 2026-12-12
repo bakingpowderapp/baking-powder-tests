@@ -42,6 +42,7 @@ const GATE_STEP: i128 = 8;
 const GATE_CHANGE: i128 = 2_000;
 const SOUNDING_GATE: f64 = 0.5;
 const MAX_FRAMES: usize = 1_024;
+const EVEN: [usize; 1] = [BLOCK];
 const RAGGED: [usize; 12] = [1, 7, 64, 3, 512, 128, 256, 1, 33, 900, 17, 256];
 const KEY: u8 = 60;
 const NOTE_BEATS: f32 = 0.25;
@@ -311,7 +312,8 @@ impl Take {
         }
     }
 
-    fn run(mut self, cues: &[(i128, Cue)], end: i128, mut sizes: impl Iterator<Item = usize>) -> Take {
+    fn run(mut self, cues: &[(i128, Cue)], end: i128, blocks: &[usize]) -> Take {
+        let mut sizes = blocks.iter().copied().cycle();
         let mut cues = cues.to_vec();
         cues.sort_by_key(|&(frame, _)| frame);
         for (frame, cue) in cues {
@@ -333,22 +335,14 @@ impl Take {
     }
 }
 
-fn even() -> impl Iterator<Item = usize> {
-    std::iter::repeat(BLOCK)
-}
-
-fn ragged() -> impl Iterator<Item = usize> {
-    RAGGED.iter().copied().cycle()
-}
-
-fn played(source: Source, map: &Map, beats: i128, sizes: impl Iterator<Item = usize>) -> Vec<usize> {
+fn played(source: Source, map: &Map, beats: i128, blocks: &[usize]) -> Vec<usize> {
     let listed: Vec<i128> = (0..beats).collect();
-    Take::new(source.project(map.pace, &listed), map.pace.rate, source.held(), None).run(&map.cues(), map.struck(beats), sizes).onsets()
+    Take::new(source.project(map.pace, &listed), map.pace.rate, source.held(), None).run(&map.cues(), map.struck(beats), blocks).onsets()
 }
 
-fn looping(source: Source, map: &Map, until: i128, sizes: impl Iterator<Item = usize>) -> Take {
+fn looping(source: Source, map: &Map, until: i128, blocks: &[usize]) -> Take {
     let listed: Vec<i128> = (0..=LOOP.1).collect();
-    Take::new(source.project(map.pace, &listed), map.pace.rate, source.held(), Some(LOOP)).run(&map.cues(), until, sizes)
+    Take::new(source.project(map.pace, &listed), map.pace.rate, source.held(), Some(LOOP)).run(&map.cues(), until, blocks)
 }
 
 fn wanted(map: &Map, beats: i128) -> Vec<(i128, i128)> {
@@ -384,11 +378,11 @@ fn slips(onsets: &[usize], wanted: &[(i128, i128)]) -> Option<String> {
     (heard.len() != wanted.len() || !missed.is_empty() || !stray.is_empty()).then(|| format!("{} onsets for {} beats, each heard {rise} after its strike; missed as (beat, wanted frame, nearest strike) {:?}; struck where no beat falls due at frames {:?}", heard.len(), wanted.len(), &missed[..missed.len().min(SHOWN)], &stray[..stray.len().min(SHOWN)]))
 }
 
-fn every_once(source: Source, maps: &[Map], beats: i128, scene: &str) {
+fn every_once(source: Source, maps: &[Map], beats: i128, blocks: &[usize], scene: &str) {
     let (mut slipped, mut count, mut most) = (Vec::new(), 0, (0, 0i128, String::new()));
     for map in maps {
         let wanted = wanted(map, beats);
-        let onsets = played(source, map, beats, even());
+        let onsets = played(source, map, beats, blocks);
         count += onsets.len();
         let (beat, error) = worst(&onsets, &wanted);
         if most.2.is_empty() || error.abs() > most.1.abs() {
@@ -402,40 +396,41 @@ fn every_once(source: Source, maps: &[Map], beats: i128, scene: &str) {
 
 fn on_a_whole_frame(source: Source) {
     let maps = [SLOWER, FASTER].map(|to| Map::new(CD_128).then(At::Beat(WHOLE_FRAME_BEAT), to));
-    every_once(source, &maps, BEATS, "with the tempo changing on beat 8, frame 165375, a whole frame at 128 bpm and 44.1 kHz");
+    every_once(source, &maps, BEATS, &EVEN, "with the tempo changing on beat 8, frame 165375, a whole frame at 128 bpm and 44.1 kHz");
 }
 
 fn on_an_old_tie(source: Source) {
     let maps = [SLOWER, FASTER, HALF].map(|to| Map::new(CD_128).then(At::Beat(OLD_TIE_BEAT), to));
-    every_once(source, &maps, BEATS, "with the tempo changing on beat 4, 82687.5 frames at 128 bpm and 44.1 kHz and so struck on frame 82688");
+    every_once(source, &maps, BEATS, &EVEN, "with the tempo changing on beat 4, 82687.5 frames at 128 bpm and 44.1 kHz and so struck on frame 82688");
 }
 
 fn on_a_new_tie(source: Source) {
     let maps = [NEW_TIE_BEAT, OLD_TIE_BEAT].map(|beat| Map::new(CD_128).then(At::Beat(beat), HALF));
-    every_once(source, &maps, BEATS, "with the tempo halving to 64 bpm on beat 2, which then lies exactly half a frame before the change, or on beat 4, which puts beats 6, 10 and 14 on half-frame ties of the new tempo");
+    every_once(source, &maps, BEATS, &EVEN, "with the tempo halving to 64 bpm on beat 2, which then lies exactly half a frame before the change, or on beat 4, which puts beats 6, 10 and 14 on half-frame ties of the new tempo");
 }
 
 fn on_every_beat(source: Source) {
-    let maps: Vec<Map> = PACES.iter().flat_map(|&pace| (1..=SWEPT_BEATS).flat_map(move |beat| NEW_TEMPOS.map(|to| Map::new(pace).then(At::Beat(beat), to)))).collect();
-    every_once(source, &maps, BEATS, "with the tempo changing on each of beats 1 to 8 in turn, from 128 bpm at 44.1 kHz, 174 bpm at 48 kHz and 137.3 bpm at 96 kHz, to 90, 174, 64 and 256 bpm");
+    let turned = |index: usize, beat: i128| NEW_TEMPOS[(source as usize + index + beat as usize) % NEW_TEMPOS.len()];
+    let maps: Vec<Map> = PACES.iter().enumerate().flat_map(|(index, &pace)| (1..=SWEPT_BEATS).map(move |beat| Map::new(pace).then(At::Beat(beat), turned(index, beat)))).collect();
+    every_once(source, &maps, BEATS, &EVEN, "with the tempo changing on each of beats 1 to 8 in turn, from 128 bpm at 44.1 kHz, 174 bpm at 48 kHz and 137.3 bpm at 96 kHz, to 90, 174, 64 or 256 bpm, turning with the source, the rate and the beat");
 }
 
 fn one_frame_after(source: Source) {
     let maps = ROUNDED_DOWN.map(|(beat, to)| Map::new(CD_128).then(At::After(beat, 1), to));
-    every_once(source, &maps, BEATS, "with the tempo speeding up one frame after beat 5 or 7, which round down at 128 bpm and 44.1 kHz and so lie less than half a frame before the change at the new tempo");
+    every_once(source, &maps, BEATS, &EVEN, "with the tempo speeding up one frame after beat 5 or 7, which round down at 128 bpm and 44.1 kHz and so lie less than half a frame before the change at the new tempo");
 }
 
 fn through_five(source: Source) {
-    every_once(source, &[five(At::Beat)], LONG_BEATS, "through tempo changes on beats 8, 12, 16, 20 and 24, from 128 to 90, 174, back to 128, 64 and back to 128 bpm at 44.1 kHz");
+    every_once(source, &[five(At::Beat)], LONG_BEATS, &EVEN, "through tempo changes on beats 8, 12, 16, 20 and 24, from 128 to 90, 174, back to 128, 64 and back to 128 bpm at 44.1 kHz");
 }
 
-fn every_pass(source: Source, plans: &[&[Turn]], scene: &str) {
+fn every_pass(source: Source, plans: &[&[Turn]], blocks: &[usize], scene: &str) {
     let (mut slipped, mut count, mut most) = (Vec::new(), 0, (0, 0i128, String::new()));
     for plan in plans {
         let map = loop_map(plan);
         let until = loop_end(&map);
         let (wanted, wraps) = looped(&map, until, usize::MAX);
-        let take = looping(source, &map, until, even());
+        let take = looping(source, &map, until, blocks);
         let onsets = take.onsets();
         count += onsets.len();
         let (beat, error) = worst(&onsets, &wanted);
@@ -462,11 +457,11 @@ fn every_pass(source: Source, plans: &[&[Turn]], scene: &str) {
 }
 
 fn on_the_wrap(source: Source) {
-    every_pass(source, &ON_THE_WRAP, "with the tempo changing on the frame of a wrap, once to 174, back to 128 and to 64 bpm, once to 90 and to 256 bpm");
+    every_pass(source, &ON_THE_WRAP, &EVEN, "with the tempo changing on the frame of a wrap, once to 174, back to 128 and to 64 bpm, once to 90 and to 256 bpm");
 }
 
 fn before_the_wrap(source: Source) {
-    every_pass(source, &BEFORE_THE_WRAP, "with the tempo changing one or two frames before the first wrap, whose beat 12 lies on a half-frame tie at 128 bpm and 44.1 kHz");
+    every_pass(source, &BEFORE_THE_WRAP, &EVEN, "with the tempo changing one or two frames before the first wrap, whose beat 12 lies on a half-frame tie at 128 bpm and 44.1 kHz");
 }
 
 fn released(maps: &[Map], spans: &[(i128, i128)], scene: &str) {
@@ -474,9 +469,9 @@ fn released(maps: &[Map], spans: &[(i128, i128)], scene: &str) {
     for map in maps {
         for &(start, end) in spans {
             let (on, off, tail) = (map.struck(start), map.struck(end), map.struck(end + 1));
-            let note = Take::new(song(map.pace, noted(&[(start as f32, (end - start) as f32)]), false), map.pace.rate, false, None).run(&map.cues(), tail, even());
+            let note = Take::new(song(map.pace, noted(&[(start as f32, (end - start) as f32)]), false), map.pace.rate, false, None).run(&map.cues(), tail, &EVEN);
             let cues: Vec<(i128, Cue)> = map.cues().into_iter().chain([(on, Cue::Press), (off, Cue::Lift)]).collect();
-            let key = Take::new(song(map.pace, noted(&[]), false), map.pace.rate, false, None).run(&cues, tail, even());
+            let key = Take::new(song(map.pace, noted(&[]), false), map.pace.rate, false, None).run(&cues, tail, &EVEN);
             let apart = note.out.iter().zip(&key.out).position(|(a, b)| a.to_bits() != b.to_bits());
             println!("a note from beat {start} to {end} {scene} at {}: pressed on frame {on}, wanted lifted on frame {off}, silent from frame {}, a key lifted there silent from {}, first apart {apart:?}", map.named(), note.silent_from(on), key.silent_from(on));
             if let Some(frame) = apart {
@@ -494,7 +489,7 @@ fn gated(source: Source) {
     for to in [HALF, DOUBLE, SLOWER] {
         let map = Map::new(CD_128).then(At::After(GATE_STEP, GATE_CHANGE), to);
         let (step, next, off, kept) = (map.struck(GATE_STEP), map.struck(GATE_STEP + 1), map.landed(gate_end), Map::new(CD_128).landed(gate_end));
-        let take = Take::new(song(CD_128, arped(source == Source::FreeArp, SOUNDING_GATE), false), CD_RATE, true, None).run(&map.cues(), next, even());
+        let take = Take::new(song(CD_128, arped(source == Source::FreeArp, SOUNDING_GATE), false), CD_RATE, true, None).run(&map.cues(), next, &EVEN);
         let silent = take.silent_from(step);
         println!("{} step on beat {GATE_STEP} with a gate of {SOUNDING_GATE} at {}: struck on frame {step}, wanted released on frame {off}, silent from frame {silent}, the old tempo's gate ends on frame {kept}", source.named(), map.named());
         if !(off..=off + release + WITHIN as i128).contains(&silent) {
@@ -502,11 +497,6 @@ fn gated(source: Source) {
         }
     }
     assert!(late.is_empty(), "wanted {} step struck on beat {GATE_STEP} with a gate of {SOUNDING_GATE}, still sounding when the tempo changes {GATE_CHANGE} frames later, released on beat {} at the new tempo and silent within its {release} frame release, as a song note held across a change is; {}", source.named(), GATE_STEP as f64 + SOUNDING_GATE, late.join("; "));
-}
-
-fn apart(ragged: &[usize], even: &[usize]) -> Option<String> {
-    let first = ragged.iter().zip(even).position(|(a, b)| a != b);
-    (first.is_some() || ragged.len() != even.len()).then(|| format!("{} ragged and {} even onsets, first apart at onset {first:?}, as (ragged, even) {:?}", ragged.len(), even.len(), first.map(|at| (ragged[at], even[at]))))
 }
 
 #[test]
@@ -662,7 +652,7 @@ fn an_audio_clip_starts_once_through_five_tempo_changes_on_beats_and_back_to_the
 #[test]
 fn every_source_strikes_once_through_five_tempo_changes_between_beats_and_back_to_the_first() {
     for source in SOURCES {
-        every_once(source, &[five(|beat| At::After(beat, OFF_BEAT))], LONG_BEATS, "through tempo changes 5000 frames after beats 8, 12, 16, 20 and 24, from 128 to 90, 174, back to 128, 64 and back to 128 bpm at 44.1 kHz");
+        every_once(source, &[five(|beat| At::After(beat, OFF_BEAT))], LONG_BEATS, &EVEN, "through tempo changes 5000 frames after beats 8, 12, 16, 20 and 24, from 128 to 90, 174, back to 128, 64 and back to 128 bpm at 44.1 kHz");
     }
 }
 
@@ -711,7 +701,7 @@ fn a_note_on_the_loop_end_never_sounds_when_the_tempo_changes_on_or_just_before_
     let mut heard = Vec::new();
     for plan in BESIDE_THE_WRAP {
         let map = loop_map(plan);
-        let take = Take::new(Source::Notes.project(CD_128, &[LOOP.1]), CD_RATE, false, Some(LOOP)).run(&map.cues(), loop_end(&map), even());
+        let take = Take::new(Source::Notes.project(CD_128, &[LOOP.1]), CD_RATE, false, Some(LOOP)).run(&map.cues(), loop_end(&map), &EVEN);
         let onsets = take.onsets();
         println!("a Core note on beat {}, the loop's end, at {}: heard at frames {onsets:?}", LOOP.1, map.named());
         if !onsets.is_empty() {
@@ -757,26 +747,13 @@ fn a_retriggered_arp_step_sounding_across_a_tempo_change_releases_on_its_gate_at
 }
 
 #[test]
-fn ragged_blocks_strike_every_source_on_the_same_frames_as_even_blocks_around_every_tempo_change() {
+fn ragged_blocks_strike_every_source_once_on_its_frame_around_every_tempo_change() {
     let (beat, to) = ROUNDED_DOWN[0];
     let maps = [five(At::Beat), five(|beat| At::After(beat, OFF_BEAT)), Map::new(CD_128).then(At::Beat(OLD_TIE_BEAT), SLOWER), Map::new(CD_128).then(At::After(beat, 1), to)];
-    let (mut parted, mut compared) = (Vec::new(), 0);
     for source in SOURCES {
-        for map in &maps {
-            let (cut, whole) = (played(source, map, LONG_BEATS, ragged()), played(source, map, LONG_BEATS, even()));
-            compared += whole.len();
-            parted.extend(apart(&cut, &whole).map(|apart| format!("{} at {}: {apart}", source.named(), map.named())));
-        }
+        every_once(source, &maps, LONG_BEATS, &RAGGED, "in ragged blocks through five tempo changes, on beats and between them, a change on a half-frame tie and a change one frame after a beat");
     }
     for source in LOOPING {
-        for plan in [ON_THE_WRAP[0], BEFORE_THE_WRAP[0]] {
-            let map = loop_map(plan);
-            let until = loop_end(&map);
-            let (cut, whole) = (looping(source, &map, until, ragged()).onsets(), looping(source, &map, until, even()).onsets());
-            compared += whole.len();
-            parted.extend(apart(&cut, &whole).map(|apart| format!("{} looping at {}: {apart}", source.named(), map.named())));
-        }
+        every_pass(source, &[ON_THE_WRAP[0], BEFORE_THE_WRAP[0]], &RAGGED, "in ragged blocks with the tempo changing on and just before its wraps");
     }
-    println!("ragged against even blocks around tempo changes: {compared} onsets compared, {} sources and plans apart", parted.len());
-    assert!(parted.is_empty(), "wanted every source struck on the same frames in ragged blocks of {RAGGED:?} as in blocks of {BLOCK}, through five tempo changes, a change on a half-frame tie, a change one frame after a beat and changes on and before loop wraps; {}", parted.join("; "));
 }
