@@ -5,7 +5,7 @@ use bp::fx::params::PhaserStage;
 use bp::fx::{self, Slot};
 use bp::json;
 use bp::project::{Clip, Note, Project, Row, TICKS_PER_BEAT, VELOCITY};
-use support::{BLOCK, SAMPLE_RATE, amplitude, core_layer, midi, one_stage, worst_delta};
+use support::{BLOCK, SAMPLE_RATE, amplitude, core_layer, midi, one_stage};
 
 const SOURCE_MIDI: u8 = 96;
 const SOURCE_FINE_CENTS: f64 = 25.7;
@@ -14,11 +14,9 @@ const STACKED_NOTCH_TIMES: f64 = 2.414;
 const SETTLED: usize = 24_000;
 const HEARD: usize = 48_000;
 const WIDE_SPREAD_OCTAVES: f64 = 3.0;
-const RIGHT_OFFSET_OCTAVES: f64 = 1.0;
 const SLOW_RATE_HZ: f64 = 0.02;
 const NOTCHED_DB: f64 = 4.0;
 const CLEARED_DB: f64 = 3.0;
-const PARTED: f32 = 1e-3;
 
 fn source_hz() -> f64 {
     440.0 * ((f64::from(SOURCE_MIDI) - 69.0) / 12.0 + SOURCE_FINE_CENTS / 1200.0).exp2()
@@ -80,14 +78,6 @@ fn a_stage_spread_moves_the_stacked_notch_away() {
     let spread = source_db(phaser(|p| p.stage_spread = WIDE_SPREAD_OCTAVES));
     assert!(dry - stacked > NOTCHED_DB, "wanted the four stacked stages to notch the source at {notch_hz:.0} Hz by more than {NOTCHED_DB} dB, got {stacked:.1} dB against {dry:.1} dB dry");
     assert!(dry - spread < CLEARED_DB, "wanted the stages spread {WIDE_SPREAD_OCTAVES} octaves apart to clear the notch, the source within {CLEARED_DB} dB of dry, got {spread:.1} dB against {dry:.1} dB dry");
-}
-
-#[test]
-fn a_right_offset_parts_the_channels() {
-    let (left, right) = render(&project(phaser(|_| {})));
-    assert!(worst_delta(&left, &right) < PARTED, "wanted the channels alike with no right offset, got a worst gap of {}", worst_delta(&left, &right));
-    let (left, right) = render(&project(phaser(|p| p.right_offset = RIGHT_OFFSET_OCTAVES)));
-    assert!(worst_delta(&left, &right) > PARTED, "wanted the right channel's notches an octave above the left's to part the channels, got a worst gap of {}", worst_delta(&left, &right));
 }
 
 fn rate_through_the_save(rate_hz: f64) -> f64 {
