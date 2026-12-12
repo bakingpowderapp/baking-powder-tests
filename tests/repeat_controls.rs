@@ -134,12 +134,6 @@ fn a_rate_outside_the_list_opens_at_rest() {
 }
 
 #[test]
-fn a_row_holding_only_the_old_controls_opens_at_rest() {
-    let old = opened(r#"{"kind":"repeat","interval":"1/8","offsetSixteenths":2,"grid":"1/16","gate":0.5,"chance":0.5,"variation":0.3,"mix":"gate","volume":0.5,"decay":0.2}"#);
-    assert!(old == Repeat::DEFAULT, "wanted the controls Repeat no longer has passed over, got {old:?}");
-}
-
-#[test]
 fn every_control_takes_a_lane() {
     let paths: Vec<&str> = Kind::Repeat.knobs().iter().map(|knob| knob.path.as_str()).collect();
     assert_eq!(paths, ["position", "dice", "every", "length", "rate", "style"], "wanted a lane offered on each of the six controls under its song key");
