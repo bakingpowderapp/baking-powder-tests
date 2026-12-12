@@ -1,6 +1,6 @@
 use bp::arp::Arp;
 use bp::audio::{Audio, Tail};
-use bp::fx::{Beat, Clock, Effect, Slot};
+use bp::fx::{Beat, Clock, Effect, Kind, Net, Slot};
 use bp::json;
 use bp::project::{Clip, DEFAULT_BPM, Host, Project, Row, TICKS_PER_BEAT, Track, VELOCITY};
 use bp::wav::Wave;
@@ -33,6 +33,18 @@ const KEY_BLOCKS: usize = 400;
 const SOURCE: usize = 0;
 const KEYED: usize = 1;
 const PATHS: [Path; 2] = [Path::Live, Path::Export];
+const BURST_NAME: &str = "burst.wav";
+const BURST_HZ: f64 = 1_000.0;
+const BURST_SECONDS: f64 = 0.05;
+const ECHO_MS: f64 = 3_000.0;
+const ECHO_TRIM_DB: f64 = 12.0;
+const RAISED_DB: f32 = 12.0;
+const ECHOES_SECONDS: f64 = 8.5;
+const SECOND_ECHO_SECONDS: f64 = 6.0;
+const POISONED: [usize; 3] = [17, 18, 100];
+const POISON_BLOCKS: usize = 4;
+const RUNAWAY_BLOCKS: usize = 40;
+const RUNAWAY: f32 = 100.0;
 const TRACK: Host = Host::Track(0);
 const RETURN: Host = Host::Send(0);
 const HOSTS: [Host; 3] = [TRACK, RETURN, Host::Master];
@@ -98,8 +110,12 @@ fn swept(host: Host, rows: &[Row], after: &[Row]) -> Project {
     project
 }
 
+fn utility(gain_db: f32) -> Row {
+    row(&format!(r#"{{"kind":"utility","gainDb":{gain_db}}}"#))
+}
+
 fn lower() -> Row {
-    row(&format!(r#"{{"kind":"utility","gainDb":{}}}"#, -LOWER_DB))
+    utility(-LOWER_DB)
 }
 
 fn lowered() -> Vec<Row> {
@@ -257,4 +273,90 @@ fn a_row_under_the_line_plays_sample_for_sample_as_it_runs_alone() {
         }
     }
     assert!(apart.is_empty(), "wanted a bell lifting a full-scale sweep past full scale but under the line to play on a track, a return and the master exactly as Effect runs it alone, got:\n{}", apart.join("\n"));
+}
+
+fn burst() -> Arc<Wave> {
+    let pcm = (0..(BURST_SECONDS * SAMPLE_RATE) as usize).map(|frame| ((TAU * BURST_HZ * frame as f64 / SAMPLE_RATE).sin() * f64::from(i16::MAX)).round() as i16).collect();
+    Arc::new(Wave::sound(String::from(BURST_NAME), SAMPLE_RATE, 1, pcm))
+}
+
+fn burst_into(rows: &[Row], after: &[Row]) -> Project {
+    let mut project = Project::new();
+    project.tracks.truncate(1);
+    let mut track = Track::audio();
+    track.clips.push(Clip::audio(LEAD_BEATS * TICKS_PER_BEAT, TICKS_PER_BEAT, String::from("burst"), String::from(BURST_NAME)));
+    track.rack = rows.to_vec();
+    project.tracks[0] = track;
+    project.rack_mut(Host::Master).extend_from_slice(after);
+    project
+}
+
+fn echoing() -> Row {
+    row(&format!(r#"{{"kind":"delay","mode":"clean","leftTimeMs":{ECHO_MS},"rightTimeMs":{ECHO_MS},"feedback":1,"drive":0,"width":1,"wetTrimDb":{ECHO_TRIM_DB}}}"#))
+}
+
+#[test]
+fn a_hot_echo_seconds_after_its_input_plays_sample_for_sample_as_the_delay_alone() {
+    let waves = [burst()];
+    let frames = (ECHOES_SECONDS * SAMPLE_RATE) as usize;
+    let input = live(&burst_into(&[], &[]), &waves, frames);
+    let raised = through(utility(RAISED_DB), &input);
+    let echoed = through(echoing(), &raised);
+    let wanted = through(lower(), &through(lower(), &echoed));
+    let input_db = db(loudest(&raised));
+    let late = (f64::from(LEAD_BEATS) * FRAMES_PER_BEAT / SAMPLE_RATE + SECOND_ECHO_SECONDS) * SAMPLE_RATE;
+    let echo_db = db(loudest(&[echoed[0][late as usize..].to_vec(), echoed[1][late as usize..].to_vec()]));
+    let short_hold_db = FLOOR_DBFS.max(input_db + HEADROOM_DB - 3.0 * SECOND_ECHO_SECONDS as f32);
+    assert!(echo_db > short_hold_db + SHOULDER_DB, "wanted the Delay's second echo, {SECOND_ECHO_SECONDS} s after a {input_db:+.1} dBFS burst, at {echo_db:+.1} dBFS, over the {short_hold_db:+.1} dBFS a net holding its input for only 20 ms would allow");
+    let heard = live(&burst_into(&[utility(RAISED_DB), echoing()], &[lower(), lower()]), &waves, frames);
+    let apart: Vec<String> = (0..2).filter_map(|side| heard[side].iter().zip(&wanted[side]).position(|(got, want)| got != want).map(|at| format!("side {side} from {:.3} s: {} against {}", at as f64 / SAMPLE_RATE, heard[side][at], wanted[side][at]))).collect();
+    assert!(apart.is_empty(), "wanted a Delay whose echoes of a {input_db:+.1} dBFS burst ring at {echo_db:+.1} dBFS seconds later to play through the engine exactly as it runs alone, got:\n{}", apart.join("\n"));
+}
+
+fn tone_block(at: usize) -> Stereo {
+    let side: Vec<f32> = (at * BLOCK..(at + 1) * BLOCK).map(|frame| (TAU * BURST_HZ * frame as f64 / SAMPLE_RATE).sin() as f32).collect();
+    [side.clone(), side]
+}
+
+#[test]
+fn a_non_finite_sample_out_of_a_row_becomes_silence_and_the_net_keeps_riding() {
+    let slot = Slot::new(Kind::Utility);
+    let mut unit = Effect::new(Kind::Utility, SAMPLE_RATE, BLOCK);
+    let mut alone = Effect::new(Kind::Utility, SAMPLE_RATE, BLOCK);
+    let mut net = Net::new(SAMPLE_RATE, BLOCK, &unit);
+    let clock = |at: usize| Clock { sample_rate: SAMPLE_RATE, bpm: DEFAULT_BPM, beat: Some(Beat { anchor: 0.0, since: (at * BLOCK) as i64, frames_per_beat: FRAMES_PER_BEAT }) };
+    let mut apart = Vec::new();
+    for at in 0..POISON_BLOCKS {
+        let [mut l, mut r] = tone_block(at);
+        let [mut wanted_l, mut wanted_r] = tone_block(at);
+        alone.process(&mut wanted_l, &mut wanted_r, &slot, &clock(at));
+        net.guard(&slot, &mut unit, &mut l, &mut r, |unit, l, r| {
+            unit.process(l, r, &slot, &clock(at));
+            l[POISONED[0]] = f32::NAN;
+            r[POISONED[1]] = f32::INFINITY;
+            l[POISONED[2]] = f32::NEG_INFINITY;
+            r[POISONED[2]] = f32::NAN;
+        });
+        for (side, got, wanted) in [(0, &l, &wanted_l), (1, &r, &wanted_r)] {
+            for (frame, (got, want)) in got.iter().zip(wanted).enumerate() {
+                let poisoned = (side, frame) == (0, POISONED[0]) || (side, frame) == (1, POISONED[1]) || frame == POISONED[2];
+                let expected = if poisoned { 0.0 } else { *want };
+                if got.to_bits() != expected.to_bits() {
+                    apart.push(format!("block {at} side {side} frame {frame}: {got} against {expected}"));
+                }
+            }
+        }
+    }
+    assert!(apart.is_empty(), "wanted NaN and infinite samples out of a row turned to silence and every other sample left as the row played it, got:\n{}", apart.join("\n"));
+    let top = gain(top_dbfs(0.0));
+    let mut loudest_late = 0.0f32;
+    for at in POISON_BLOCKS..POISON_BLOCKS + RUNAWAY_BLOCKS {
+        let [mut l, mut r] = tone_block(at);
+        net.guard(&slot, &mut unit, &mut l, &mut r, |unit, l, r| {
+            unit.process(l, r, &slot, &clock(at));
+            l.iter_mut().chain(r.iter_mut()).for_each(|x| *x *= RUNAWAY);
+        });
+        loudest_late = loudest_late.max(loudest(&[l, r]));
+    }
+    assert!(loudest_late <= top, "wanted the net, after NaN and infinite samples, still to hold a full-scale tone pushed {:+.0} dB at the line's top, {:+.2} dBFS, got {:+.2} dBFS", db(RUNAWAY), db(top), db(loudest_late));
 }
