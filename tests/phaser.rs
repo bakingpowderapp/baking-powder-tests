@@ -746,6 +746,23 @@ fn the_second_phaser_cells_are_offered_only_in_series_where_they_move_the_sound(
 }
 
 #[test]
+fn clamp_is_offered_only_with_spacing_where_it_moves_the_sound() {
+    let input = noise(NOISE_SECONDS);
+    for spacing in [0.0, 2.0] {
+        let base = one_stage(deep(PhaserStage { stage_spread: spacing, ..PhaserStage::DEFAULT }));
+        let clamped = one_stage(deep(PhaserStage { stage_spread: spacing, stage_clamp: true, ..PhaserStage::DEFAULT }));
+        let delta = worst_delta(&played(&clamped, &input)[0], &played(&base, &input)[0]);
+        let spaced = spacing > 0.0;
+        assert_eq!(offered(&base, "PHASER 1", "STAGE CLAMP"), spaced, "wanted CLAMP offered {spaced} at SPACING {spacing} octaves");
+        if spaced {
+            assert!(delta > MOVED_DELTA, "wanted CLAMP to move the sound at SPACING {spacing} octaves, worst delta {delta}");
+        } else {
+            assert!(delta < SILENT_DELTA, "wanted CLAMP to leave the sound alone at SPACING 0, worst delta {delta}");
+        }
+    }
+}
+
+#[test]
 fn changing_stages_or_routing_mid_play_glides_over_ten_milliseconds_without_a_click() {
     let at = (0.25 * SAMPLE_RATE) as usize / BLOCK * BLOCK;
     let fade = (0.01 * SAMPLE_RATE) as usize;

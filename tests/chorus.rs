@@ -816,7 +816,7 @@ fn each_mode_specific_chorus_control_is_offered_exactly_where_it_moves_the_sound
     ];
     type Moved = fn(&mut ChorusStage);
     type Shown = fn(bool, bool, f64, f64) -> bool;
-    let controls: [(&str, Moved, Shown); 9] = [
+    let controls: [(&str, Moved, Shown); 10] = [
         ("FAST", |s| s.fast_mix = if s.fast_mix > 0.5 { 0.1 } else { 0.9 }, |ensemble, dual, _, _| ensemble && !dual),
         ("FAST RATIO", |s| s.fast_ratio = 20.0, |ensemble, dual, _, fast| ensemble && !dual && fast > 0.0),
         ("FAST FLOOR", |s| s.fast_floor_hz = 15.0, |ensemble, dual, _, fast| ensemble && !dual && fast > 0.0),
@@ -826,6 +826,7 @@ fn each_mode_specific_chorus_control_is_offered_exactly_where_it_moves_the_sound
         ("FAR CENTER", |s| s.far_center_ms = if s.far_center_ms > 0.0 { 45.0 } else { 20.0 }, |ensemble, _, _, _| !ensemble),
         ("FAR PHASE", |s| s.far_phase = 0.1, |ensemble, _, far, _| !ensemble && far > 0.0),
         ("PAIR LEVEL", |s| s.pair_level = 0.3, |ensemble, dual, far, _| dual || (!ensemble && far > 0.0)),
+        ("DUAL", |s| s.dual = !s.dual, |ensemble, _, far, _| ensemble || far == 0.0),
     ];
     let input = noise(NOISE_SECONDS);
     let mut wrong = Vec::new();
