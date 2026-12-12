@@ -4,7 +4,7 @@ use support::{BLOCK, SAMPLE_RATE, peak_of};
 const BPM: f64 = 120.0;
 const TONE_HZ: f64 = 440.0;
 const LEVEL: f32 = 0.5;
-const SETTLE: usize = 200;
+const SETTLE: usize = 100;
 const LISTEN: usize = 50;
 const FLOOR: f32 = 1e-9;
 
@@ -69,7 +69,7 @@ fn non_finite_input_is_contained() {
         let out = process(&mut effect, &Slot::new(kind), &input);
         let tail = &out[out.len() - BLOCK * LISTEN..];
         if tail.iter().any(|sample| !sample.is_finite()) {
-            return Some(String::from("still non-finite a second after the burst"));
+            return Some(String::from("still non-finite half a second after the burst"));
         }
         let peak = peak_of(tail);
         (peak < 0.05).then(|| format!("tone lost after the burst, peak {peak}"))
