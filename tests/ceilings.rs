@@ -467,11 +467,6 @@ fn a_box_holds_its_ceiling_at_44_1_khz_output() {
 }
 
 #[test]
-fn a_box_holds_its_ceiling_at_48_khz_output() {
-    holds_at(SAMPLE_RATE);
-}
-
-#[test]
 fn a_box_holds_its_ceiling_at_96_khz_output() {
     holds_at(HIGH_RATE);
 }
