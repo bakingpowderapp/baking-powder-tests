@@ -23,6 +23,8 @@ const QUIET: f32 = 0.125;
 const LOW: f32 = 0.25;
 const HALF_SCALE: f32 = 0.5;
 const CHAR: &str = "Effects/Freak/Char.json";
+const RASP: &str = "Effects/Freak/Rasp.json";
+const OVERSHOOTING: [&str; 2] = [CHAR, RASP];
 const FNV_OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
 const FNV_PRIME: u64 = 0x0000_0100_0000_01b3;
 const TOPLESS: [Curve; 3] = [Curve::HalfRect, Curve::FullRect, Curve::Limit];
@@ -200,12 +202,12 @@ fn under_the_top() -> Vec<(String, Slot, Input, f32)> {
     let mild = Setting { drive_db: 0.0, bias: 0.0, times: 1, input_db: 0.0, oversample: true };
     let curves = Curve::ALL.iter().flat_map(|&curve| [Input::Tone, Input::Burst].map(|input| (format!("{} at DRIVE 0 dB on {input:?} at {quiet}", curve.name()), band(curve, mild), input, QUIET)));
     let pushed = TOPPED.into_iter().flat_map(|curve| hardest().into_iter().map(move |setting| (format!("{} at {setting:?} on a full-scale Tone", curve.name()), band(curve, setting), Input::Tone, 1.0)));
-    let factory = freak_rows().into_iter().filter(|(name, _)| name != CHAR).flat_map(|(name, slot)| [Input::Tone, Input::Burst].map(|input| (format!("{name} on {input:?} at {low}"), slot.clone(), input, LOW)));
+    let factory = freak_rows().into_iter().filter(|(name, _)| !OVERSHOOTING.contains(&name.as_str())).flat_map(|(name, slot)| [Input::Tone, Input::Burst].map(|input| (format!("{name} on {input:?} at {low}"), slot.clone(), input, LOW)));
     curves.chain(pushed).chain(factory).collect()
 }
 
 #[test]
-fn every_curve_under_its_top_and_every_freak_preset_but_char_render_as_before() {
+fn every_curve_under_its_top_and_every_freak_preset_but_char_and_rasp_render_as_before() {
     let cases = under_the_top();
     let hashes = side_by_side(&cases, |(_, slot, input, level)| fingerprint(&played(slot, &fed(*input, *level))));
     let changed: Vec<String> = cases
@@ -214,7 +216,7 @@ fn every_curve_under_its_top_and_every_freak_preset_but_char_render_as_before() 
         .filter(|((label, _, _, _), got)| UNDER_THE_TOP_BEFORE_IT.iter().find(|(listed, _)| listed == label).is_none_or(|(_, wanted)| wanted != got))
         .map(|((label, _, _, _), got)| format!("    (\"{label}\", {got:#018x}),"))
         .collect();
-    assert!(changed.is_empty(), "wanted every curve fed under its top, every curve that always had a top at its hardest, and every Freak preset but Char to render as they did before the top, got these, as fixture lines:\n{}", changed.join("\n"));
+    assert!(changed.is_empty(), "wanted every curve fed under its top, every curve that always had a top at its hardest, and every Freak preset but Char and Rasp, whose Limit bands overshot, to render as they did before the top, got these, as fixture lines:\n{}", changed.join("\n"));
 }
 
 #[test]
@@ -223,5 +225,17 @@ fn char_whose_limit_takes_36_db_of_head_drive_now_tops_its_onsets_at_full_scale(
     for input in [Input::Burst, Input::Tone] {
         let peak = loudest(&played(&char, &fed(input, HALF_SCALE)));
         assert!(peak <= PLUS_ONE_DB, "wanted Char on a {input:?} at -6 dBFS to hold its onsets under +1 dBFS, got {:+.2} dBFS", db(peak));
+    }
+}
+
+#[test]
+fn rasps_lifted_limit_band_tops_its_onset_at_full_scale() {
+    let lifted = FreakBand { curve: Some(Curve::Limit), drive_db: 8.65, threshold_db: -19.9, lift: 0.817, range_db: 47.0, release_ms: 67.0, linked: false, ..FreakBand::DEFAULT };
+    let mut freak = Freak { band_count: 1, oversample: false, ..Freak::DEFAULT };
+    freak.bands[0] = lifted;
+    let slot = Slot { wet: 1.0, params: Params::Freak(freak), ..Slot::new(Kind::Freak) };
+    for level in [LOW, HALF_SCALE] {
+        let peak = loudest(&played(&slot, &fed(Input::Tone, level)));
+        assert!(peak <= PLUS_ONE_DB, "wanted Rasp's low band, a Limit lifting quiet input up to 47 dB, to top the onset of a tone at {:+.0} dBFS under +1 dBFS before its follower catches up, got {:+.2} dBFS", db(level), db(peak));
     }
 }
