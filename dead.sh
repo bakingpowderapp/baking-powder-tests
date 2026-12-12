@@ -155,8 +155,8 @@ for f in mac/src/*.rs; do
     esac
 done
 perl -pi -e 's/\bcrate::/crate::shell::/g; s/\bbp::/crate::/g' "$merged/src/shell/"*.rs
-find "$merged/src/fx" -name '*.rs' -print0 | xargs -0 perl -pi -e 's/(?<!\$)\bcrate::/crate::fx::/g; s/\bsdk::/crate::/g'
-find "$merged/src/core" -name '*.rs' -print0 | xargs -0 perl -pi -e 's/(?<!\$)\bcrate::/crate::core::/g; s/\bsdk::/crate::/g'
+find "$merged/src/fx" -name '*.rs' -print0 | xargs -0 perl -pi -e 's/\bcrate::/crate::fx::/g; s/\bsdk::/crate::/g'
+find "$merged/src/core" -name '*.rs' -print0 | xargs -0 perl -pi -e 's/\bcrate::/crate::core::/g; s/\bsdk::/crate::/g'
 find "$merged/src" \( -path "$merged/src/fx" -o -path "$merged/src/core" -o -path "$merged/src/shell" \) -prune -o -name '*.rs' -print0 | xargs -0 perl -pi -e 's/\bsdk::/crate::/g; s/\bcoresynth::/crate::core::/g; s/(?<![\w:])fx::/crate::fx::/g'
 find "$merged/src" -name '*.rs' -print0 | xargs -0 perl -pi -e 's/^(\s*)pub mod /$1pub(crate) mod /'
 output=$(cd "$merged" && cargo check --quiet --message-format=short 2>&1)
