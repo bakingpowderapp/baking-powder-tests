@@ -1,7 +1,7 @@
 use bp::factory::PRESETS;
 use bp::fx::params::{Reverb, Tank};
 use bp::fx::{Beat, Clock, Effect, Kind, Params, Slot};
-use bp::json;
+use bp::json::{self, Json};
 use std::f64::consts::TAU;
 use std::num::NonZeroUsize;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -36,7 +36,7 @@ const SEED: u64 = 0x5EED_0000_0000_0019;
 const FNV_OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
 const FNV_PRIME: u64 = 0x0000_0100_0000_01b3;
 
-const RENDERED_BEFORE_THE_BOUND: [(&str, u64); 13] = [
+const RENDERED_BEFORE_THE_BOUND: [(&str, u64); 21] = [
     ("Effects/Reverb/Alcove.json", 0x6378ac2c01aed64a),
     ("Effects/Reverb/Atrium.json", 0x620e33121a6a5c65),
     ("Effects/Reverb/Booth.json", 0x158dcc8b7d1fd081),
@@ -46,6 +46,14 @@ const RENDERED_BEFORE_THE_BOUND: [(&str, u64); 13] = [
     ("Effects/Reverb/Slab.json", 0x541a2e2dcca883a9),
     ("Effects/Reverb/Tin.json", 0xfdc0acb7d4403f3f),
     ("Effects/Reverb/Vault.json", 0xbd294b4adad9c351),
+    ("Instruments/Basses/Churn.json", 0xf0f2c9fb113e017f),
+    ("Instruments/Drums/Clap/Arena.json", 0xb1ae1403b1eaa805),
+    ("Instruments/Drums/Clap/Snap.json", 0xfb72a1396648e999),
+    ("Instruments/Drums/Hats/Open/Glint.json", 0x8fa2f170f8579a0a),
+    ("Instruments/Drums/Hats/Open/Sizzle.json", 0xdd7e5123040e2ad5),
+    ("Instruments/Drums/Snare/Neon.json", 0x8fe6c562b7b2c545),
+    ("Instruments/Plucks/Souris.json", 0xb51d55be621cc895),
+    ("Instruments/Plucks/Souris II.json", 0x2cc06399d2ba59de),
     ("the default Plate", 0x006b45de68c47057),
     ("the default Hall", 0xbd40187b3210f010),
     ("a Plate at SHIMMER 50% and DECAY 10 s", 0xa6ba3a7f176cc201),
@@ -241,37 +249,55 @@ fn fingerprint(heard: &Stereo, hash: u64) -> u64 {
     heard[0].iter().chain(&heard[1]).flat_map(|sample| sample.to_bits().to_le_bytes()).fold(hash, |hash, byte| (hash ^ u64::from(byte)).wrapping_mul(FNV_PRIME))
 }
 
-fn under_the_bound() -> Vec<(String, Reverb)> {
-    let factory = PRESETS.iter().filter(|(name, _)| name.starts_with("Effects/Reverb/")).map(|(name, text)| {
-        let json = json::parse(text).unwrap_or_else(|| panic!("wanted {name} to parse"));
-        match Slot::from_json(&json).unwrap_or_else(|| panic!("wanted {name} to read as a row")).params {
-            Params::Reverb(reverb) => (String::from(*name), reverb),
-            _ => panic!("wanted {name} to be a Reverb row"),
+fn reverbs_in(json: &Json, found: &mut Vec<Slot>) {
+    match json {
+        Json::Object(entries) => {
+            if json.get("kind").and_then(Json::as_str) == Some(Kind::Reverb.name()) {
+                found.extend(Slot::from_json(json));
+            }
+            entries.iter().for_each(|(_, value)| reverbs_in(value, found));
         }
+        Json::Array(items) => items.iter().for_each(|item| reverbs_in(item, found)),
+        _ => {}
+    }
+}
+
+fn under_the_bound() -> Vec<(String, Vec<Reverb>)> {
+    let factory = PRESETS.iter().filter(|(name, _)| RENDERED_BEFORE_THE_BOUND.iter().any(|(listed, _)| listed == name) || name.starts_with("Effects/Reverb/")).map(|(name, text)| {
+        let mut found = Vec::new();
+        reverbs_in(&json::parse(text).unwrap_or_else(|| panic!("wanted {name} to parse")), &mut found);
+        let rows = found
+            .into_iter()
+            .map(|slot| match slot.params {
+                Params::Reverb(reverb) => reverb,
+                _ => panic!("wanted {name}'s reverb rows to read as Reverb rows"),
+            })
+            .collect();
+        (String::from(*name), rows)
     });
     let plain = [
-        (String::from("the default Plate"), Reverb::DEFAULT),
-        (String::from("the default Hall"), Reverb { tank: Tank::Hall, ..Reverb::DEFAULT }),
-        (String::from("a Plate at SHIMMER 50% and DECAY 10 s"), shimmering(Tank::Plate, HALF_SHIMMER, SHORTER_STILL)),
-        (String::from("a Plate at DECAY 60 s"), long(Tank::Plate)),
+        (String::from("the default Plate"), vec![Reverb::DEFAULT]),
+        (String::from("the default Hall"), vec![Reverb { tank: Tank::Hall, ..Reverb::DEFAULT }]),
+        (String::from("a Plate at SHIMMER 50% and DECAY 10 s"), vec![shimmering(Tank::Plate, HALF_SHIMMER, SHORTER_STILL)]),
+        (String::from("a Plate at DECAY 60 s"), vec![long(Tank::Plate)]),
     ];
     factory.chain(plain).collect()
 }
 
-fn rendered(reverb: &Reverb) -> u64 {
+fn rendered(rows: &[Reverb]) -> u64 {
     let inputs = [(Input::Click, 0.0), (Input::Burst, 0.0), (Input::Chord, 0.0), (Input::Burst, HOT_DBFS)];
-    inputs.into_iter().fold(FNV_OFFSET, |hash, (input, dbfs)| fingerprint(&played(&slot(*reverb), &fed(input, dbfs, RENDER_SECONDS)), hash))
+    rows.iter().flat_map(|reverb| inputs.map(|(input, dbfs)| (*reverb, input, dbfs))).fold(FNV_OFFSET, |hash, (reverb, input, dbfs)| fingerprint(&played(&slot(reverb), &fed(input, dbfs, RENDER_SECONDS)), hash))
 }
 
 #[test]
-fn every_reverb_preset_and_plain_tanks_render_as_they_did_before_the_bound() {
+fn every_reverb_preset_those_of_eight_instruments_and_plain_tanks_render_as_they_did_before_the_bound() {
     let cases = under_the_bound();
-    let hashes = side_by_side(&cases, |(_, reverb)| rendered(reverb));
+    let hashes = side_by_side(&cases, |(_, rows)| rendered(rows));
     let changed: Vec<String> = cases
         .iter()
         .zip(hashes)
         .filter(|((label, _), got)| RENDERED_BEFORE_THE_BOUND.iter().find(|(listed, _)| listed == label).is_none_or(|(_, wanted)| wanted != got))
         .map(|((label, _), got)| format!("    (\"{label}\", {got:#018x}),"))
         .collect();
-    assert!(changed.is_empty(), "wanted every Reverb preset, at full wet on a full-scale click, noise burst and held chord and a burst at {HOT_DBFS:+.0} dBFS, the default Plate and Hall, and a Plate at DECAY 60 s or at SHIMMER 50% and DECAY 10 s, to render bit for bit as before the bound, got these, as fixture lines:\n{}", changed.join("\n"));
+    assert!(changed.is_empty(), "wanted every Reverb preset and the Reverb rows of the instruments no other test hashes, at full wet on a full-scale click, noise burst and held chord and a burst at {HOT_DBFS:+.0} dBFS, the default Plate and Hall, and a Plate at DECAY 60 s or at SHIMMER 50% and DECAY 10 s, to render bit for bit as before the bound, got these, as fixture lines:\n{}", changed.join("\n"));
 }
