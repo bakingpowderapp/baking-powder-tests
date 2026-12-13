@@ -27,7 +27,7 @@ fn group(name: &str, folded: bool) -> Track {
 fn open(tracks: Vec<Track>, selected: usize) -> App {
     let mut project = Project::new();
     project.tracks = tracks;
-    let session = format!("{{\"project\":{},\"automation\":false,\"keyboard\":false,\"palette\":false,\"selected\":{selected}}}", project.to_json().write());
+    let session = format!("{{\"project\":{},\"keyboard\":false,\"palette\":false,\"selected\":{selected}}}", project.to_json().write());
     let mut app = App::new();
     assert!(app.resume(&session), "wanted the session to resume");
     app.draw(WIDTH, HEIGHT);

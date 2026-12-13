@@ -28,7 +28,7 @@ fn open() -> (App, Renderer) {
     let mut project = Project::new();
     project.tracks[0].rack = vec![midi(Arp::DEFAULT), Row::Core(core_layer(1.0, patch))];
     project.tracks[0].clips.push(Clip { start: 0, length: BEATS * TICKS_PER_BEAT, label: String::from("held"), notes: vec![Note { pitch: 60, start: 0.0, length: BEATS as f32, velocity: VELOCITY, articulation: Articulation::PLAIN }], file: None });
-    let session = format!("{{\"project\":{},\"automation\":false,\"keyboard\":false,\"palette\":false}}", project.to_json().write());
+    let session = format!("{{\"project\":{},\"keyboard\":false,\"palette\":false}}", project.to_json().write());
     let mut app = App::new();
     app.resume(&session);
     let renderer = app.audio_started(SAMPLE_RATE, BLOCK, BLOCK as u32);

@@ -27,7 +27,7 @@ fn playing(sends: &[(usize, f32)], state: &str) -> (App, Renderer) {
     for &(send, level) in sends {
         project.tracks[0].sends[send] = level;
     }
-    let session = format!("{{\"project\":{},\"automation\":false,\"keyboard\":false,\"palette\":false{state}}}", project.to_json().write());
+    let session = format!("{{\"project\":{},\"keyboard\":false,\"palette\":false{state}}}", project.to_json().write());
     let mut app = App::new();
     assert!(app.resume(&session), "wanted the session to resume");
     let mut renderer = app.audio_started(SAMPLE_RATE, MAX_FRAMES, BLOCK as u32);

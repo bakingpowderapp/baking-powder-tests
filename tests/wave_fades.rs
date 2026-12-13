@@ -43,7 +43,7 @@ fn loaded(clips: Vec<Clip>, picked: &[i32]) -> App {
     project.tracks[0].clips = clips;
     let picks: Vec<String> = picked.iter().map(|beat| format!("[0,{beat}]")).collect();
     let aside = if picked.is_empty() { "spectrum" } else { "wave" };
-    let session = format!("{{\"project\":{},\"keyboard\":false,\"palette\":false,\"automation\":false,\"beat_w\":120,\"aside\":\"{aside}\",\"picked\":[{}],\"origins\":[{{\"name\":\"{NAME}\",\"from\":\"{PATH}\"}}]}}", project.to_json().write(), picks.join(","));
+    let session = format!("{{\"project\":{},\"keyboard\":false,\"palette\":false,\"beat_w\":120,\"aside\":\"{aside}\",\"picked\":[{}],\"origins\":[{{\"name\":\"{NAME}\",\"from\":\"{PATH}\"}}]}}", project.to_json().write(), picks.join(","));
     let mut app = App::new();
     app.resume(&session);
     loop {

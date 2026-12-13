@@ -25,7 +25,7 @@ fn project() -> Project {
 
 fn open(follow: Option<bool>) -> App {
     let setting = follow.map_or(String::new(), |on| format!(",\"follow\":{on}"));
-    let session = format!("{{\"project\":{},\"automation\":false,\"keyboard\":false,\"palette\":false{setting}}}", project().to_json().write());
+    let session = format!("{{\"project\":{},\"keyboard\":false,\"palette\":false{setting}}}", project().to_json().write());
     let mut app = App::new();
     app.resume(&session);
     app

@@ -51,7 +51,7 @@ fn latent() -> Project {
 }
 
 fn resumed(project: &Project) -> (App, Renderer) {
-    let session = format!("{{\"project\":{},\"automation\":false,\"keyboard\":false,\"palette\":false}}", project.to_json().write());
+    let session = format!("{{\"project\":{},\"keyboard\":false,\"palette\":false}}", project.to_json().write());
     let mut app = App::new();
     assert!(app.resume(&session), "wanted the session to resume");
     let renderer = app.audio_started(SAMPLE_RATE, BLOCK, BLOCK as u32);

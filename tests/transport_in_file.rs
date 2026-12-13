@@ -25,7 +25,7 @@ const WRAPPED_BEATS: usize = 2;
 type Transport = (Option<f64>, Option<f64>, Option<f64>);
 
 fn resumed(extra: &str) -> App {
-    let session = format!("{{\"project\":{},\"automation\":false,\"keyboard\":false,\"palette\":false{extra}}}", Project::new().to_json().write());
+    let session = format!("{{\"project\":{},\"keyboard\":false,\"palette\":false{extra}}}", Project::new().to_json().write());
     let mut app = App::new();
     assert!(app.resume(&session), "wanted the session to resume");
     app.draw(WIDTH, HEIGHT);

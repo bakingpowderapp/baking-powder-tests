@@ -73,7 +73,7 @@ fn open() -> App {
     project.tracks[0].gain = HALF;
     project.tracks[0].sends[0] = HALF;
     project.tracks[0].clips.push(Clip { start: 0, length: BARS * TICKS_PER_BAR, label: String::from("take"), notes: Vec::new(), file: None });
-    let session = format!("{{\"project\":{},\"automation\":false,\"keyboard\":false,\"palette\":false,\"open\":{CORE_ROW}}}", project.to_json().write());
+    let session = format!("{{\"project\":{},\"keyboard\":false,\"palette\":false,\"open\":{CORE_ROW}}}", project.to_json().write());
     let mut app = App::new();
     app.resume(&session);
     painted(&mut app);

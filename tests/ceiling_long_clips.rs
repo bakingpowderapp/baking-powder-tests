@@ -107,7 +107,7 @@ fn open() -> Live {
 }
 
 fn open_with(ceilings: &[Ceiling]) -> Live {
-    let session = format!("{{\"project\":{},\"keyboard\":false,\"palette\":false,\"automation\":false,\"beat_w\":120,\"aside\":\"wave\",\"picked\":[[0,0]],\"origins\":[{{\"name\":\"{NAME}\",\"from\":\"{PATH}\"}}]}}", song(ceilings).to_json().write());
+    let session = format!("{{\"project\":{},\"keyboard\":false,\"palette\":false,\"beat_w\":120,\"aside\":\"wave\",\"picked\":[[0,0]],\"origins\":[{{\"name\":\"{NAME}\",\"from\":\"{PATH}\"}}]}}", song(ceilings).to_json().write());
     let mut app = resumed_reading(&session, file_bytes());
     let renderer = app.audio_started(SAMPLE_RATE, BLOCK, BLOCK as u32);
     painted(&mut app);

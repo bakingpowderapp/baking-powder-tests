@@ -230,7 +230,7 @@ fn the_file_writes_group_inside_and_folded_only_when_true() {
 
 fn session_with(project: &Project, picked: &[usize]) -> App {
     let picks: Vec<String> = picked.iter().map(usize::to_string).collect();
-    let session = format!("{{\"project\":{},\"automation\":false,\"keyboard\":false,\"palette\":false,\"picked_tracks\":[{}]}}", project.to_json().write(), picks.join(","));
+    let session = format!("{{\"project\":{},\"keyboard\":false,\"palette\":false,\"picked_tracks\":[{}]}}", project.to_json().write(), picks.join(","));
     let mut app = App::new();
     app.resume(&session);
     app.draw(WIDTH, HEIGHT);

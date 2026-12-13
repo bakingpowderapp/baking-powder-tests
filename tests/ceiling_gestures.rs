@@ -58,7 +58,7 @@ fn open() -> App {
     project.tracks.truncate(1);
     project.tracks[0] = Track::audio();
     project.tracks[0].clips = vec![Clip::audio(0, BEATS * TICKS_PER_BEAT, String::from(NAME), String::from(NAME))];
-    let session = format!("{{\"project\":{},\"keyboard\":false,\"palette\":false,\"automation\":false,\"beat_w\":120,\"aside\":\"spectrum\",\"origins\":[{{\"name\":\"{NAME}\",\"from\":\"{PATH}\"}}]}}", project.to_json().write());
+    let session = format!("{{\"project\":{},\"keyboard\":false,\"palette\":false,\"beat_w\":120,\"aside\":\"spectrum\",\"origins\":[{{\"name\":\"{NAME}\",\"from\":\"{PATH}\"}}]}}", project.to_json().write());
     let mut app = resumed_reading(&session, &wav(&vec![HELD; (FILE_SECONDS * f64::from(RATE)) as usize]));
     let (x, y) = centre(clip_block(&painted(&mut app)));
     app.event(Event::Down { x, y, clicks: 1 });

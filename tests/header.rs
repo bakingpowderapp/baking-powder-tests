@@ -41,7 +41,7 @@ fn open_serving() -> App {
 }
 
 fn open_with(settings: &str) -> App {
-    let session = format!("{{\"project\":{},\"automation\":false,\"keyboard\":false,\"palette\":false{settings}}}", Project::new().to_json().write());
+    let session = format!("{{\"project\":{},\"keyboard\":false,\"palette\":false{settings}}}", Project::new().to_json().write());
     let mut app = App::new();
     app.resume(&session);
     app
@@ -52,7 +52,7 @@ fn open_song(settings: &str, clip: bool) -> App {
     if clip {
         project.tracks[0].clips.push(Clip::chord(TICKS_PER_BEAT, String::new(), &CHORD));
     }
-    let session = format!("{{\"project\":{},\"automation\":false,\"keyboard\":false,\"palette\":false{settings}}}", project.to_json().write());
+    let session = format!("{{\"project\":{},\"keyboard\":false,\"palette\":false{settings}}}", project.to_json().write());
     let mut app = App::new();
     app.resume(&session);
     if clip {
@@ -292,7 +292,7 @@ fn lock_and_big_lit_side_by_side_are_divided_with_the_robot_hidden() {
 fn open_at(bpm: f64) -> App {
     let mut project = Project::new();
     project.bpm = bpm;
-    let session = format!("{{\"project\":{},\"automation\":false,\"keyboard\":false,\"palette\":false}}", project.to_json().write());
+    let session = format!("{{\"project\":{},\"keyboard\":false,\"palette\":false}}", project.to_json().write());
     let mut app = App::new();
     app.resume(&session);
     app

@@ -56,7 +56,7 @@ fn project() -> Project {
 }
 
 fn open() -> App {
-    let session = format!("{{\"project\":{},\"keyboard\":false,\"palette\":false,\"automation\":false,\"beat_w\":120,\"origins\":[{{\"name\":\"{NAME}\",\"from\":\"{PATH}\"}}]}}", project().to_json().write());
+    let session = format!("{{\"project\":{},\"keyboard\":false,\"palette\":false,\"beat_w\":120,\"origins\":[{{\"name\":\"{NAME}\",\"from\":\"{PATH}\"}}]}}", project().to_json().write());
     let mut app = App::new();
     app.resume(&session);
     loop {

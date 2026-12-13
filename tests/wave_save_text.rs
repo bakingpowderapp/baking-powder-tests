@@ -44,7 +44,7 @@ fn fresh() -> App {
 }
 
 fn open() -> App {
-    let session = format!("{{\"project\":{},\"keyboard\":false,\"palette\":false,\"automation\":false,\"beat_w\":120,\"origins\":[{{\"name\":\"{NAME}\",\"from\":\"{SOURCE}\"}}]}}", project().to_json().write());
+    let session = format!("{{\"project\":{},\"keyboard\":false,\"palette\":false,\"beat_w\":120,\"origins\":[{{\"name\":\"{NAME}\",\"from\":\"{SOURCE}\"}}]}}", project().to_json().write());
     let mut app = App::new();
     assert!(app.resume(&session), "wanted the session to resume");
     loop {

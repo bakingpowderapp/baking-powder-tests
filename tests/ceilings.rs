@@ -535,7 +535,7 @@ fn a_matched_clip_takes_the_boxes_as_far_into_its_own_sound() {
 }
 
 fn session(project: &Project, extra: &str) -> String {
-    format!("{{\"project\":{},\"keyboard\":false,\"palette\":false,\"automation\":false,\"beat_w\":120,\"origins\":[{{\"name\":\"{NAME}\",\"from\":\"{PATH}\"}}]{extra}}}", project.to_json().write())
+    format!("{{\"project\":{},\"keyboard\":false,\"palette\":false,\"beat_w\":120,\"origins\":[{{\"name\":\"{NAME}\",\"from\":\"{PATH}\"}}]{extra}}}", project.to_json().write())
 }
 
 fn app_with(project: &Project, extra: &str) -> App {

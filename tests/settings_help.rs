@@ -42,7 +42,7 @@ fn open_settings() -> App {
 }
 
 fn open_settings_with(settings: &str) -> App {
-    let session = format!("{{\"project\":{},\"automation\":false,\"keyboard\":false,\"palette\":false{settings}}}", Project::new().to_json().write());
+    let session = format!("{{\"project\":{},\"keyboard\":false,\"palette\":false{settings}}}", Project::new().to_json().write());
     let mut app = App::new();
     app.resume(&session);
     let file = file_button(&mut app);

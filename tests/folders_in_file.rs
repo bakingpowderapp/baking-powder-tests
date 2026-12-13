@@ -19,7 +19,7 @@ const MANUAL_ITEM_CENTRE: (i32, i32) = (404, 421);
 
 fn resumed(folders: &[&str], extra: &str) -> App {
     let listed: Vec<String> = folders.iter().map(|folder| format!("\"{folder}\"")).collect();
-    let session = format!("{{\"project\":{},\"automation\":false,\"keyboard\":false,\"palette\":false,\"folders\":[{}]{extra}}}", Project::new().to_json().write(), listed.join(","));
+    let session = format!("{{\"project\":{},\"keyboard\":false,\"palette\":false,\"folders\":[{}]{extra}}}", Project::new().to_json().write(), listed.join(","));
     let mut app = App::new();
     assert!(app.resume(&session), "wanted the session to resume");
     app.draw(WIDTH, HEIGHT);
