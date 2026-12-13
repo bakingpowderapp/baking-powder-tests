@@ -5,10 +5,10 @@ use bp::fx::params::{Freak, FreakSlope, Lookahead};
 use bp::fx::params::freak::Order;
 use bp::fx::{self, Kind, Slot};
 use bp::project::{Aim, Bus, Clip, Curve, LaneLfo, Node, Note, Project, Row, TICKS_PER_BAR, TICKS_PER_BEAT, Track, VELOCITY};
-use bp::wav::Wave;
+use bp::wav::{Depth, Wave};
 use std::sync::Arc;
 use std::{panic, thread};
-use support::{AUDIBLE, CORE_ROW, FRAMES_PER_BEAT, SAMPLE_RATE, core_layer, effect, half_wet, midi, peak_of};
+use support::{AUDIBLE, CORE_ROW, FRAMES_PER_BEAT, SAMPLE_RATE, core_layer, effect, half_wet, midi, pcm16, peak_of};
 
 const LEAD: usize = 1;
 const DRUMS: usize = 3;
@@ -122,7 +122,7 @@ fn hits() -> Arc<Wave> {
             pcm.push((noise * decay * 20_000.0).round() as i16);
         }
     }
-    Arc::new(Wave::sound(String::from(HITS), SAMPLE_RATE, 2, pcm))
+    Arc::new(Wave::sound(String::from(HITS), SAMPLE_RATE, 2, Depth::Pcm16, pcm16(pcm)))
 }
 
 fn project() -> Project {

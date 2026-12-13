@@ -1,8 +1,8 @@
 use bp::division::Division;
 use bp::face::{Faced, View};
 use bp::fx::params::bands::{Band, Bands};
-use bp::fx::params::chorus::{HighCut, LowCut};
-use bp::fx::params::{ChorusMode, ChorusShape, ChorusStage, Filter};
+use bp::fx::params::chorus::{LineFilter, WetFilter};
+use bp::fx::params::{ChorusMode, ChorusShape, ChorusStage, Filter, Pass, Slope};
 use bp::fx::{Beat, Clock, Effect, Kind, Params, Slot};
 use bp::json::{self, Json};
 use bp::project::Row;
@@ -278,8 +278,8 @@ fn a_new_chorus_row_is_one_band_on_at_full_wet_with_every_default() {
         fast_floor_hz: 6.0,
         spacing_ms: 3.0,
         feedback: 0.0,
-        filter1: LowCut { on: false, hz: 80.0, q: Filter::FLAT_Q },
-        filter2: HighCut { hz: 16_000.0 },
+        filter1: WetFilter { on: false, pass: Pass::High, slope: Slope::Twelve, hz: 80.0, resonant: true, q: Filter::FLAT_Q },
+        filter2: LineFilter { on: true, pass: Pass::Low, slope: Slope::Six, hz: 16_000.0 },
         width: 1.0,
         level: 0.85,
         trim_db: 0.0,
@@ -657,7 +657,7 @@ fn feedback_repeats_the_wet_at_multiples_of_center_up_to_a_bounded_share() {
 fn filter_one_is_an_optional_resonant_twelve_db_high_pass_on_the_wet() {
     let filtered = |on: bool, q: f64, hz: f64| {
         let input = tones(&[(hz, TONE)], TONE_SECONDS);
-        let stage = ChorusStage { filter1: LowCut { on, hz: SPLIT_HZ, q }, ..still() };
+        let stage = ChorusStage { filter1: WetFilter { on, hz: SPLIT_HZ, q, ..WetFilter::DEFAULT }, ..still() };
         level(&played(&wet_only(stage), &input)[0], hz) / level(&played(&wet_only(still()), &input)[0], hz)
     };
     let cuts: Vec<(f64, f64)> = [100.0, 250.0, 4000.0].into_iter().map(|hz| (hz, db(filtered(true, Filter::FLAT_Q, hz)))).collect();
@@ -665,9 +665,9 @@ fn filter_one_is_an_optional_resonant_twelve_db_high_pass_on_the_wet() {
     let peak = db(filtered(true, 4.0, SPLIT_HZ));
     assert!((11.0..13.0).contains(&peak), "wanted FILTER 1 at Q 4 to ring +12 dB at its 1 kHz cutoff, got {peak:+.2} dB");
     let input = tones(&[(100.0, TONE)], TONE_SECONDS);
-    let resting = played(&chorus(ChorusStage { filter1: LowCut { on: false, hz: SPLIT_HZ, q: 4.0 }, ..ChorusStage::DEFAULT }), &input);
+    let resting = played(&chorus(ChorusStage { filter1: WetFilter { on: false, hz: SPLIT_HZ, q: 4.0, ..WetFilter::DEFAULT }, ..ChorusStage::DEFAULT }), &input);
     assert!(first_frame_apart(&resting[0], &played(&chorus(ChorusStage::DEFAULT), &input)[0]).is_none(), "wanted FILTER 1 off, its cutoff and Q moved, to play as the default chorus");
-    let dry = played(&chorus(ChorusStage { filter1: LowCut { on: true, hz: SPLIT_HZ, q: Filter::FLAT_Q }, ..still() }), &input);
+    let dry = played(&chorus(ChorusStage { filter1: WetFilter { on: true, hz: SPLIT_HZ, q: Filter::FLAT_Q, ..WetFilter::DEFAULT }, ..still() }), &input);
     let kept = db(level(&dry[0], 100.0) / level(&input[0], 100.0));
     assert!(kept.abs() < 0.3, "wanted FILTER 1 to leave the dry whole, the 100 Hz input within 0.3 dB of itself, got {kept:+.2} dB");
 }
@@ -676,12 +676,12 @@ fn filter_one_is_an_optional_resonant_twelve_db_high_pass_on_the_wet() {
 fn filter_two_low_passes_the_wet_and_again_on_each_pass_round_the_loop() {
     let darkened = |hz: f64| {
         let input = tones(&[(hz, TONE)], TONE_SECONDS);
-        db(level(&played(&wet_only(ChorusStage { filter2: HighCut { hz: SPLIT_HZ }, ..still() }), &input)[0], hz) / level(&played(&wet_only(still()), &input)[0], hz))
+        db(level(&played(&wet_only(ChorusStage { filter2: LineFilter { hz: SPLIT_HZ, ..LineFilter::DEFAULT }, ..still() }), &input)[0], hz) / level(&played(&wet_only(still()), &input)[0], hz))
     };
     let (low, high) = (darkened(250.0), darkened(4000.0));
     assert!(low > -0.5 && (-14.0..-10.0).contains(&high), "wanted FILTER 2 at 1 kHz to darken the wet 6 dB an octave, near 0 at 250 Hz and about -12 at 4 kHz, got {low:+.2} and {high:+.2} dB");
     let pass_loss = |hz: f64| {
-        let out = played(&wet_only(ChorusStage { feedback: 1.0, center_ms: 10.0, filter2: HighCut { hz }, ..still() }), &click(40.0));
+        let out = played(&wet_only(ChorusStage { feedback: 1.0, center_ms: 10.0, filter2: LineFilter { hz, ..LineFilter::DEFAULT }, ..still() }), &click(40.0));
         let first = &out[0][frames_of(9.5)..frames_of(16.0)];
         let second = &out[0][frames_of(19.5)..frames_of(26.0)];
         let share = |samples: &[f32]| samples.iter().map(|&x| f64::from(x)).sum::<f64>();
@@ -712,7 +712,7 @@ fn crossfade_trades_dry_for_wet_at_equal_power() {
 #[test]
 fn wet_zero_passes_the_input_bit_for_bit() {
     let input = noise(0.2);
-    let busy = ChorusStage { mode: ChorusMode::Ensemble, dual: true, feedback: 1.0, filter1: LowCut { on: true, hz: 2000.0, q: 10.0 }, filter2: HighCut { hz: 500.0 }, width: 1.5, level: 1.2, ..ChorusStage::DEFAULT };
+    let busy = ChorusStage { mode: ChorusMode::Ensemble, dual: true, feedback: 1.0, filter1: WetFilter { on: true, hz: 2000.0, q: 10.0, ..WetFilter::DEFAULT }, filter2: LineFilter { hz: 500.0, ..LineFilter::DEFAULT }, width: 1.5, level: 1.2, ..ChorusStage::DEFAULT };
     let mut wrong = Vec::new();
     for crossfade in [false, true] {
         let stage = ChorusStage { crossfade, ..busy };

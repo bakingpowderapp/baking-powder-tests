@@ -3,9 +3,9 @@ use bp::audio::{Audio, Renderer};
 use bp::core::Params;
 use bp::division::Division;
 use bp::project::{Clip, Note, Project, Row, TICKS_PER_BEAT, Track, VELOCITY};
-use bp::wav::Wave;
+use bp::wav::{Depth, Wave};
 use std::sync::Arc;
-use support::{BLOCK, Onsets, SILENT, WITHIN, core_layer, midi};
+use support::{BLOCK, Onsets, SILENT, WITHIN, core_layer, midi, pcm16};
 
 const CD_RATE: i128 = 44_100;
 const STUDIO_RATE: i128 = 48_000;
@@ -221,7 +221,7 @@ fn bursts(beats: &[i128]) -> Track {
 
 fn burst() -> Arc<Wave> {
     let rate = CD_RATE as f64;
-    Arc::new(Wave::sound(String::from(BURST), rate, 1, vec![BURST_LEVEL; (BURST_SECONDS * rate) as usize]))
+    Arc::new(Wave::sound(String::from(BURST), rate, 1, Depth::Pcm16, pcm16(vec![BURST_LEVEL; (BURST_SECONDS * rate) as usize])))
 }
 
 fn song(pace: Pace, track: Track, metronome: bool) -> Project {

@@ -5,7 +5,7 @@ use bp::keyboard::Key;
 use bp::project::{Clip, Project, TICKS_PER_BEAT, Track};
 use bp::wav::Wave;
 use std::f64::consts::TAU;
-use support::{AUDIBLE, BLOCK, HEIGHT, SAMPLE_RATE, WIDTH, amplitude, frames, wav};
+use support::{AUDIBLE, BLOCK, HEIGHT, SAMPLE_RATE, WIDTH, amplitude, frames, pcm16, wav};
 
 const NAME: &str = "kick";
 const PASTED: &str = "kick 2";
@@ -222,7 +222,7 @@ impl Shell {
                 if self.marked().is_some() {
                     for (kick, wave) in kicks_of(&saved) {
                         let held = wave_in(&saved, &wave);
-                        assert!(held.as_ref().is_none_or(|pcm| *pcm == tone(KICKS[kick].1)), "wanted the {} track saved with its own kick or a link to it, got another sound embedded as {wave}", MARKS[kick]);
+                        assert!(held.as_ref().is_none_or(|pcm| *pcm == pcm16(tone(KICKS[kick].1))), "wanted the {} track saved with its own kick or a link to it, got another sound embedded as {wave}", MARKS[kick]);
                     }
                 }
                 String::from("save")
@@ -297,13 +297,13 @@ fn kicks_of(saved: &Json) -> Vec<(usize, String)> {
     tracks.iter().filter_map(kick).collect()
 }
 
-fn wave_in(saved: &Json, name: &str) -> Option<Vec<i16>> {
+fn wave_in(saved: &Json, name: &str) -> Option<Vec<f32>> {
     let waves = saved.get("waves").and_then(Json::as_array)?;
     let entry = waves.iter().find(|entry| entry.get("name").and_then(Json::as_str) == Some(name))?;
-    Wave::from_json(entry).map(|wave| wave.pcm.clone())
+    Wave::from_json(entry).map(|wave| wave.samples)
 }
 
-fn kick_in(saved: &Json) -> Option<Vec<i16>> {
+fn kick_in(saved: &Json) -> Option<Vec<f32>> {
     wave_in(saved, NAME)
 }
 
@@ -321,7 +321,7 @@ fn a_track_copied_in_one_song_sounds_and_saves_when_pasted_into_a_new_one() {
     shell.paste();
     shell.settle();
     assert_eq!(shell.heard(), vec![LOW], "wanted the pasted track to play the low kick it was copied with");
-    assert_eq!(kick_in(&shell.saved()), Some(tone(KICKS[LOW].1)), "wanted the new song saved with the low kick embedded");
+    assert_eq!(kick_in(&shell.saved()), Some(pcm16(tone(KICKS[LOW].1))), "wanted the new song saved with the low kick embedded");
 }
 
 #[test]
@@ -339,8 +339,8 @@ fn a_paste_leaves_a_kick_the_open_song_is_still_finding_to_that_song() {
     assert_eq!(shell.heard(), vec![LOW, HIGH], "wanted the second song to play its own high kick once the browser's folder gave it, beside the low kick of the track pasted in");
     let saved = shell.saved();
     let own = kick_in(&saved);
-    assert!(own == Some(tone(KICKS[HIGH].1)), "wanted the second song saved with its own high kick under its name, got {}", if own == Some(tone(KICKS[LOW].1)) { "the first song's low kick" } else { "neither kick" });
-    assert!(wave_in(&saved, PASTED) == Some(tone(KICKS[LOW].1)), "wanted the pasted track's low kick saved under a name of its own");
+    assert!(own == Some(pcm16(tone(KICKS[HIGH].1))), "wanted the second song saved with its own high kick under its name, got {}", if own == Some(pcm16(tone(KICKS[LOW].1))) { "the first song's low kick" } else { "neither kick" });
+    assert!(wave_in(&saved, PASTED) == Some(pcm16(tone(KICKS[LOW].1))), "wanted the pasted track's low kick saved under a name of its own");
 }
 
 #[test]
@@ -356,7 +356,7 @@ fn a_track_copied_before_its_wave_was_found_pastes_with_the_audio_found_since() 
     let asked = shell.gather();
     assert!(asked.is_empty(), "wanted the paste to bring the kick found since the copy and ask for nothing, got {asked:?}");
     assert_eq!(shell.heard(), vec![LOW], "wanted the pasted track to play the kick found after the copy");
-    assert_eq!(kick_in(&shell.saved()), Some(tone(KICKS[LOW].1)), "wanted the new song saved with the kick embedded");
+    assert_eq!(kick_in(&shell.saved()), Some(pcm16(tone(KICKS[LOW].1))), "wanted the new song saved with the kick embedded");
 }
 
 #[test]
@@ -369,7 +369,7 @@ fn a_track_copied_and_pasted_before_its_wave_was_read_still_gets_it() {
     shell.paste();
     shell.settle();
     assert_eq!(shell.heard(), vec![LOW], "wanted the pasted track to play the kick once its read answered in the new song");
-    assert_eq!(kick_in(&shell.saved()), Some(tone(KICKS[LOW].1)), "wanted the new song saved with the kick embedded");
+    assert_eq!(kick_in(&shell.saved()), Some(pcm16(tone(KICKS[LOW].1))), "wanted the new song saved with the kick embedded");
 }
 
 #[test]
@@ -404,8 +404,8 @@ fn a_track_pasted_into_a_song_with_a_kick_of_that_name_plays_and_saves_its_own()
     shell.settle();
     assert_eq!(shell.heard(), vec![LOW, HIGH], "wanted the first song to play its low kick and the pasted track the high kick it was copied with");
     let saved = shell.saved();
-    assert!(kick_in(&saved) == Some(tone(KICKS[LOW].1)), "wanted the first song saved with its own low kick under its name");
-    assert!(wave_in(&saved, PASTED) == Some(tone(KICKS[HIGH].1)), "wanted the pasted track's high kick saved under a name of its own");
+    assert!(kick_in(&saved) == Some(pcm16(tone(KICKS[LOW].1))), "wanted the first song saved with its own low kick under its name");
+    assert!(wave_in(&saved, PASTED) == Some(pcm16(tone(KICKS[HIGH].1))), "wanted the pasted track's high kick saved under a name of its own");
 }
 
 #[test]
@@ -425,7 +425,7 @@ fn a_kick_pasted_again_from_its_song_is_kept_once() {
     }
     assert_eq!(shell.heard(), vec![LOW, HIGH], "wanted the first song to play its low kick and the pasted tracks the high kick");
     let saved = shell.saved();
-    assert!(wave_in(&saved, PASTED) == Some(tone(KICKS[HIGH].1)), "wanted the high kick saved under a name of its own");
+    assert!(wave_in(&saved, PASTED) == Some(pcm16(tone(KICKS[HIGH].1))), "wanted the high kick saved under a name of its own");
     assert!(wave_in(&saved, SPARE).is_none(), "wanted the high kick kept once however often its track was pasted, got a second copy saved");
     assert_eq!(kicks_of(&saved).len(), 5, "wanted the first song's track and four pasted ones saved");
 }
@@ -448,7 +448,7 @@ fn a_track_pasted_back_into_its_own_song_plays_that_songs_kick() {
     shell.settle();
     assert_eq!(shell.heard(), vec![HIGH], "wanted the track pasted back into its own song to play that song's high kick");
     let saved = shell.saved();
-    assert!(kick_in(&saved) == Some(tone(KICKS[HIGH].1)), "wanted the second song saved with its high kick under its name");
+    assert!(kick_in(&saved) == Some(pcm16(tone(KICKS[HIGH].1))), "wanted the second song saved with its high kick under its name");
     assert!(wave_in(&saved, PASTED).is_none(), "wanted the second song to keep its kick once, got a copy saved under the name it took in the first song");
 }
 

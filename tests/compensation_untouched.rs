@@ -5,12 +5,12 @@ use bp::factory::PRESETS;
 use bp::fx::{Beat, Clock, Effect, Slot};
 use bp::json;
 use bp::project::{Clip, Note, Preset, Project, RackTiming, Row, TICKS_PER_BEAT, Timing, Track, VELOCITY};
-use bp::wav::Wave;
+use bp::wav::{Depth, Wave};
 use std::num::NonZeroUsize;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::{iter, panic, thread};
-use support::{Onsets, SAMPLE_RATE, WITHIN, beat_frame, bounce, core_layer, midi};
+use support::{Onsets, SAMPLE_RATE, WITHIN, beat_frame, bounce, core_layer, midi, pcm16};
 
 const HEADER: usize = 68;
 const SCALE: f32 = 8_388_608.0;
@@ -62,7 +62,7 @@ fn left(wav: &[u8]) -> Vec<f32> {
 fn click_wave() -> Arc<Wave> {
     let mut pcm = vec![0i16; WAVE_FRAMES];
     pcm[CLICK_FRAME] = CLICK_PCM;
-    Arc::new(Wave::sound(String::from(WAVE_NAME), SAMPLE_RATE, 1, pcm))
+    Arc::new(Wave::sound(String::from(WAVE_NAME), SAMPLE_RATE, 1, Depth::Pcm16, pcm16(pcm)))
 }
 
 fn clicked(rows: Vec<Row>) -> Project {

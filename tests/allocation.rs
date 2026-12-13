@@ -6,10 +6,10 @@ use bp::fx::params::{Freak, FreakSlope};
 use bp::fx::params::freak::Order;
 use bp::fx::{self, Kind, Slot};
 use bp::project::{Aim, Bus, Clip, LaneLfo, Layer, LfoClock, LfoShape, Node, Note, Project, Row, TICKS_PER_BEAT, Track, VELOCITY};
-use bp::wav::Wave;
+use bp::wav::{Depth, Wave};
 use std::sync::Arc;
 use support::heap::heap_calls;
-use support::{BLOCK, CHORD, CORE_ROW, SAMPLE_RATE, core, core_layer, effect, midi};
+use support::{BLOCK, CHORD, CORE_ROW, SAMPLE_RATE, core, core_layer, effect, midi, pcm16};
 
 const WARM_UP: usize = 64;
 const MEASURED: usize = 512;
@@ -61,7 +61,7 @@ fn linear_squeeze() -> Row {
 
 fn pulses() -> Arc<Wave> {
     let pcm: Vec<i16> = (0..WAVE_FRAMES).map(|frame| if frame % PULSE_EVERY < PULSE { PULSE_LEVEL } else { 0 }).collect();
-    Arc::new(Wave::sound(String::from(WAVE_NAME), SAMPLE_RATE, 1, pcm))
+    Arc::new(Wave::sound(String::from(WAVE_NAME), SAMPLE_RATE, 1, Depth::Pcm16, pcm16(pcm)))
 }
 
 fn latent(lookahead_ms: f64) -> Project {

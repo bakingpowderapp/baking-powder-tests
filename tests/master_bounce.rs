@@ -156,9 +156,9 @@ fn exported(project: &Project, waves: &[Arc<Wave>], span: (i32, i32)) -> Wave {
     Wave::parse(String::from("export"), String::new(), &bytes).expect("wanted the export to parse as a wave")
 }
 
-fn past_the_fades(wave: &Wave) -> &[i16] {
+fn past_the_fades(wave: &Wave) -> &[f32] {
     let edge = FADE * wave.channels;
-    &wave.pcm[edge..wave.pcm.len() - edge]
+    &wave.samples[edge..wave.samples.len() - edge]
 }
 
 fn only_clip(track: &Track) -> &Clip {
@@ -196,7 +196,7 @@ fn pressing_bounce_lands_the_master_over_the_loop_as_an_audio_track_at_the_botto
     let wave = pooled(&saved(&mut app), NAME);
     assert_eq!((wave.channels, wave.rate, wave.path.as_deref()), (2, 48_000.0, None), "wanted a stereo 48 kHz wave with no file behind it");
     assert_eq!(wave.frames(), (FRAMES_PER_BEAT * beats(LOOP.1 - LOOP.0)).round() as usize, "wanted the wave as long as the loop");
-    assert!(wave.pcm == exported(&unmastered(&song), &[], LOOP).pcm, "wanted the bounce to carry exactly the mix over the loop without the master's rack and gain");
+    assert!(wave.samples == exported(&unmastered(&song), &[], LOOP).samples, "wanted the bounce to carry exactly the mix over the loop without the master's rack and gain");
     let played = exported(&replayed(&project, song.tracks.len()), &[Arc::new(wave)], LOOP);
     assert!(past_the_fades(&played) == past_the_fades(&exported(&song, &[], LOOP)), "wanted the bounce played alone through the master to match Export Audio over the loop exactly, past the {FADE}-frame fades at a clip's edges");
 }
@@ -214,9 +214,8 @@ fn a_time_selection_over_an_empty_lane_bounces_the_whole_master_across_it() {
     let clip = only_clip(track);
     assert_eq!((clip.start, clip.length), (SWEPT.0, SWEPT.1 - SWEPT.0), "wanted the clip over the swept beats, got start {} length {}", clip.start, clip.length);
     let wave = pooled(&saved(&mut app), NAME);
-    let samples: Vec<f32> = wave.pcm.iter().map(|sample| f32::from(*sample) / f32::from(i16::MAX)).collect();
-    assert!(peak_of(&samples) > AUDIBLE, "wanted the master's sound in the bounce though the swept lane is empty");
-    assert!(wave.pcm == exported(&unmastered(&song), &[], SWEPT).pcm, "wanted the bounce to match the mix of the swept beats without the master's rack and gain");
+    assert!(peak_of(&wave.samples) > AUDIBLE, "wanted the master's sound in the bounce though the swept lane is empty");
+    assert!(wave.samples == exported(&unmastered(&song), &[], SWEPT).samples, "wanted the bounce to match the mix of the swept beats without the master's rack and gain");
     let played = exported(&replayed(&project, song.tracks.len()), &[Arc::new(wave)], SWEPT);
     assert!(past_the_fades(&played) == past_the_fades(&exported(&song, &[], SWEPT)), "wanted the bounce played alone through the master to match the export of the swept beats exactly, past the {FADE}-frame fades at a clip's edges");
 }

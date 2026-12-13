@@ -189,7 +189,7 @@ fn assert_flattened(track: &Track, name: &str, span: (i32, i32)) {
 fn assert_same_sound(wave: &Wave, expected: &Wave, span: (i32, i32)) {
     let samples = span_frames(span) * 2;
     assert!(wave.frames() >= span_frames(span) && expected.frames() >= span_frames(span), "wanted both waves at least as long as the played beats, got {} and {} frames", wave.frames(), expected.frames());
-    assert!(wave.pcm[..samples] == expected.pcm[..samples], "wanted the flattened wave to carry the track's own render over the played beats");
+    assert!(wave.samples[..samples] == expected.samples[..samples], "wanted the flattened wave to carry the track's own render over the played beats");
 }
 
 #[test]

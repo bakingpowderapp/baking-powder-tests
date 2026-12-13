@@ -4,10 +4,10 @@ use bp::core::Params;
 use bp::fx::params::{Freak, FreakSlope};
 use bp::fx::{self, Kind, Slot};
 use bp::project::{Clip, Note, Project, Row, TICKS_PER_BEAT, Timing, Track, VELOCITY};
-use bp::wav::{Wav, Wave};
+use bp::wav::{Depth, Wav, Wave};
 use std::f64::consts::TAU;
 use std::sync::Arc;
-use support::{AUDIBLE, BLOCK, SILENT, core_layer, midi};
+use support::{AUDIBLE, BLOCK, SILENT, core_layer, midi, pcm16};
 
 const RATE: f64 = 48_000.0;
 const SECONDS_PER_MINUTE: f64 = 60.0;
@@ -138,12 +138,12 @@ fn span_frames(bpm: f64, (start, end): (i32, i32)) -> usize {
 }
 
 fn held_wave() -> Arc<Wave> {
-    Arc::new(Wave::sound(String::from(HELD), WAVE_RATE, 1, vec![QUARTER; (WAVE_SECONDS * WAVE_RATE) as usize]))
+    Arc::new(Wave::sound(String::from(HELD), WAVE_RATE, 1, Depth::Pcm16, pcm16(vec![QUARTER; (WAVE_SECONDS * WAVE_RATE) as usize])))
 }
 
 fn tone_wave() -> Arc<Wave> {
     let pcm = (0..(WAVE_SECONDS * WAVE_RATE) as usize).map(|frame| (f64::from(QUARTER) * (TAU * TONE_HZ * frame as f64 / WAVE_RATE).cos()).round() as i16).collect();
-    Arc::new(Wave::sound(String::from(TONE), WAVE_RATE, 1, pcm))
+    Arc::new(Wave::sound(String::from(TONE), WAVE_RATE, 1, Depth::Pcm16, pcm16(pcm)))
 }
 
 fn waves() -> [Arc<Wave>; 2] {

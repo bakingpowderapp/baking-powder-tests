@@ -2,11 +2,11 @@ use bp::app::{App, Opened, Request};
 use bp::json::{self, Json};
 use bp::mcp::{Call, Pulse, Reply};
 use bp::project::{Clip, Project, TICKS_PER_BEAT, Track};
-use bp::wav::Wave;
+use bp::wav::{Depth, Wave};
 use std::f64::consts::TAU;
 use std::thread::JoinHandle;
 use std::time::Duration;
-use support::{HEIGHT, SAMPLE_RATE, WIDTH, frames, wav};
+use support::{HEIGHT, SAMPLE_RATE, WIDTH, frames, pcm16, wav};
 
 const SONG: &str = "/heard/songs/song.json";
 const NEXT: &str = "/heard/songs/next.json";
@@ -46,7 +46,7 @@ fn song(wave: Json) -> String {
 }
 
 fn embedded(hz: f64) -> Json {
-    Wave::sound(String::from(NAME), SAMPLE_RATE, 1, tone(hz)).to_json()
+    Wave::sound(String::from(NAME), SAMPLE_RATE, 1, Depth::Pcm16, pcm16(tone(hz))).to_json()
 }
 
 fn linked() -> Json {

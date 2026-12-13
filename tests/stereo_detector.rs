@@ -1,10 +1,10 @@
 use bp::audio::Audio;
 use bp::fx::{self, Kind, Slot};
 use bp::project::{Clip, Project, Row, TICKS_PER_BEAT, Track};
-use bp::wav::Wave;
+use bp::wav::{Depth, Wave};
 use std::f64::consts::TAU;
 use std::sync::Arc;
-use support::{BLOCK, FRAMES_PER_BEAT, SAMPLE_RATE, first_difference, peak_of};
+use support::{BLOCK, FRAMES_PER_BEAT, SAMPLE_RATE, first_difference, pcm16, peak_of};
 
 const NAME: &str = "tone";
 const TONE_HZ: f64 = 220.0;
@@ -23,7 +23,7 @@ fn tone(opposed: bool) -> Arc<Wave> {
             [left, if opposed { -left } else { left }]
         })
         .collect();
-    Arc::new(Wave::sound(String::from(NAME), SAMPLE_RATE, 2, pcm))
+    Arc::new(Wave::sound(String::from(NAME), SAMPLE_RATE, 2, Depth::Pcm16, pcm16(pcm)))
 }
 
 fn compressor(sum: bool) -> Row {

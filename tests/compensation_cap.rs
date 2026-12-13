@@ -2,9 +2,9 @@ use bp::audio::Tail;
 use bp::audio::{Audio, Renderer};
 use bp::fx::{Kind, Params, Slot};
 use bp::project::{Clip, Project, Row, TICKS_PER_BEAT, Timing, Track};
-use bp::wav::Wave;
+use bp::wav::{Depth, Wave};
 use std::sync::Arc;
-use support::{BLOCK, SAMPLE_RATE, SILENT, beat_frame};
+use support::{BLOCK, SAMPLE_RATE, SILENT, beat_frame, pcm16};
 
 const NAME: &str = "click";
 const CLICK: i16 = 8_192;
@@ -47,7 +47,7 @@ fn twenty() -> Vec<Row> {
 fn click() -> Arc<Wave> {
     let mut pcm = vec![0i16; WAVE_SECONDS * SAMPLE_RATE as usize];
     pcm[AT] = CLICK;
-    Arc::new(Wave::sound(String::from(NAME), SAMPLE_RATE, 1, pcm))
+    Arc::new(Wave::sound(String::from(NAME), SAMPLE_RATE, 1, Depth::Pcm16, pcm16(pcm)))
 }
 
 fn audio_track(rack: Vec<Row>) -> Track {

@@ -57,6 +57,10 @@ pub fn frames(seconds: f64) -> usize {
     (seconds * SAMPLE_RATE).round() as usize
 }
 
+pub fn pcm16(pcm: Vec<i16>) -> Vec<f32> {
+    pcm.into_iter().map(|sample| f32::from(sample) / 32_768.0).collect()
+}
+
 pub fn wav(samples: &[i16]) -> Vec<u8> {
     let data: Vec<u8> = samples.iter().flat_map(|sample| sample.to_le_bytes()).collect();
     let mut bytes = Vec::new();

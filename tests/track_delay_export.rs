@@ -4,9 +4,9 @@ use bp::core::Params as CoreParams;
 use bp::core::params::Envelope;
 use bp::fx::{Kind, Params, Slot};
 use bp::project::{Aim, Clip, Curve, LaneLfo, Node, Note, Project, Row, TICKS_PER_BEAT, Track, VELOCITY};
-use bp::wav::Wave;
+use bp::wav::{Depth, Wave};
 use std::sync::Arc;
-use support::{AUDIBLE, SAMPLE_RATE, beat_frame, core_layer, midi};
+use support::{AUDIBLE, SAMPLE_RATE, beat_frame, core_layer, midi, pcm16};
 
 const PLAIN: &str = "plain";
 const LATE: &str = "late";
@@ -58,7 +58,7 @@ fn clicks(name: &str, at: &[usize]) -> Arc<Wave> {
     for &frame in at {
         pcm[frame] = CLICK;
     }
-    Arc::new(Wave::sound(String::from(name), SAMPLE_RATE, 1, pcm))
+    Arc::new(Wave::sound(String::from(name), SAMPLE_RATE, 1, Depth::Pcm16, pcm16(pcm)))
 }
 
 fn clicking(name: &str, delay_ms: f32) -> Track {

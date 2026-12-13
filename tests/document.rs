@@ -246,8 +246,8 @@ fn a_rich_project_bounces_the_same_bytes_after_reopening() {
     let opened = reopened(&original);
     let first = support::bounce(&original, &[], (0, original.end()), Tail::Rings).expect("the original bounces");
     let second = support::bounce(&opened, &[], (0, opened.end()), Tail::Rings).expect("the reopened project bounces");
-    let loudest = Wave::parse(String::from("bounce"), String::new(), &first).expect("the bounce reads as a wave").pcm.iter().map(|sample| sample.unsigned_abs()).max().unwrap_or(0);
-    assert!(f32::from(loudest) > QUIET * f32::from(i16::MAX), "the bounce is near silent, its loudest sample {loudest} of {}", i16::MAX);
+    let loudest = Wave::parse(String::from("bounce"), String::new(), &first).expect("the bounce reads as a wave").samples.iter().fold(0.0f32, |loudest, sample| loudest.max(sample.abs()));
+    assert!(loudest > QUIET, "the bounce is near silent, its loudest sample {loudest} of full scale 1");
     let divergence = first.iter().zip(&second).position(|(a, b)| a != b);
     assert!(first.len() == second.len() && divergence.is_none(), "the reopened project bounces differently: byte {divergence:?}, lengths {} and {}", first.len(), second.len());
 }

@@ -2,10 +2,10 @@ use bp::app::{App, Opened};
 use bp::json::{self, Json};
 use bp::mcp::{Call, Pulse};
 use bp::project::{Clip, DEFAULT_BPM, Project, TICKS_PER_BEAT, Track};
-use bp::wav::Wave;
+use bp::wav::{Depth, Wave};
 use std::f64::consts::TAU;
 use std::time::Duration;
-use support::{HEIGHT, SAMPLE_RATE, WIDTH};
+use support::{HEIGHT, SAMPLE_RATE, WIDTH, pcm16};
 
 const SONG: &str = "/struck/songs/song.json";
 const NAME: &str = "strikes";
@@ -61,7 +61,7 @@ fn song() -> String {
     project.tracks[0].clips.push(Clip::audio(0, BEATS * TICKS_PER_BEAT, String::from(NAME), String::from(NAME)));
     let mut document = project.to_json();
     if let Json::Object(fields) = &mut document {
-        fields.push((String::from("waves"), Json::Array(vec![Wave::sound(String::from(NAME), SAMPLE_RATE, 1, strikes()).to_json()])));
+        fields.push((String::from("waves"), Json::Array(vec![Wave::sound(String::from(NAME), SAMPLE_RATE, 1, Depth::Pcm16, pcm16(strikes())).to_json()])));
     }
     document.write()
 }

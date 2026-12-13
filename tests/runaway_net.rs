@@ -3,10 +3,10 @@ use bp::audio::{Audio, Tail};
 use bp::fx::{Beat, Clock, Effect, Kind, Net, Slot};
 use bp::json;
 use bp::project::{Clip, DEFAULT_BPM, Host, Project, Row, TICKS_PER_BEAT, Track, VELOCITY};
-use bp::wav::Wave;
+use bp::wav::{Depth, Wave};
 use std::f64::consts::TAU;
 use std::sync::Arc;
-use support::{BLOCK, FRAMES_PER_BEAT, SAMPLE_RATE, bounce, core, struck};
+use support::{BLOCK, FRAMES_PER_BEAT, SAMPLE_RATE, bounce, core, pcm16, struck};
 
 const WAVE_NAME: &str = "sweep.wav";
 const SWEEP_LOW_HZ: f64 = 20.0;
@@ -94,7 +94,7 @@ fn sweep() -> Arc<Wave> {
             ((TAU * phase).sin() * f64::from(i16::MAX)).round() as i16
         })
         .collect();
-    Arc::new(Wave::sound(String::from(WAVE_NAME), SAMPLE_RATE, 1, pcm))
+    Arc::new(Wave::sound(String::from(WAVE_NAME), SAMPLE_RATE, 1, Depth::Pcm16, pcm16(pcm)))
 }
 
 fn frames() -> usize {
@@ -282,7 +282,7 @@ fn a_row_under_the_line_plays_sample_for_sample_as_it_runs_alone() {
 
 fn burst() -> Arc<Wave> {
     let pcm = (0..(BURST_SECONDS * SAMPLE_RATE) as usize).map(|frame| ((TAU * BURST_HZ * frame as f64 / SAMPLE_RATE).sin() * f64::from(i16::MAX)).round() as i16).collect();
-    Arc::new(Wave::sound(String::from(BURST_NAME), SAMPLE_RATE, 1, pcm))
+    Arc::new(Wave::sound(String::from(BURST_NAME), SAMPLE_RATE, 1, Depth::Pcm16, pcm16(pcm)))
 }
 
 fn burst_into(rows: &[Row], after: &[Row]) -> Project {

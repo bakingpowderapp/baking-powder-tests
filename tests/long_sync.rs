@@ -3,9 +3,9 @@ use bp::audio::{Audio, Renderer, Tail};
 use bp::core::Params;
 use bp::division::Division;
 use bp::project::{BEATS_PER_BAR, Clip, Note, Project, Row, TICKS_PER_BAR, TICKS_PER_BEAT, Track, VELOCITY};
-use bp::wav::{Wav, Wave};
+use bp::wav::{Depth, Wav, Wave};
 use std::sync::Arc;
-use support::{BLOCK, Onsets, WITHIN, core_layer, midi};
+use support::{BLOCK, Onsets, WITHIN, core_layer, midi, pcm16};
 
 const MINUTES: f64 = 10.0;
 const SECONDS_PER_MINUTE: f64 = 60.0;
@@ -154,7 +154,7 @@ fn bursts(pace: Pace, beat: usize) -> Track {
 }
 
 fn burst(rate: f64) -> Arc<Wave> {
-    Arc::new(Wave::sound(String::from(BURST), rate, 1, vec![BURST_LEVEL; (BURST_SECONDS * rate) as usize]))
+    Arc::new(Wave::sound(String::from(BURST), rate, 1, Depth::Pcm16, pcm16(vec![BURST_LEVEL; (BURST_SECONDS * rate) as usize])))
 }
 
 fn metronome(pace: Pace) -> Project {

@@ -2,7 +2,7 @@ use bp::division::Division;
 use bp::dsp::shaped_feedback;
 use bp::face::{Faced, PITCH, View};
 use bp::fx::params::bands::{Band, Bands};
-use bp::fx::params::{FlangerShape, FlangerStage, FreakSlope, flanger};
+use bp::fx::params::{FlangerMode, FlangerShape, FlangerStage, FreakSlope, flanger};
 use bp::fx::{Beat, Clock, Effect, Kind, Params, Slot};
 use bp::json::{self, Json};
 use bp::project::Row;
@@ -173,9 +173,13 @@ fn crossing_rate(path: &[(f64, f64)], centre: f64) -> f64 {
     (crossings.len() - 1) as f64 / (2.0 * (last - first))
 }
 
-fn smoothed(phase: f64) -> f64 {
+fn rise(phase: f64) -> f64 {
     let turned = (phase + 0.25).rem_euclid(1.0);
-    let rise = 1.0 - 2.0 * (turned - 0.5).abs();
+    1.0 - 2.0 * (turned - 0.5).abs()
+}
+
+fn smoothed(phase: f64) -> f64 {
+    let rise = rise(phase);
     2.0 * rise * rise * (3.0 - 2.0 * rise) - 1.0
 }
 
@@ -186,7 +190,8 @@ fn sine(phase: f64) -> f64 {
 fn lfo(shape: FlangerShape, phase: f64) -> f64 {
     match shape {
         FlangerShape::Sine => sine(phase),
-        FlangerShape::Smoothed => smoothed(phase),
+        FlangerShape::Triangle => 2.0 * rise(phase) - 1.0,
+        FlangerShape::Smoothed | FlangerShape::Log => smoothed(phase),
     }
 }
 
@@ -283,8 +288,8 @@ fn a_new_flanger_row_is_one_band_on_at_full_wet_at_its_defaults() {
     assert_eq!((bands.band_count, bands.crossovers_hz, bands.slope), (1, [120.0, 800.0, 5000.0], FreakSlope::Linkwitz), "wanted one band on the 24 slope with crossovers at 120, 800 and 5000 Hz");
     let band = bands.bands[0];
     assert_eq!((band.on, band.solo, band.mute, band.input_db, band.output_db, band.wet), (true, false, false, 0.0, 0.0, 1.0), "wanted the band on, unsoloed, unmuted, at unity in and out and full wet");
-    let wanted = FlangerStage { shape: FlangerShape::Smoothed, sync: false, division: Division::Quarter, rate_hz: 0.4, depth: 0.5, center_ms: 3.0, spread: 0.7, start_phase: 0.0, feedback: 0.45, feedback_low_cut_hz: 38.293, feedback_high_cut_hz: 10_000.0, width: 1.0 };
-    assert_eq!(band.stage, wanted, "wanted the stage at Smoothed, 0.4 Hz, depth 50%, 3 ms, spread 70%, phase 0, feedback 45%, cuts at 38.293 Hz and 10 kHz and width 100%");
+    let wanted = FlangerStage { mode: FlangerMode::Standard, peak: false, shape: FlangerShape::Smoothed, sync: false, division: Division::Quarter, rate_hz: 0.4, depth: 0.5, center_ms: 3.0, spread: 0.7, start_phase: 0.0, feedback: 0.45, feedback_low_cut_hz: 38.293, feedback_high_cut_hz: 10_000.0, width: 1.0, dry: 0.0 };
+    assert_eq!(band.stage, wanted, "wanted the stage in Standard, notching, at Smoothed, 0.4 Hz, depth 50%, 3 ms, spread 70%, phase 0, feedback 45%, cuts at 38.293 Hz and 10 kHz, width 100% and dry 0");
     assert!(same_json(&slot, r#"{"kind":"flanger"}"#), "wanted a new Flanger row saved as its kind alone, got {}", slot.to_json().write());
     assert_eq!(opened(r#"{"kind":"flanger"}"#), slot, "wanted a row saved as its kind alone to open as a new Flanger row");
 }

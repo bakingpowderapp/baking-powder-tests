@@ -1,8 +1,8 @@
 use bp::app::{App, Event, Opened, Request};
 use bp::keyboard::Key;
 use bp::json::{self, Json};
-use bp::wav::Wave;
-use support::{HEIGHT, RATE, WIDTH, wav};
+use bp::wav::{Depth, Wave};
+use support::{HEIGHT, RATE, WIDTH, pcm16, wav};
 
 const LINE: usize = 1024;
 const KICK: &str = "/x/kick.wav";
@@ -114,7 +114,7 @@ fn a_save_carries_the_dropped_wave_as_lines_of_base64_and_the_clip_names_it() {
     assert!(lines[..lines.len() - 1].iter().all(|line| line.len() == LINE), "wanted every line but the last {LINE} characters long, got {:?}", lines.iter().map(|line| line.len()).collect::<Vec<usize>>());
     assert!(lines.iter().all(|line| line.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'+' | b'/' | b'='))), "wanted only base64 characters in the lines");
     let read_back = Wave::from_json(entry).expect("wanted the entry to read back");
-    assert_eq!((read_back.name.as_str(), read_back.pcm.as_slice()), ("kick", kick().as_slice()), "wanted the samples back word for word");
+    assert_eq!((read_back.name.as_str(), read_back.samples.as_slice()), ("kick", pcm16(kick()).as_slice()), "wanted the samples back word for word");
     let files = clip_files(&file);
     assert_eq!(files.len(), 1, "wanted one audio clip, got {}", files.len());
     assert_eq!((files[0].get("name").and_then(Json::as_str), files[0].get("path")), (Some("kick"), None), "wanted the clip to name its wave and hold no path, got {:?}", files[0]);
@@ -189,8 +189,8 @@ fn relaunch_reads_a_wave_back_from_its_wav_under_the_name_that_wanted_it() {
     relaunched.read(String::from(OTHER_KICK), Some(wav(&other_kick())));
     relaunched.take_requests();
     let file = parsed(&press_save(&mut relaunched).0);
-    let pool: Vec<(String, Vec<i16>)> = waves(&file).iter().filter_map(Wave::from_json).map(|wave| (wave.name, wave.pcm)).collect();
-    assert_eq!(pool, vec![(String::from("kick"), other_kick()), (String::from("kick 2"), kick())], "wanted each wave back under the name that wanted it, got {:?}", pool.iter().map(|(name, pcm)| (name.as_str(), pcm.len())).collect::<Vec<(&str, usize)>>());
+    let pool: Vec<(String, Vec<f32>)> = waves(&file).iter().filter_map(Wave::from_json).map(|wave| (wave.name, wave.samples)).collect();
+    assert_eq!(pool, vec![(String::from("kick"), pcm16(other_kick())), (String::from("kick 2"), pcm16(kick()))], "wanted each wave back under the name that wanted it, got {:?}", pool.iter().map(|(name, pcm)| (name.as_str(), pcm.len())).collect::<Vec<(&str, usize)>>());
 }
 
 #[test]
@@ -229,16 +229,16 @@ fn export_without_history_carries_the_waves() {
 fn a_pool_entry_round_trips_any_length_of_samples() {
     for frames in [1usize, 2, 3, 383, 384, 385, 1_536, 1_537] {
         let samples: Vec<i16> = (0..frames).map(|frame| (frame as i16).wrapping_mul(-311)).collect();
-        let wave = Wave::sound(String::from("tone"), f64::from(RATE), 1, samples.clone());
+        let wave = Wave::sound(String::from("tone"), f64::from(RATE), 1, Depth::Pcm16, pcm16(samples.clone()));
         let entry = wave.to_json();
         let lines: Vec<usize> = entry.get("pcm16Base64").and_then(Json::as_array).expect("lines").iter().filter_map(Json::as_str).map(str::len).collect();
         let wanted_lines = (frames * 2).div_ceil(LINE / 4 * 3);
         assert_eq!(lines.len(), wanted_lines, "{frames} frames: wanted {wanted_lines} lines, got {lines:?}");
         assert!(lines.last().is_some_and(|last| *last <= LINE && last % 4 == 0), "{frames} frames: wanted a last line of whole base64 groups within {LINE}, got {lines:?}");
         let back = Wave::from_json(&entry).expect("wanted the entry to read back");
-        assert_eq!((back.pcm, back.rate, back.channels), (samples, f64::from(RATE), 1), "{frames} frames: wanted the samples, rate and channels back");
+        assert_eq!((back.samples, back.rate, back.channels), (pcm16(samples), f64::from(RATE), 1), "{frames} frames: wanted the samples, rate and channels back");
     }
-    let stereo = Wave::sound(String::from("pair"), 44_100.0, 2, vec![1, -1, 2, -2, 3]);
+    let stereo = Wave::sound(String::from("pair"), 44_100.0, 2, Depth::Pcm16, pcm16(vec![1, -1, 2, -2, 3]));
     let back = Wave::from_json(&stereo.to_json()).expect("wanted the stereo entry to read back");
     assert_eq!((back.frames(), back.channels), (2, 2), "wanted a dangling sample dropped so whole stereo frames remain, got {} frames in {} channels", back.frames(), back.channels);
 }

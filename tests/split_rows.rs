@@ -2,13 +2,13 @@ use bp::audio::Audio;
 use bp::factory::PRESETS;
 use bp::json::{self, Json};
 use bp::project::{Document, Preset, Project};
-use bp::wav::Wave;
+use bp::wav::{Depth, Wave};
 use std::f64::consts::TAU;
 use std::num::NonZeroUsize;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::{iter, panic, slice, thread};
-use support::{BLOCK, SAMPLE_RATE, frames};
+use support::{BLOCK, SAMPLE_RATE, frames, pcm16};
 
 const ROWS: &str = include_str!("split_rows.json");
 const INPUT: &str = "Input";
@@ -91,7 +91,7 @@ fn input() -> Arc<Wave> {
         }
     }
     let pcm = (0..length).flat_map(|frame| [sides[0][frame], sides[1][frame]]).map(|sample| (sample * FULL_SCALE).round().clamp(f64::from(i16::MIN), f64::from(i16::MAX)) as i16).collect();
-    Arc::new(Wave::sound(String::from(INPUT), SAMPLE_RATE, 2, pcm))
+    Arc::new(Wave::sound(String::from(INPUT), SAMPLE_RATE, 2, Depth::Pcm16, pcm16(pcm)))
 }
 
 fn object(fields: Vec<(&str, Json)>) -> Json {

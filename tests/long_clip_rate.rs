@@ -1,9 +1,9 @@
 use bp::audio::{Audio, Renderer, Tail};
 use bp::project::{Clip, Project, TICKS_PER_BEAT, Track};
-use bp::wav::{Wav, Wave};
+use bp::wav::{Depth, Wav, Wave};
 use std::collections::VecDeque;
 use std::sync::Arc;
-use support::{BLOCK, GAP, WITHIN};
+use support::{BLOCK, GAP, WITHIN, pcm16};
 
 const MINUTES: usize = 10;
 const SECONDS_PER_MINUTE: f64 = 60.0;
@@ -76,7 +76,7 @@ impl Pair {
         for beat in 0..=self.beats() {
             pcm[self.sample(beat)] = CLICK_LEVEL;
         }
-        Arc::new(Wave::sound(String::from(CLICKS), self.wave, 1, pcm))
+        Arc::new(Wave::sound(String::from(CLICKS), self.wave, 1, Depth::Pcm16, pcm16(pcm)))
     }
 
     fn song(self, bpm: f64) -> Project {

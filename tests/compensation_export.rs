@@ -4,9 +4,9 @@ use bp::core::Params as CoreParams;
 use bp::fx::params::{Freak, FreakSlope};
 use bp::fx::{Kind, Params, Slot};
 use bp::project::{Clip, Note, Project, Row, TICKS_PER_BAR, TICKS_PER_BEAT, Timing, Track, VELOCITY};
-use bp::wav::Wave;
+use bp::wav::{Depth, Wave};
 use std::sync::Arc;
-use support::{SAMPLE_RATE, SILENT, beat_frame, core_layer, midi};
+use support::{SAMPLE_RATE, SILENT, beat_frame, core_layer, midi, pcm16};
 
 const NAME: &str = "clicks";
 const CLICK: i16 = 8_192;
@@ -48,7 +48,7 @@ fn clicks(at: &[usize]) -> Arc<Wave> {
     for &frame in at {
         pcm[frame] = CLICK;
     }
-    Arc::new(Wave::sound(String::from(NAME), SAMPLE_RATE, 1, pcm))
+    Arc::new(Wave::sound(String::from(NAME), SAMPLE_RATE, 1, Depth::Pcm16, pcm16(pcm)))
 }
 
 fn audio_track(rack: Vec<Row>) -> Track {

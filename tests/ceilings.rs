@@ -5,12 +5,12 @@ use bp::face::{CELL, FRAME, PITCH};
 use bp::json::{self, Json};
 use bp::keyboard::Key;
 use bp::project::{Ceiling, Clip, DEFAULT_BPM, Fade, Fades, File, Project, Span, TICKS_PER_BEAT, Track};
-use bp::wav::{self, Wav, Wave};
+use bp::wav::{self, Depth, Wav, Wave};
 use std::f64::consts::{PI, TAU};
 use std::ops::Range;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use support::{BLOCK, HEIGHT, SAMPLE_RATE, WIDTH, call, centre, channels_apart, clip_block, frames, painted, resumed_reading, wave_body};
+use support::{BLOCK, HEIGHT, SAMPLE_RATE, WIDTH, call, centre, channels_apart, clip_block, frames, painted, pcm16, resumed_reading, wave_body};
 
 const NAME: &str = "pops";
 const PATH: &str = "/x/pops.wav";
@@ -97,7 +97,7 @@ fn sound(centres: &[usize], left: f64, right: f64, width: usize) -> Wave {
             [quantum(BED + left * lift), quantum(-(BED + right * lift))]
         })
         .collect();
-    Wave::sound(String::from(NAME), SAMPLE_RATE, 2, pcm)
+    Wave::sound(String::from(NAME), SAMPLE_RATE, 2, Depth::Pcm16, pcm16(pcm))
 }
 
 fn at(seconds: &[f64]) -> Vec<usize> {
@@ -333,7 +333,7 @@ fn the_gain_ramps_down_over_about_3_ms_before_a_pop_and_back_over_about_12_ms_af
     let wave = sound(&at(&[MIDDLE]), POP_LEFT, POP_RIGHT, BURST);
     let ceiling = BOX.gain();
     let range = inside(BOX, SAMPLE_RATE);
-    let needed: Vec<usize> = range.clone().filter(|&frame| wave.pcm[frame * 2..frame * 2 + 2].iter().any(|&sample| f64::from(sample).abs() / FULL_SCALE > ceiling)).collect();
+    let needed: Vec<usize> = range.clone().filter(|&frame| wave.samples[frame * 2..frame * 2 + 2].iter().any(|&sample| f64::from(sample).abs() > ceiling)).collect();
     let (Some(&first_needed), Some(&last_needed)) = (needed.first(), needed.last()) else {
         panic!("wanted the pop louder than the ceiling in the file");
     };
@@ -577,7 +577,7 @@ fn pooled(waves: &[Arc<Wave>], name: &str) -> Arc<Wave> {
 
 fn baked_over(wave: &Wave, frames: Range<usize>, ceiling: Ceiling) -> Option<(usize, usize, i16)> {
     let most = (ceiling.gain() * FULL_SCALE).round() as i32;
-    frames.into_iter().find_map(|frame| (0..wave.channels).find(|&channel| i32::from(wave.pcm[frame * wave.channels + channel]).abs() > most).map(|channel| (frame, channel, wave.pcm[frame * wave.channels + channel])))
+    frames.into_iter().find_map(|frame| (0..wave.channels).find(|&channel| i32::from(wav::quantized(wave.samples[frame * wave.channels + channel])).abs() > most).map(|channel| (frame, channel, wav::quantized(wave.samples[frame * wave.channels + channel]))))
 }
 
 fn word_cells(app: &mut App, body: Rect) -> [Rect; 4] {
@@ -619,7 +619,7 @@ fn save_writes_the_clip_with_its_box_in_the_sound_as_it_plays() {
     let over = baked_over(&wave, inside(BOX, SAMPLE_RATE), BOX);
     assert!(over.is_none(), "wanted the saved wave under the box's ceiling inside it, got (frame, channel, sample) {over:?}");
     let live = heard(&project, &waves, SAMPLE_RATE, &EVEN);
-    let worst = (EDGE..wave.frames() - EDGE).flat_map(|frame| (0..2).map(move |channel| (frame, channel))).map(|(frame, channel)| (frame, channel, (i32::from(wave.pcm[frame * 2 + channel]) - i32::from(wav::quantized(live[channel][frame]))).abs())).max_by_key(|&(_, _, apart)| apart);
+    let worst = (EDGE..wave.frames() - EDGE).flat_map(|frame| (0..2).map(move |channel| (frame, channel))).map(|(frame, channel)| (frame, channel, (i32::from(wav::quantized(wave.samples[frame * 2 + channel])) - i32::from(wav::quantized(live[channel][frame]))).abs())).max_by_key(|&(_, _, apart)| apart);
     assert!(worst.is_none_or(|(_, _, apart)| apart <= 1), "wanted the saved wave within one 16-bit step of the clip as it plays, got (frame, channel, steps apart) {worst:?}");
 }
 
@@ -635,8 +635,8 @@ fn reverse_bakes_the_box_into_the_sound_turned_back_to_front() {
     let file = reversed.tracks[0].clips[0].file.clone().expect("wanted the reversed clip to keep a file");
     assert!(file.name == REVERSED && file.ceilings.is_empty(), "wanted the clip on a file of its own, {REVERSED}, with the box baked in and none left on it, got {} with {:?}", file.name, file.ceilings);
     let wave = pooled(&waves, REVERSED);
-    let backwards: Vec<i16> = forward.pcm.chunks(forward.channels).rev().flatten().copied().collect();
-    assert!(wave.pcm == backwards, "wanted the reversed file to hold exactly the clip SAVE writes, boxed, back to front");
+    let backwards: Vec<f32> = forward.samples.chunks(forward.channels).rev().flatten().copied().collect();
+    assert!(wave.samples == backwards, "wanted the reversed file to hold exactly the clip SAVE writes, boxed, back to front");
     let mirrored = Ceiling { from: FILE_SECONDS - BOX.to, to: FILE_SECONDS - BOX.from, ..BOX };
     let over = baked_over(&wave, inside(mirrored, SAMPLE_RATE), BOX);
     assert!(over.is_none(), "wanted the reversed sound under the ceiling where the box lands back to front, got (frame, channel, sample) {over:?}");
@@ -831,7 +831,7 @@ fn strikes() -> Wave {
             pcm[frames(second) + at] = (STRIKE_PEAK * (TAU * STRIKE_HZ * at as f64 / SAMPLE_RATE).sin()).round() as i16;
         }
     }
-    Wave::sound(String::from(STRIKES), SAMPLE_RATE, 1, pcm)
+    Wave::sound(String::from(STRIKES), SAMPLE_RATE, 1, Depth::Pcm16, pcm16(pcm))
 }
 
 fn strike(beat: i32, beats: i32, head: f64) -> Clip {

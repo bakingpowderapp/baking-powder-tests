@@ -3,9 +3,9 @@ use bp::arp::Arp;
 use bp::fx::{Kind, Params, Slot};
 use bp::json::{self, Json};
 use bp::project::{Clip, Project, Row, TICKS_PER_BEAT, Track};
-use bp::wav::Wave;
+use bp::wav::{Depth, Wave};
 use std::f64::consts::TAU;
-use support::{HEIGHT, LEVEL, SAMPLE_RATE, WIDTH, call, core, effect, frames, midi};
+use support::{HEIGHT, LEVEL, SAMPLE_RATE, WIDTH, call, core, effect, frames, midi, pcm16};
 
 const SONG: &str = "/match/songs/song.json";
 const NAME: &str = "strikes";
@@ -34,7 +34,7 @@ fn strikes() -> Wave {
             pcm[frames(second) + at] = (STRIKE_PEAK * (TAU * STRIKE_HZ * at as f64 / SAMPLE_RATE).sin()).round() as i16;
         }
     }
-    Wave::sound(String::from(NAME), SAMPLE_RATE, 1, pcm)
+    Wave::sound(String::from(NAME), SAMPLE_RATE, 1, Depth::Pcm16, pcm16(pcm))
 }
 
 fn strike(beat: i32, beats: i32, head: f64) -> Clip {

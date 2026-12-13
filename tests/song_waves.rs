@@ -6,10 +6,10 @@ use bp::draw::{Fill, Rect, Tone};
 use bp::json::{self, Json};
 use bp::keyboard::Key;
 use bp::project::{Clip, Note, Project, Row, TICKS_PER_BEAT, Track, VELOCITY, beats};
-use bp::wav::Wave;
+use bp::wav::{Depth, Wave};
 use std::f64::consts::TAU;
 use std::time::{Duration, Instant};
-use support::{AUDIBLE, BLOCK, HEIGHT, SAMPLE_RATE, WIDTH, amplitude, call, centre, core_layer, frames, list_left, midi, painted, wav};
+use support::{AUDIBLE, BLOCK, HEIGHT, SAMPLE_RATE, WIDTH, amplitude, call, centre, core_layer, frames, list_left, midi, painted, pcm16, wav};
 
 const A: &str = "/song-waves/songs/a.json";
 const B: &str = "/song-waves/songs/b.json";
@@ -61,7 +61,7 @@ const TICK: f32 = 1.0 / 60.0;
 const PATIENCE: Duration = Duration::from_secs(60);
 const HELD_BEATS: f32 = 8.0;
 const LOOP: (i32, i32) = (2 * TICKS_PER_BEAT, 6 * TICKS_PER_BEAT);
-const LOUD: u16 = 300;
+const LOUD: f32 = 300.0 / 32_768.0;
 
 struct Save {
     to: Option<String>,
@@ -346,7 +346,7 @@ fn tone(named: &str) -> Vec<i16> {
 }
 
 fn embedded(name: &str, named: &str) -> Json {
-    Wave::sound(String::from(name), SAMPLE_RATE, 1, tone(named)).to_json()
+    Wave::sound(String::from(name), SAMPLE_RATE, 1, Depth::Pcm16, pcm16(tone(named))).to_json()
 }
 
 fn linked(name: &str, source: &str) -> Json {
@@ -404,14 +404,13 @@ fn two_songs(files: &[(&str, Vec<u8>)]) -> Shell {
     shell
 }
 
-fn tones_in(pcm: &[i16]) -> Vec<&'static str> {
-    let samples: Vec<f32> = pcm.iter().map(|sample| f32::from(*sample) / f32::from(i16::MAX)).collect();
-    TONES.iter().filter(|(_, hz)| amplitude(&samples, *hz) > f64::from(AUDIBLE)).map(|(name, _)| *name).collect()
+fn tones_in(samples: &[f32]) -> Vec<&'static str> {
+    TONES.iter().filter(|(_, hz)| amplitude(samples, *hz) > f64::from(AUDIBLE)).map(|(name, _)| *name).collect()
 }
 
 fn saved_waves(file: &Json) -> Vec<(String, Vec<&'static str>)> {
     let entries = file.get("waves").and_then(Json::as_array).unwrap_or(&[]);
-    entries.iter().map(|entry| (String::from(entry.get("name").and_then(Json::as_str).unwrap_or("")), tones_in(&Wave::from_json(entry).map_or_else(Vec::new, |wave| wave.pcm)))).collect()
+    entries.iter().map(|entry| (String::from(entry.get("name").and_then(Json::as_str).unwrap_or("")), tones_in(&Wave::from_json(entry).map_or_else(Vec::new, |wave| wave.samples)))).collect()
 }
 
 fn version_tracks(file: &Json) -> Vec<String> {
@@ -420,9 +419,9 @@ fn version_tracks(file: &Json) -> Vec<String> {
     versions.iter().map(|version| first_track(version).unwrap_or_default()).collect()
 }
 
-fn bounce_in(file: &Json) -> Vec<i16> {
+fn bounce_in(file: &Json) -> Vec<f32> {
     let entries = file.get("waves").and_then(Json::as_array).unwrap_or(&[]);
-    entries.iter().find(|entry| entry.get("name").and_then(Json::as_str) == Some(BOUNCE)).and_then(Wave::from_json).map_or_else(Vec::new, |wave| wave.pcm)
+    entries.iter().find(|entry| entry.get("name").and_then(Json::as_str) == Some(BOUNCE)).and_then(Wave::from_json).map_or_else(Vec::new, |wave| wave.samples)
 }
 
 fn assert_heard(shell: &mut Shell, wanted: &str, when: &str) {
@@ -495,17 +494,17 @@ fn bounce(shell: &mut Shell, before: usize) {
     shell.app.draw(WIDTH, HEIGHT);
 }
 
-fn bounced(files: &[(&str, Vec<u8>)]) -> (Shell, Vec<i16>) {
+fn bounced(files: &[(&str, Vec<u8>)]) -> (Shell, Vec<f32>) {
     bounced_stowing(files, None)
 }
 
-fn bounced_stowing(files: &[(&str, Vec<u8>)], stows: Option<bool>) -> (Shell, Vec<i16>) {
+fn bounced_stowing(files: &[(&str, Vec<u8>)], stows: Option<bool>) -> (Shell, Vec<f32>) {
     let mut shell = unsaved(files, Some(LOOP));
     shell.stows = stows;
     bounce(&mut shell, synth_song().tracks.len());
     let save = shell.save();
     let bounce = bounce_in(&save.file());
-    assert!(save.to.is_none() && bounce.iter().any(|sample| sample.unsigned_abs() > LOUD), "wanted an unsaved song holding a bounce that sounds, got a save to {:?} with {} samples of {BOUNCE}", save.to, bounce.len());
+    assert!(save.to.is_none() && bounce.iter().any(|sample| sample.abs() > LOUD), "wanted an unsaved song holding a bounce that sounds, got a save to {:?} with {} samples of {BOUNCE}", save.to, bounce.len());
     (shell, bounce)
 }
 

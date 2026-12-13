@@ -6,9 +6,9 @@ use bp::face::Drawn;
 use bp::fx::params::{Freak, FreakSlope};
 use bp::fx::{Kind, Params, Slot};
 use bp::project::{Aim, Clip, Curve, LaneLfo, LfoClock, LfoShape, Node, Note, Project, Row, TICKS_PER_BEAT, Track, gain_to_position};
-use bp::wav::Wave;
+use bp::wav::{Depth, Wave};
 use std::sync::Arc;
-use support::{BLOCK, FRAMES_PER_BEAT, NO_END, SAMPLE_RATE, beat_frame, core_layer, midi, peak_of};
+use support::{BLOCK, FRAMES_PER_BEAT, NO_END, SAMPLE_RATE, beat_frame, core_layer, midi, pcm16, peak_of};
 
 const HELD: &str = "held";
 const LEVEL: i16 = 8_192;
@@ -41,7 +41,7 @@ const LAST_TICK_BEAT: f64 = 3.0;
 const RINGING: usize = 1_000;
 
 fn held() -> Arc<Wave> {
-    Arc::new(Wave::sound(String::from(HELD), SAMPLE_RATE, 1, vec![LEVEL; beat_frame(FILE_BEATS)]))
+    Arc::new(Wave::sound(String::from(HELD), SAMPLE_RATE, 1, Depth::Pcm16, pcm16(vec![LEVEL; beat_frame(FILE_BEATS)])))
 }
 
 fn playing(rack: Vec<Row>) -> Track {

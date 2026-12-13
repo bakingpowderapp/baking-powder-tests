@@ -4,12 +4,12 @@ use bp::fx::params::{Freak, FreakSlope, Lookahead};
 use bp::fx::{Kind, Params, Slot};
 use bp::json::{self, Json};
 use bp::project::{Clip, Project, Row, TICKS_PER_BEAT, Timing, Track};
-use bp::wav::Wave;
+use bp::wav::{Depth, Wave};
 use std::f64::consts::TAU;
 use std::sync::Arc;
 use std::thread::{self, ScopedJoinHandle};
 use std::panic;
-use support::{BLOCK, SAMPLE_RATE, beat_frame};
+use support::{BLOCK, SAMPLE_RATE, beat_frame, pcm16};
 
 const CLICK_NAME: &str = "click";
 const TONE_NAME: &str = "tone";
@@ -99,7 +99,7 @@ fn clicks_at(level: i16, at: &[usize]) -> Arc<Wave> {
     for &frame in at {
         pcm[frame] = level;
     }
-    Arc::new(Wave::sound(String::from(CLICK_NAME), SAMPLE_RATE, 1, pcm))
+    Arc::new(Wave::sound(String::from(CLICK_NAME), SAMPLE_RATE, 1, Depth::Pcm16, pcm16(pcm)))
 }
 
 fn click() -> Arc<Wave> {
@@ -108,7 +108,7 @@ fn click() -> Arc<Wave> {
 
 fn tone() -> Arc<Wave> {
     let pcm = (0..WAVE_SECONDS * SAMPLE_RATE as usize).map(|frame| ((TAU * TONE_HZ * frame as f64 / SAMPLE_RATE).cos() * f64::from(CLICK)).round() as i16).collect();
-    Arc::new(Wave::sound(String::from(TONE_NAME), SAMPLE_RATE, 1, pcm))
+    Arc::new(Wave::sound(String::from(TONE_NAME), SAMPLE_RATE, 1, Depth::Pcm16, pcm16(pcm)))
 }
 
 fn playing(name: &str, rack: Vec<Row>, delay_ms: f32) -> Track {

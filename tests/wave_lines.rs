@@ -3,7 +3,7 @@ use bp::json::{self, Json};
 use bp::keyboard::Key;
 use bp::project::{Clip, Project, TICKS_PER_BEAT, Track};
 use bp::wav::Wave;
-use support::{HEIGHT, RATE, WIDTH};
+use support::{HEIGHT, RATE, WIDTH, pcm16};
 
 const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 const NAME: &str = "hand";
@@ -93,17 +93,18 @@ fn entry(name: &str, lines: &[String]) -> String {
     format!("{{\"name\": \"{name}\", \"sampleRateHz\": {RATE}, \"channels\": 1, \"pcm16Base64\": [{}]}}", lines.join(", "))
 }
 
-fn decoded(lines: &[String]) -> Option<Vec<i16>> {
+fn decoded(lines: &[String]) -> Option<Vec<f32>> {
     let text = entry(NAME, lines);
     let json = json::parse(&text).unwrap_or_else(|| panic!("wanted the hand-written entry to parse as JSON: {text}"));
-    Wave::from_json(&json).map(|wave| wave.pcm)
+    Wave::from_json(&json).map(|wave| wave.samples)
 }
 
-fn expect_samples(what: &str, got: Option<Vec<i16>>, wanted: &[i16]) {
+fn expect_samples(what: &str, got: Option<Vec<f32>>, wanted: &[i16]) {
     let Some(got) = got else {
         panic!("{what}: wanted {} samples, the entry was refused", wanted.len());
     };
-    if let Some(at) = got.iter().zip(wanted).position(|(a, b)| a != b) {
+    let wanted = pcm16(wanted.to_vec());
+    if let Some(at) = got.iter().zip(&wanted).position(|(a, b)| a != b) {
         panic!("{what}: sample {at} wanted {} got {}", wanted[at], got[at]);
     }
     assert_eq!(got.len(), wanted.len(), "{what}: wanted {} samples, got {}", wanted.len(), got.len());
@@ -247,5 +248,5 @@ fn the_app_opens_a_quirky_entry_whole_and_leaves_out_one_with_a_stray() {
     let pool: Vec<Wave> = file.get("waves").and_then(Json::as_array).unwrap_or(&[]).iter().filter_map(Wave::from_json).collect();
     let names: Vec<&str> = pool.iter().map(|wave| wave.name.as_str()).collect();
     assert_eq!(names, vec![GOOD], "wanted only the readable wave saved back, got {names:?}");
-    expect_samples("the quirky wave saved back by the app", pool.into_iter().next().map(|wave| wave.pcm), &wanted);
+    expect_samples("the quirky wave saved back by the app", pool.into_iter().next().map(|wave| wave.samples), &wanted);
 }

@@ -2,15 +2,14 @@ use bp::audio::{Audio, Renderer};
 use bp::fx::params::{Freak, FreakSlope};
 use bp::fx::{Kind, Params, Slot};
 use bp::project::{Clip, Project, Row, TICKS_PER_BEAT, Track};
-use bp::wav::Wave;
+use bp::wav::{Depth, Wave};
 use std::f64::consts::TAU;
 use std::sync::Arc;
-use support::{BLOCK, SAMPLE_RATE, SILENT};
+use support::{BLOCK, SAMPLE_RATE, SILENT, pcm16};
 
 const NAME: &str = "sine";
 const HZ: f64 = 1_000.0;
 const AMPLITUDE: i16 = 8_192;
-const SCALE: f32 = 32_768.0;
 const DOUBLED: f32 = 0.5;
 const WAVE_SECONDS: usize = 3;
 const CLIP_BEATS: i32 = 16;
@@ -51,7 +50,7 @@ fn linear_crossover() -> Row {
 
 fn sine() -> Arc<Wave> {
     let pcm = (0..WAVE_SECONDS * SAMPLE_RATE as usize).map(|i| ((TAU * HZ * i as f64 / SAMPLE_RATE).sin() * f64::from(AMPLITUDE)).round() as i16).collect();
-    Arc::new(Wave::sound(String::from(NAME), SAMPLE_RATE, 1, pcm))
+    Arc::new(Wave::sound(String::from(NAME), SAMPLE_RATE, 1, Depth::Pcm16, pcm16(pcm)))
 }
 
 fn project(racks: &[Vec<Row>]) -> Project {
@@ -99,8 +98,8 @@ fn play_across(first: &Project, second: &Project, waves: &[Arc<Wave>], change: u
     Played { change, lo_before, lo_after, out }
 }
 
-fn worst_misalignment(out: &[f32], pcm: &[i16], lo: usize, from: usize, to: usize) -> (usize, f32) {
-    (from..to).map(|t| (t, (out[t] - 2.0 * f32::from(pcm[t - lo]) / SCALE).abs())).fold((from, 0.0), |worst, candidate| if candidate.1 > worst.1 { candidate } else { worst })
+fn worst_misalignment(out: &[f32], samples: &[f32], lo: usize, from: usize, to: usize) -> (usize, f32) {
+    (from..to).map(|t| (t, (out[t] - 2.0 * samples[t - lo]).abs())).fold((from, 0.0), |worst, candidate| if candidate.1 > worst.1 { candidate } else { worst })
 }
 
 fn peak(out: &[f32]) -> f32 {
@@ -131,21 +130,21 @@ fn largest_step(out: &[f32], from: usize, to: usize) -> (usize, f32) {
     (from..to - 1).map(|t| (t, (out[t + 1] - out[t]).abs())).fold((from, 0.0), |worst, candidate| if candidate.1 > worst.1 { candidate } else { worst })
 }
 
-fn own_step(pcm: &[i16]) -> f32 {
-    pcm.windows(2).map(|pair| (f32::from(pair[1]) - f32::from(pair[0])).abs() / SCALE).fold(0.0f32, f32::max)
+fn own_step(samples: &[f32]) -> f32 {
+    samples.windows(2).map(|pair| (pair[1] - pair[0]).abs()).fold(0.0f32, f32::max)
 }
 
 fn judge(name: &str, before: &[Vec<Row>], after: &[Vec<Row>], expected: (usize, usize), cold: usize) {
     let wave = sine();
     let waves = [Arc::clone(&wave)];
     let (first, second) = (project(before), project(after));
-    let own = own_step(&wave.pcm);
+    let own = own_step(&wave.samples);
     let plays: Vec<Played> = PHASES.iter().map(|&phase| play_across(&first, &second, &waves, BEFORE + phase)).collect();
     for played in &plays {
         let Played { change, lo_before, lo_after, out } = played;
         let (change, lo_before, lo_after) = (*change, *lo_before, *lo_after);
         assert_eq!((lo_before, lo_after), expected, "{name}: wanted the output latency to go from {} to {}, got {lo_before} to {lo_after}", expected.0, expected.1);
-        let (frame, delta) = worst_misalignment(out, &wave.pcm, lo_before, SETTLED_IN, change);
+        let (frame, delta) = worst_misalignment(out, &wave.samples, lo_before, SETTLED_IN, change);
         assert!(delta <= ALIGNED, "{name}: wanted both tracks aligned before the change at frame {change}, twice the sine {lo_before} late, got a difference of {delta} at frame {frame}");
         let before_peak = peak(&out[SETTLED_IN..change]);
         assert!((before_peak - DOUBLED).abs() <= ALIGNED, "{name}: wanted the two sines summing to {DOUBLED} before the change, got a peak of {before_peak}");
@@ -154,7 +153,7 @@ fn judge(name: &str, before: &[Vec<Row>], after: &[Vec<Row>], expected: (usize, 
         let settled = change + WATCH;
         let (quiet_at, quiet) = longest_quiet_run(out, settled, settled + SETTLED);
         assert!(quiet <= SPLICE, "{name}: wanted no run over {SPLICE} quiet frames once settled, got {quiet} from frame {quiet_at}");
-        let (frame, delta) = worst_misalignment(out, &wave.pcm, lo_after, settled, settled + SETTLED);
+        let (frame, delta) = worst_misalignment(out, &wave.samples, lo_after, settled, settled + SETTLED);
         assert!(delta <= ALIGNED, "{name}: wanted both tracks aligned {SETTLED} frames after the change, twice the sine {lo_after} late, got a difference of {delta} at frame {frame}");
         let after_peak = peak(&out[settled..settled + SETTLED]);
         assert!((after_peak - DOUBLED).abs() <= ALIGNED, "{name}: wanted the two sines summing to {DOUBLED} once settled, got a peak of {after_peak}");

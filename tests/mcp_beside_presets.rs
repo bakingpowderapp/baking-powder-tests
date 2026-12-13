@@ -5,10 +5,10 @@ use bp::factory::PRESETS;
 use bp::fx::{Kind, Slot};
 use bp::json::{self, Json};
 use bp::project::{Clip, Note, Project, Row, TICKS_PER_BAR, Track, VELOCITY};
-use bp::wav::Wave;
+use bp::wav::{Depth, Wave};
 use std::path::Path;
 use std::sync::Arc;
-use support::{AUDIBLE, BLOCK, SAMPLE_RATE, channels_apart, frames, remembered, session, worst_delta};
+use support::{AUDIBLE, BLOCK, SAMPLE_RATE, channels_apart, frames, pcm16, remembered, session, worst_delta};
 
 const GROWL: &str = "Instruments/Basses/Growl.json";
 const CROSS: &str = "Effects/Delay/Cross.json";
@@ -119,7 +119,7 @@ fn with_bass_note(mut project: Project) -> Project {
 fn clicked(mut project: Project) -> [Vec<f32>; 2] {
     let mut pcm = vec![0; frames(HEARD_SECONDS)];
     pcm[0] = CLICK_PEAK;
-    let click = Arc::new(Wave::sound(String::from(CLICK), SAMPLE_RATE, 1, pcm));
+    let click = Arc::new(Wave::sound(String::from(CLICK), SAMPLE_RATE, 1, Depth::Pcm16, pcm16(pcm)));
     project.tracks[AUDIO_TRACK].clips.push(Clip::audio(0, TICKS_PER_BAR, String::from(CLICK), String::from(CLICK)));
     played(&project, &[click])
 }

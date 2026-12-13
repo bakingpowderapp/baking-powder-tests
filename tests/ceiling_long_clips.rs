@@ -4,10 +4,10 @@ use bp::draw::{Fill, Rect, Tone};
 use bp::face::FRAME;
 use bp::keyboard::Key;
 use bp::project::{Ceiling, Clip, DEFAULT_BPM, File, Project, TICKS_PER_BEAT, Track};
-use bp::wav::Wave;
+use bp::wav::{Depth, Wave};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
-use support::{BLOCK, RATE, SAMPLE_RATE, painted, remembered, resumed_reading, wave_body};
+use support::{BLOCK, RATE, SAMPLE_RATE, painted, pcm16, remembered, resumed_reading, wave_body};
 
 const NAME: &str = "vocal";
 const PATH: &str = "/long/vocal.wav";
@@ -62,7 +62,7 @@ fn sound() -> Vec<i16> {
 
 fn vocal() -> Arc<Wave> {
     static VOCAL: OnceLock<Arc<Wave>> = OnceLock::new();
-    Arc::clone(VOCAL.get_or_init(|| Arc::new(Wave::sound(String::from(NAME), SAMPLE_RATE, 2, sound()))))
+    Arc::clone(VOCAL.get_or_init(|| Arc::new(Wave::sound(String::from(NAME), SAMPLE_RATE, 2, Depth::Pcm16, pcm16(sound())))))
 }
 
 fn stereo_wav(pcm: &[i16]) -> Vec<u8> {
@@ -89,7 +89,7 @@ fn stereo_wav(pcm: &[i16]) -> Vec<u8> {
 
 fn file_bytes() -> &'static [u8] {
     static BYTES: OnceLock<Vec<u8>> = OnceLock::new();
-    BYTES.get_or_init(|| stereo_wav(&vocal().pcm))
+    BYTES.get_or_init(|| stereo_wav(&sound()))
 }
 
 fn song(ceilings: &[Ceiling]) -> Project {

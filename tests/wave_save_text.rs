@@ -5,8 +5,8 @@ use bp::grid::PLAYHEAD_W;
 use bp::json::{self, Json};
 use bp::keyboard::Key;
 use bp::project::{Clip, Project, TICKS_PER_BEAT, Track};
-use bp::wav::Wave;
-use support::{HEIGHT, RATE, WIDTH, centre, clip_block, painted, wav};
+use bp::wav::{Depth, Wave};
+use support::{HEIGHT, RATE, WIDTH, centre, clip_block, painted, pcm16, wav};
 
 const SOURCE: &str = "/x/tone.wav";
 const NAME: &str = "tone";
@@ -133,10 +133,11 @@ fn expect_samples(what: &str, wave: Option<&Wave>, wanted: &[i16]) {
     let Some(wave) = wave else {
         panic!("{what}: wanted a wave of {} samples in the pool, found none", wanted.len());
     };
-    if let Some(at) = wave.pcm.iter().zip(wanted).position(|(a, b)| a != b) {
-        panic!("{what}: sample {at} wanted {} got {}", wanted[at], wave.pcm[at]);
+    let wanted = pcm16(wanted.to_vec());
+    if let Some(at) = wave.samples.iter().zip(&wanted).position(|(a, b)| a != b) {
+        panic!("{what}: sample {at} wanted {} got {}", wanted[at], wave.samples[at]);
     }
-    assert_eq!(wave.pcm.len(), wanted.len(), "{what}: wanted {} samples, got {}", wanted.len(), wave.pcm.len());
+    assert_eq!(wave.samples.len(), wanted.len(), "{what}: wanted {} samples, got {}", wanted.len(), wave.samples.len());
 }
 
 #[test]
@@ -182,7 +183,7 @@ fn a_wave_of_the_same_name_from_another_file_saves_its_own_samples() {
     let mut document = parsed(&first);
     if let Json::Object(fields) = &mut document {
         fields.retain(|(key, _)| key != "waves");
-        fields.push((String::from("waves"), Json::Array(vec![Wave::sound(String::from(NAME), f64::from(RATE), 1, other_tone()).to_json()])));
+        fields.push((String::from("waves"), Json::Array(vec![Wave::sound(String::from(NAME), f64::from(RATE), 1, Depth::Pcm16, pcm16(other_tone())).to_json()])));
     }
     let other = document.write();
     assert_eq!(app.opened(String::from(OTHER_FILE), Some(&other), None), Opened::Project, "wanted the other file to open as a project");

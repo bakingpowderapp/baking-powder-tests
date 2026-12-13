@@ -53,8 +53,8 @@ fn parsed(bytes: &[u8]) -> Wave {
 
 fn frame(wave: &Wave, index: usize) -> Option<(f32, f32)> {
     let at = index.checked_mul(wave.channels)?;
-    let left = f32::from(*wave.pcm.get(at)?) * STEP;
-    let right = if wave.channels == 2 { f32::from(*wave.pcm.get(at + 1)?) * STEP } else { left };
+    let left = *wave.samples.get(at)?;
+    let right = if wave.channels == 2 { *wave.samples.get(at + 1)? } else { left };
     Some((left, right))
 }
 

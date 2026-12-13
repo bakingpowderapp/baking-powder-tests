@@ -1,7 +1,7 @@
 use bp::division::{Division, LABELS};
 use bp::face::{Faced, View};
 use bp::fx::params::bands::{Band, Bands};
-use bp::fx::params::{PhaserStage, Routing, phaser};
+use bp::fx::params::{PhaserShape, PhaserStage, Routing, phaser};
 use bp::fx::{Beat, Clock, Effect, Kind, Params, Slot};
 use bp::json::{self, Json};
 use bp::schema::Fields;
@@ -382,6 +382,7 @@ fn a_new_phaser_row_is_one_band_on_at_full_wet_at_every_default() {
         stages: 4,
         rate_ratio: 1.618_033_988_7,
         stage_offset: 0,
+        shape: PhaserShape::Sine,
         sync: false,
         division: Division::Quarter,
         rate_hz: 0.5,
@@ -392,10 +393,15 @@ fn a_new_phaser_row_is_one_band_on_at_full_wet_at_every_default() {
         sweep_ceiling_hz: 18_000.0,
         spread: 0.5,
         stage_spread: 0.0,
+        right_offset: 0.0,
         start_phase: 0.0,
+        vintage: false,
         feedback: 0.3,
         feedback_low_cut_hz: 120.0,
         feedback_high_cut_hz: 8000.0,
+        drive: 1.5,
+        width: 1.0,
+        dry: 0.0,
         blend: 0.5,
     };
     assert_eq!(band.stage, wanted, "wanted the new band's phaser at the documented defaults");

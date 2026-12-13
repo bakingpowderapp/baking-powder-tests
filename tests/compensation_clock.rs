@@ -2,9 +2,9 @@ use bp::audio::Audio;
 use bp::fx::params::{Freak, FreakSlope};
 use bp::fx::{self, Kind, Slot};
 use bp::project::{Aim, Clip, Curve, Node, Project, Row, TICKS_PER_BEAT, Timing, Track, gain_to_position};
-use bp::wav::Wave;
+use bp::wav::{Depth, Wave};
 use std::sync::Arc;
-use support::{BLOCK, SAMPLE_RATE, beat_frame};
+use support::{BLOCK, SAMPLE_RATE, beat_frame, pcm16};
 
 const HELD_PATH: &str = "held.wav";
 const CLICK_PATH: &str = "click.wav";
@@ -22,13 +22,13 @@ const SENT: f32 = 1.0;
 const SENDER: usize = 0;
 
 fn held() -> Arc<Wave> {
-    Arc::new(Wave::sound(String::from(HELD_PATH), SAMPLE_RATE, 1, vec![LEVEL; FILE_BEATS as usize * beat_frame(1)]))
+    Arc::new(Wave::sound(String::from(HELD_PATH), SAMPLE_RATE, 1, Depth::Pcm16, pcm16(vec![LEVEL; FILE_BEATS as usize * beat_frame(1)])))
 }
 
 fn click() -> Arc<Wave> {
     let mut pcm = vec![0; FILE_BEATS as usize * beat_frame(1)];
     pcm[beat_frame(STEP_BEAT)] = LEVEL;
-    Arc::new(Wave::sound(String::from(CLICK_PATH), SAMPLE_RATE, 1, pcm))
+    Arc::new(Wave::sound(String::from(CLICK_PATH), SAMPLE_RATE, 1, Depth::Pcm16, pcm16(pcm)))
 }
 
 fn waves() -> [Arc<Wave>; 2] {

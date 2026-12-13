@@ -2,11 +2,11 @@ use bp::audio::{Audio, Renderer, Tail};
 use bp::fx::params::{Delay, DelayMode, Freak, FreakSlope, Lookahead};
 use bp::fx::{Kind, Params, Slot};
 use bp::project::{Aim, Clip, Curve, Node, Project, Row, TICKS_PER_BEAT, TRACKS, Timing, Track, gain_to_position};
-use bp::wav::Wave;
+use bp::wav::{Depth, Wave};
 use std::f64::consts::TAU;
 use std::sync::Arc;
 use support::heap::heap_calls;
-use support::{BLOCK, SAMPLE_RATE, SILENT, beat_frame};
+use support::{BLOCK, SAMPLE_RATE, SILENT, beat_frame, pcm16};
 
 const CLICK: i16 = 8_192;
 const LEVEL: f32 = 0.25;
@@ -43,7 +43,7 @@ const SCALE: f32 = 8_388_608.0;
 const SHOWN: usize = 8;
 
 fn mono(name: &str, pcm: Vec<i16>) -> Arc<Wave> {
-    Arc::new(Wave::sound(String::from(name), SAMPLE_RATE, 1, pcm))
+    Arc::new(Wave::sound(String::from(name), SAMPLE_RATE, 1, Depth::Pcm16, pcm16(pcm)))
 }
 
 fn file_frames() -> usize {
@@ -195,11 +195,11 @@ fn largest_step(out: &[f32], from: usize, to: usize) -> (usize, f32) {
 }
 
 fn own_step(wave: &Wave) -> f32 {
-    wave.pcm.windows(2).map(|pair| (f32::from(pair[1]) - f32::from(pair[0])).abs() / 32_768.0).fold(0.0f32, f32::max)
+    wave.samples.windows(2).map(|pair| (pair[1] - pair[0]).abs()).fold(0.0f32, f32::max)
 }
 
 fn misaligned(out: &[f32], wave: &Wave, late: usize, from: usize, to: usize) -> (usize, f32) {
-    (from..to).map(|t| (t, (out[t] - 2.0 * f32::from(wave.pcm[t - late]) / 32_768.0).abs())).fold((from, 0.0), |worst, next| if next.1 > worst.1 { next } else { worst })
+    (from..to).map(|t| (t, (out[t] - 2.0 * wave.samples[t - late]).abs())).fold((from, 0.0), |worst, next| if next.1 > worst.1 { next } else { worst })
 }
 
 #[test]

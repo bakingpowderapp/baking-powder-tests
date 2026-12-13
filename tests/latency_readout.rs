@@ -7,9 +7,9 @@ use bp::font::{self, ADVANCE, GLYPH_H, GLYPH_W};
 use bp::fx::{self, Kind, Slot};
 use bp::json::{self, Json};
 use bp::project::{Aim, Clip, Curve, LaneLfo, Node, Project, Row, TICKS_PER_BEAT, Timing, Track};
-use bp::wav::Wave;
+use bp::wav::{Depth, Wave};
 use std::sync::Arc;
-use support::{BLOCK, Onsets, SAMPLE_RATE, WIDTH, call, centre, core, midi};
+use support::{BLOCK, Onsets, SAMPLE_RATE, WIDTH, call, centre, core, midi, pcm16};
 
 const RAIL: i32 = 45;
 const STEP: usize = 2;
@@ -72,7 +72,7 @@ fn number(json: &Json, key: &str) -> f64 {
 fn click_wave() -> Arc<Wave> {
     let mut pcm = vec![0i16; WAVE_FRAMES];
     pcm[CLICK_FRAME] = CLICK_PCM;
-    Arc::new(Wave::sound(String::from(WAVE_NAME), SAMPLE_RATE, 1, pcm))
+    Arc::new(Wave::sound(String::from(WAVE_NAME), SAMPLE_RATE, 1, Depth::Pcm16, pcm16(pcm)))
 }
 
 fn clicked() -> Project {

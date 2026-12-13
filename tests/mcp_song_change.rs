@@ -6,10 +6,10 @@ use bp::json::{self, Json};
 use bp::keyboard::Key;
 use bp::mcp::{Call, Pulse};
 use bp::project::{Clip, Note, Project, TICKS_PER_BAR, TICKS_PER_BEAT, Track, VELOCITY};
-use bp::wav::Wave;
+use bp::wav::{Depth, Wave};
 use std::f64::consts::TAU;
 use std::time::Duration;
-use support::{SAMPLE_RATE, call, clip_block, frames, painted, remembered, session};
+use support::{SAMPLE_RATE, call, clip_block, frames, painted, pcm16, remembered, session};
 
 const FIRST: &str = "/songs/first.json";
 const SECOND: &str = "/songs/second.json";
@@ -108,7 +108,7 @@ fn song(hz: f64) -> String {
     project.tracks[0].clips.push(Clip::audio(0, TICKS_PER_BEAT, String::from(WAVE), String::from(WAVE)));
     let mut document = project.to_json();
     if let Json::Object(fields) = &mut document {
-        fields.push((String::from("waves"), Json::Array(vec![Wave::sound(String::from(WAVE), SAMPLE_RATE, 1, tone(hz)).to_json()])));
+        fields.push((String::from("waves"), Json::Array(vec![Wave::sound(String::from(WAVE), SAMPLE_RATE, 1, Depth::Pcm16, pcm16(tone(hz))).to_json()])));
     }
     document.write()
 }

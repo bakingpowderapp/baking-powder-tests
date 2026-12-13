@@ -2,10 +2,10 @@ use bp::app::{App, Opened, Request};
 use bp::audio::{self, Audio};
 use bp::json::{self, Json};
 use bp::project::{Clip, DEFAULT_BPM, Fade, Fades, Project, Slope, TICKS_PER_BEAT, Track};
-use bp::wav::Wave;
+use bp::wav::{Depth, Wave};
 use std::path::Path;
 use std::sync::Arc;
-use support::{BLOCK, HEIGHT, SAMPLE_RATE, WIDTH, call, frames};
+use support::{BLOCK, HEIGHT, SAMPLE_RATE, WIDTH, call, frames, pcm16};
 
 const SONG: &str = "/fades/songs/song.json";
 const NAME: &str = "tone";
@@ -28,7 +28,7 @@ const CLIP: &str = "tracks/0/clips/0";
 const KEPT_DIFFERENTLY: &str = "Kept differently";
 
 fn tone() -> Wave {
-    Wave::sound(String::from(NAME), SAMPLE_RATE, 1, vec![HELD; frames(SECONDS)])
+    Wave::sound(String::from(NAME), SAMPLE_RATE, 1, Depth::Pcm16, pcm16(vec![HELD; frames(SECONDS)]))
 }
 
 fn faded(fades: Fades) -> Clip {
@@ -218,7 +218,7 @@ fn a_matched_wave_takes_its_fade_in_from_its_own_start_and_its_fade_out_from_its
 fn a_clip_bounced_alone_carries_both_fades_in_its_sound() {
     let (wave, lowered) = audio::bounce(String::from("kept"), &[faded(BOTH)], &[Arc::new(tone())], DEFAULT_BPM, 0, BEATS * TICKS_PER_BEAT).expect("wanted the clip bounced");
     assert_eq!((wave.frames(), lowered), (frames(SECONDS), 0.0), "wanted the bounce as long as the clip and not lowered");
-    shaped("the bounce", |seconds| f32::from(wave.pcm[frames(seconds)]) / f32::from(i16::MAX));
+    shaped("the bounce", |seconds| wave.samples[frames(seconds)]);
 }
 
 #[test]
@@ -235,14 +235,14 @@ fn an_agent_writes_one_audio_clip_as_a_wave_with_its_fades_and_crops_it_by_beats
     assert_eq!(landed, &path, "wanted the wave handed over for the path asked");
     let wave = Wave::parse(String::from("kept"), path.clone(), bytes).expect("wanted the written file to read as a wave");
     assert_eq!(wave.frames(), frames(SECONDS), "wanted the wave as long as the clip");
-    shaped("the written wave", |seconds| f32::from(wave.pcm[frames(seconds) * wave.channels]) / f32::from(i16::MAX));
+    shaped("the written wave", |seconds| wave.samples[frames(seconds) * wave.channels]);
     let cropped = format!("{root}/cropped.wav");
     let reply = call(&mut app, "export", &format!(r#"{{"path":"{cropped}","clip":"{CLIP}","fromBeat":3,"untilBeat":5}}"#));
     assert!(!reply.failed && reply.text.contains("beats 3 to 5"), "wanted the clip written from beat 3 to beat 5, got {}", reply.text);
     let files = exported(&mut app);
     let wave = files.first().and_then(|(_, bytes)| Wave::parse(String::from("cropped"), cropped.clone(), bytes).ok()).expect("wanted the cropped file to read as a wave");
     assert_eq!(wave.frames(), frames(1.0), "wanted two beats of the clip, one second");
-    let (first, last) = (f32::from(wave.pcm[0]) / f32::from(i16::MAX), f32::from(wave.pcm[(wave.frames() - 1) * wave.channels]) / f32::from(i16::MAX));
+    let (first, last) = (wave.samples[0], wave.samples[(wave.frames() - 1) * wave.channels]);
     assert!((first - LEVEL).abs() < CLOSE && (last - LEVEL / 2.0).abs() < CLOSE, "wanted the crop to open at full level, 1.5 s into the file, and close half way down the fall, got {first} and {last}");
     let outside = call(&mut app, "export", &format!(r#"{{"path":"{root}/outside.wav","clip":"{CLIP}","fromBeat":20,"untilBeat":24}}"#));
     assert!(outside.failed && outside.text.contains("lie outside"), "wanted beats past the clip refused, got {}", outside.text);
