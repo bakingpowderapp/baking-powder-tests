@@ -21,6 +21,8 @@ const FACTORY_ARP_ROWS: usize = 27;
 const WHOLE_PATTERN_BEATS: f64 = 16.0;
 const SHORT_BEATS: f64 = 8.0;
 const OTHER_BPM: f64 = 97.0;
+const CUT_MID_BAR_BEATS: f64 = 5.0;
+const CUT_OFF_THE_BEAT_BEATS: f64 = 4.25;
 const LOOP: (f64, f64) = (2.0, 6.0);
 const LOOP_OFF_THE_BEAT: (f64, f64) = (1.5, 6.5);
 const START: f64 = 2.0;
@@ -277,6 +279,18 @@ impl Playback {
 }
 
 fn every_factory_arp_row_sounds_as_before_once_flattened_over(playback: &Playback, what: &str) {
+    let misses = flattened_misses(playback, what, usize::MAX);
+    assert!(misses.is_empty(), "wanted every factory arp row over {what} to sound within {ALIKE} of itself once flattened, got these misses with their FLATTEN, worst delta and first frame apart: {misses:?}");
+}
+
+fn every_factory_arp_row_sounds_as_before_once_flattened_up_to_the_cut_and_leaves_nothing_after_it(playback: &Playback, what: &str) {
+    let cut = (playback.beats * SAMPLE_RATE * 60.0 / playback.bpm).round() as usize;
+    let misses = flattened_misses(playback, what, cut);
+    assert!(misses.is_empty(), "wanted every factory arp row over {what} to sound within {ALIKE} of itself once flattened up to the cut on frame {cut}, and within {AUDIBLE} after it, so nothing the flatten printed is left sounding, got these misses with their FLATTEN, worst delta and first frame apart: {misses:?}");
+}
+
+fn flattened_misses(playback: &Playback, what: &str, cut: usize) -> Vec<(&'static str, usize, Flattened, f32, Option<usize>)> {
+    let within = |at: usize| if at < cut { ALIKE } else { AUDIBLE };
     let mut misses = Vec::new();
     for (path, text) in PRESETS {
         let Some(project) = landed(text).map(|project| playback.song(project)) else {
@@ -295,13 +309,13 @@ fn every_factory_arp_row_sounds_as_before_once_flattened_over(playback: &Playbac
             let got = flatten::row(&mut flat, 0, row, &sent);
             let after = playback.render(&flat);
             let worst = worst_delta(&after[0], &before[0]).max(worst_delta(&after[1], &before[1]));
-            if worst >= ALIKE {
-                let from = (0..after[0].len()).find(|&at| (0..2).any(|side| (after[side][at] - before[side][at]).abs() >= ALIKE));
+            let from = (0..after[0].len()).find(|&at| (0..2).any(|side| (after[side][at] - before[side][at]).abs() >= within(at)));
+            if worst.is_infinite() || from.is_some() {
                 misses.push((path, row, got, worst, from));
             }
         }
     }
-    assert!(misses.is_empty(), "wanted every factory arp row over {what} to sound within {ALIKE} of itself once flattened, got these misses with their FLATTEN, worst delta and first frame apart: {misses:?}");
+    misses
 }
 
 #[test]
@@ -322,6 +336,16 @@ fn every_factory_arp_row_sounds_as_before_once_flattened_over_single_notes() {
 #[test]
 fn every_factory_arp_row_sounds_as_before_once_flattened_at_another_tempo() {
     every_factory_arp_row_sounds_as_before_once_flattened_over(&Playback { bpm: OTHER_BPM, ..Playback::through(&MOVING, SHORT_BEATS) }, "chords changing at another tempo");
+}
+
+#[test]
+fn every_factory_arp_row_flattened_over_chords_cut_a_frame_after_a_step_at_another_tempo_leaves_nothing_after_the_cut() {
+    every_factory_arp_row_sounds_as_before_once_flattened_up_to_the_cut_and_leaves_nothing_after_it(&Playback { bpm: OTHER_BPM, ..Playback::through(&MOVING, CUT_MID_BAR_BEATS) }, "chords cut a frame after a step at another tempo");
+}
+
+#[test]
+fn every_factory_arp_row_flattened_over_chords_cut_a_frame_after_a_step_off_the_beat_at_another_tempo_leaves_nothing_after_the_cut() {
+    every_factory_arp_row_sounds_as_before_once_flattened_up_to_the_cut_and_leaves_nothing_after_it(&Playback { bpm: OTHER_BPM, ..Playback::through(&MOVING, CUT_OFF_THE_BEAT_BEATS) }, "chords cut a frame after a step off the beat at another tempo");
 }
 
 #[test]
