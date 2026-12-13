@@ -297,7 +297,7 @@ fn the_manual_lists_every_kept_chorus_key_with_its_range_and_default() {
     let order = ["mode", "shape", "sync", "division", "rateHz", "depth", "centerMs", "farCenterMs", "farPhase", "pairLevel", "dualRatio", "dualLag", "spread", "startPhase", "fastMix", "fastRatio", "fastFloorHz", "spacingMs", "feedback", "filter1", "filter2", "width", "level", "trimDb", "crossfade", "dual"];
     assert_eq!(keys(&manual), order, "wanted the chorus's manual to list exactly its kept keys");
     let lines = [
-        ("mode", "one of standard, ensemble, classic; default standard"),
+        ("mode", "one of standard, ensemble, classic, vintage, spatial; default standard"),
         ("shape", "one of triangle, sine; default triangle"),
         ("sync", "true or false, default false"),
         ("rateHz", "number 0.05 to 32, default 0.5"),
@@ -328,11 +328,17 @@ fn the_manual_lists_every_kept_chorus_key_with_its_range_and_default() {
     assert!(missing.is_empty() && division.contains(&format!("default {}", Division::Quarter.name())), "wanted division to offer every tempo division, default a quarter, got {division:?} missing {missing:?}");
     let first = manual.get("filter1").expect("wanted filter1 in the manual");
     let second = manual.get("filter2").expect("wanted filter2 in the manual");
-    assert_eq!((keys(first), keys(second)), (vec![String::from("on"), String::from("cutoffHz"), String::from("q")], vec![String::from("cutoffHz")]), "wanted filter1 to keep on, cutoffHz and q and filter2 its cutoffHz alone");
+    assert_eq!((keys(first), keys(second)), (["on", "type", "slopeDb", "cutoffHz", "resonant", "q"].map(String::from).to_vec(), ["on", "type", "slopeDb", "cutoffHz"].map(String::from).to_vec()), "wanted filter1 to hold on, type, slopeDb, cutoffHz, resonant and q and filter2 on, type, slopeDb and cutoffHz");
     let filters = [
         (first, "on", String::from("true or false, default false")),
+        (first, "type", String::from("one of low-pass, high-pass, band-pass; default high-pass")),
+        (first, "slopeDb", String::from("text, one of 6, 12, 24; default 12")),
         (first, "cutoffHz", String::from("number 20 to 20000, default 80")),
+        (first, "resonant", String::from("true or false, default true")),
         (first, "q", format!("number 0.25 to 10, default {}", json::number(Filter::FLAT_Q))),
+        (second, "on", String::from("true or false, default true")),
+        (second, "type", String::from("one of low-pass, high-pass, band-pass; default low-pass")),
+        (second, "slopeDb", String::from("text, one of 6, 12, 24; default 6")),
         (second, "cutoffHz", String::from("number 20 to 20000, default 16000")),
     ];
     let wrong: Vec<String> = filters.iter().filter(|(json, key, wanted)| !says(line(json, key), wanted)).map(|(json, key, wanted)| format!("{key}: wanted {wanted:?}, got {:?}", line(json, key))).collect();
@@ -344,23 +350,37 @@ fn the_manual_tells_the_chorus_filters_apart() {
     let manual = stage_manual();
     let first = manual.get("filter1").expect("wanted filter1 in the manual");
     let second = manual.get("filter2").expect("wanted filter2 in the manual");
-    let told = [("filter1.on", line(first, "on"), "filter on"), ("filter1.cutoffHz", line(first, "cutoffHz"), "high-pass"), ("filter1.q", line(first, "q"), "resonance"), ("filter2.cutoffHz", line(second, "cutoffHz"), "low-pass")];
+    let told = [
+        ("filter1.on", line(first, "on"), "filter on"),
+        ("filter1.type", line(first, "type"), "default high-pass"),
+        ("filter1.cutoffHz", line(first, "cutoffHz"), "filters the wet"),
+        ("filter1.resonant", line(first, "resonant"), "needs slopeDb 12"),
+        ("filter1.q", line(first, "q"), "resonance"),
+        ("filter2.on", line(second, "on"), "filter on"),
+        ("filter2.type", line(second, "type"), "default low-pass"),
+        ("filter2.type", line(second, "type"), "never resonant"),
+        ("filter2.cutoffHz", line(second, "cutoffHz"), "filters the wet and feedback"),
+    ];
     let untold: Vec<String> = told.iter().filter(|(_, text, word)| !text.contains(word)).map(|(key, text, word)| format!("{key}: wanted {word:?} told, got {text:?}")).collect();
-    assert!(untold.is_empty(), "wanted the manual to tell filter1 as the wet's resonant high-pass and filter2 as its low-pass, as the face does, got {untold:#?}");
+    assert!(untold.is_empty(), "wanted the manual to tell filter1 as the wet's filter, high-pass by default and resonant at 12 dB, and filter2 as the wet and feedback's, low-pass by default and never resonant, as the face does, got {untold:#?}");
+    let wet_alone = line(first, "cutoffHz");
+    assert!(!wet_alone.contains("feedback"), "wanted filter1 told as filtering the wet alone, got {wet_alone:?}");
 }
 
 #[test]
-fn the_chorus_offers_three_modes_two_shapes_and_four_filter_controls() {
-    assert_eq!(ChorusMode::KEYS, ["standard", "ensemble", "classic"], "wanted Standard, Ensemble and Classic the only chorus modes");
+fn the_chorus_offers_five_modes_two_shapes_and_ten_filter_controls() {
+    assert_eq!(ChorusMode::KEYS, ["standard", "ensemble", "classic", "vintage", "spatial"], "wanted Standard, Ensemble, Classic, Vintage and Spatial the only chorus modes");
     assert_eq!(ChorusShape::KEYS, ["triangle", "sine"], "wanted Triangle and Sine the only chorus shapes");
     let mut slot = Slot::new(Kind::Chorus);
-    assert_eq!(slot.params.steps(BAND, "MODE"), ["Standard", "Ensemble", "Classic"], "wanted MODE to offer three modes on the face");
+    assert_eq!(slot.params.steps(BAND, "MODE"), ["Standard", "Ensemble", "Classic", "Vintage", "Spatial"], "wanted MODE to offer five modes on the face");
     assert_eq!(slot.params.steps(BAND, "SHAPE"), ["Triangle", "Sine"], "wanted SHAPE to offer Triangle and Sine on the face");
     slot.assign(BAND, "MODE", 9.0);
-    assert_eq!(stage_of(&slot).mode, ChorusMode::Classic, "wanted the last MODE the face can reach to be Classic");
-    let kept = [(FIRST_FILTER, "ON"), (FIRST_FILTER, "FREQ"), (FIRST_FILTER, "Q"), (SECOND_FILTER, "FREQ")];
-    let missing: Vec<String> = kept.iter().filter(|(band, name)| slot.assign(band, name, 1.0).is_none()).map(|(band, name)| format!("{band} {name}")).collect();
-    assert!(missing.is_empty(), "wanted FILTER 1 ON, FREQ and Q and FILTER 2 FREQ on the face, missing {missing:?}");
+    assert_eq!(stage_of(&slot).mode, ChorusMode::Spatial, "wanted the last MODE the face can reach to be Spatial");
+    let offered = [(FIRST_FILTER, "ON"), (FIRST_FILTER, "TYPE"), (FIRST_FILTER, "SLOPE"), (FIRST_FILTER, "FREQ"), (FIRST_FILTER, "RESONANT"), (FIRST_FILTER, "Q"), (SECOND_FILTER, "ON"), (SECOND_FILTER, "TYPE"), (SECOND_FILTER, "SLOPE"), (SECOND_FILTER, "FREQ")];
+    let missing: Vec<String> = offered.iter().filter(|(band, name)| slot.assign(band, name, 1.0).is_none()).map(|(band, name)| format!("{band} {name}")).collect();
+    assert!(missing.is_empty(), "wanted FILTER 1 ON, TYPE, SLOPE, FREQ, RESONANT and Q and FILTER 2 ON, TYPE, SLOPE and FREQ on the face, missing {missing:?}");
+    let unoffered: Vec<&str> = ["RESONANT", "Q"].into_iter().filter(|name| slot.assign(SECOND_FILTER, name, 1.0).is_some()).collect();
+    assert!(unoffered.is_empty(), "wanted FILTER 2 to offer no resonance, got {unoffered:?}");
 }
 
 #[test]

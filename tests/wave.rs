@@ -83,7 +83,7 @@ fn twenty_four_bit_mono_and_float_stereo_read_too() {
     let (left, right) = frame(&float, 0).expect("wanted the first float frame");
     assert!((left - 0.25).abs() < STEP && (right + 0.25).abs() < STEP, "wanted (0.25, -0.25) from the float file, got ({left}, {right})");
     let (left, right) = frame(&float, 1).expect("wanted the second float frame");
-    assert!(left <= 1.0 && right >= -1.0 && left > 0.99 && right < -0.99, "wanted a float past full scale held at the rails, got ({left}, {right})");
+    assert_eq!((left, right), (2.0, -2.0), "wanted a float past full scale kept as it is, got ({left}, {right})");
 }
 
 #[test]

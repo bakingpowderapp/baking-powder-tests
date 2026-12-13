@@ -36,7 +36,8 @@ const LOW_HZ: f64 = 200.0;
 const HIGH_HZ: f64 = 5000.0;
 const GONE_DB: f64 = -40.0;
 const KEPT_DB: f64 = 0.5;
-const KEPT_KEYS: [&str; 12] = ["shape", "sync", "division", "rateHz", "depth", "centerMs", "spread", "startPhase", "feedback", "feedbackLowCutHz", "feedbackHighCutHz", "width"];
+const CELLS_PER_BAND: usize = 24;
+const KEYS: [&str; 15] = ["mode", "peakPolarity", "shape", "sync", "division", "rateHz", "depth", "centerMs", "spread", "startPhase", "feedback", "feedbackLowCutHz", "feedbackHighCutHz", "width", "dry"];
 
 fn db(level: f64) -> f64 {
     20.0 * level.max(1e-12).log10()
@@ -298,10 +299,12 @@ fn a_new_flanger_row_is_one_band_on_at_full_wet_at_its_defaults() {
 fn the_manual_lists_each_flanger_key_with_its_range_and_default() {
     let listed = stage_manual();
     let keys: Vec<&str> = listed.iter().map(|(key, _)| key.as_str()).collect();
-    assert_eq!(keys, KEPT_KEYS, "wanted the manual to list exactly the kept flanger keys");
+    assert_eq!(keys, KEYS, "wanted the manual to list exactly the flanger's keys");
     let quarter = format!("default {}", Division::Quarter.name());
-    let wanted: [(&str, &str); 12] = [
-        ("shape", "one of sine, smoothed; default smoothed"),
+    let wanted: [(&str, &str); 15] = [
+        ("mode", "one of standard, thru-zero, vintage, tape; default standard"),
+        ("peakPolarity", "true or false, default false"),
+        ("shape", "one of sine, triangle, smoothed, log; default smoothed"),
         ("sync", "true or false, default false"),
         ("division", "one of "),
         ("rateHz", "number 0.05 to 32, default 0.4"),
@@ -313,12 +316,13 @@ fn the_manual_lists_each_flanger_key_with_its_range_and_default() {
         ("feedbackLowCutHz", "number 20 to 500, default 38.293: low cut in the feedback"),
         ("feedbackHighCutHz", "number 1000 to 20000, default 10000: high cut in the feedback"),
         ("width", "number 0 to 1.5, default 1"),
+        ("dry", "number 0 to 1, default 0"),
     ];
     for ((key, text), (wanted_key, start)) in listed.iter().zip(wanted) {
         assert_eq!(key, wanted_key, "wanted {wanted_key} in its place in the manual");
         assert!(text.starts_with(start), "wanted the manual's {key} to read {start:?}, got {text:?}");
     }
-    let division = &listed[2].1;
+    let division = &listed[4].1;
     assert!(division.contains(&quarter), "wanted the division listed with its {quarter}, got {division:?}");
     let manual = manual();
     let band_count = manual.get("bandCount").and_then(Json::as_str).unwrap_or_default();
@@ -326,30 +330,33 @@ fn the_manual_lists_each_flanger_key_with_its_range_and_default() {
 }
 
 #[test]
-fn the_flanger_holds_51_params_and_its_shape_offers_sine_and_smoothed() {
+fn the_flanger_holds_55_params_four_modes_and_four_shapes() {
     let names: Vec<(&str, &str)> = flanger::PARAMS.iter().map(|param| (param.band, param.name)).collect();
-    assert_eq!(names.len(), 51, "wanted 9 knobs on each of 4 bands, 3 levels a band and 3 crossovers, got {} params", names.len());
-    assert_eq!(FlangerShape::KEYS, ["sine", "smoothed"], "wanted SHAPE to offer Sine and Smoothed alone");
+    assert_eq!(names.len(), 55, "wanted 10 knobs on each of 4 bands, 3 levels a band and 3 crossovers, got {} params", names.len());
+    assert_eq!(FlangerMode::KEYS, ["standard", "thru-zero", "vintage", "tape"], "wanted MODE to offer Standard, Thru-zero, Vintage and Tape");
+    assert_eq!(FlangerShape::KEYS, ["sine", "triangle", "smoothed", "log"], "wanted SHAPE to offer Sine, Triangle, Smoothed and Log");
 }
 
 #[test]
-fn each_band_view_holds_the_kept_controls_with_the_loop_cuts_beside_amount() {
+fn each_band_view_holds_its_controls_with_the_loop_cuts_beside_amount() {
     let slot = Slot { params: Params::Flanger(Bands { band_count: 4, ..Bands::DEFAULT }), ..Slot::new(Kind::Flanger) };
     let bands = ["FLANGER 1", "FLANGER 2", "FLANGER 3", "FLANGER 4"];
     let levels = ["BAND 1", "BAND 2", "BAND 3", "BAND 4"];
     for (page, (band, level)) in bands.into_iter().zip(levels).enumerate() {
-        let named: Vec<(&str, &str)> = (page * 20..(page + 1) * 20).filter_map(|cell| slot.setting_of(cell)).map(|(band, name, _)| (band, name)).collect();
-        let knobs = ["DIVISION", "RATE", "SYNC", "PHASE", "SHAPE", "SPREAD", "WIDTH", "CENTER", "DEPTH", "FEEDBACK", "FEEDBACK LOW CUT", "FEEDBACK HIGH CUT"];
-        let wanted: Vec<(&str, &str)> = [("BANDS", "SLOPE")].into_iter().chain(knobs.iter().map(|name| (band, *name))).chain([(level, "WET")]).collect();
-        assert_eq!(named, wanted, "wanted {band}'s view to hold the slope, the kept knobs and its band's WET");
+        let named: Vec<(&str, &str)> = (page * CELLS_PER_BAND..(page + 1) * CELLS_PER_BAND).filter_map(|cell| slot.setting_of(cell)).map(|(band, name, _)| (band, name)).collect();
+        let knobs = ["DIVISION", "RATE", "SYNC", "PHASE", "SHAPE", "SPREAD", "WIDTH", "CENTER", "DEPTH", "FEEDBACK", "FEEDBACK LOW CUT", "FEEDBACK HIGH CUT", "DRY"];
+        let wanted: Vec<(&str, &str)> = [(band, "MODE"), ("BANDS", "SLOPE")].into_iter().chain(knobs.iter().map(|name| (band, *name))).chain([(level, "WET"), (band, "POLARITY")]).collect();
+        assert_eq!(named, wanted, "wanted {band}'s view to hold MODE, the slope, its knobs, its band's WET and POLARITY");
         let view = View { page, tray: None };
         let rect = |name: &str| slot.automated_rect(band, name, view).unwrap_or_else(|| panic!("wanted {band} {name} drawn on its view"));
         let (amount, low, high) = (rect("FEEDBACK"), rect("FEEDBACK LOW CUT"), rect("FEEDBACK HIGH CUT"));
         assert!(amount.y == low.y && low.y == high.y && low.x == amount.x + 2 * PITCH && high.x == low.x + 2 * PITCH, "wanted LOW CUT and HIGH CUT in AMOUNT's row two cells apart after it, got {amount:?}, {low:?}, {high:?}");
         let wet = slot.automated_rect(level, "WET", view).unwrap_or_else(|| panic!("wanted {level} WET drawn on {band}'s view"));
         assert!(wet.y > amount.y, "wanted WET in the MIX row under FEEDBACK, got {wet:?} against {amount:?}");
+        let (dry, polarity) = (rect("DRY"), rect("POLARITY"));
+        assert!(dry.y == wet.y && polarity.y == wet.y && dry.x < wet.x && wet.x < polarity.x, "wanted MIX to hold DRY, WET and POLARITY side by side, got {dry:?}, {wet:?}, {polarity:?}");
     }
-    assert_eq!(slot.setting_of(80), None, "wanted four views of 20 cells and nothing after them");
+    assert_eq!(slot.setting_of(4 * CELLS_PER_BAND), None, "wanted four views of {CELLS_PER_BAND} cells and nothing after them");
 }
 
 #[test]

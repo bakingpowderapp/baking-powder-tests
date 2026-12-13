@@ -56,7 +56,7 @@ const SILENT_DELTA: f32 = 1e-6;
 const MOVED_DELTA: f32 = 1e-2;
 const NOISE_SECONDS: f64 = 0.5;
 const SEED: u64 = 0x5EED_0005_0000_0001;
-const CELLS_PER_BAND: usize = 30;
+const CELLS_PER_BAND: usize = 36;
 const BANDS: usize = 4;
 const VIEW_ONE: View = View { page: 0, tray: None };
 
@@ -409,17 +409,18 @@ fn a_new_phaser_row_is_one_band_on_at_full_wet_at_every_default() {
 }
 
 #[test]
-fn the_manual_gives_every_kept_phaser_key_its_range_and_default() {
+fn the_manual_gives_every_phaser_key_its_range_and_default() {
     let manual = manual();
     let band = band_manual(&manual);
     assert_eq!(keys(band), ["on", "solo", "mute", "inputDb", "outputDb", "wet", "phaser"], "wanted a phaser band's keys");
     let stage = band.get("phaser").expect("wanted the band's phaser keys");
     let divisions = format!("one of {}; default 1/4", LABELS.join(", "));
-    let wanted: [(&str, &str); 19] = [
+    let wanted: [(&str, &str); 25] = [
         ("routing", "one of single, series; default single"),
         ("stages", "one of 2, 4, 6, 8, 12, 16; default 4"),
         ("rateRatio", "number 0.25 to 4, default 1.6180339887"),
         ("stageOffset", "whole number -4 to 4, default 0"),
+        ("shape", "one of sine, triangle, arc, round, square, step-4, step-8, sample-hold; default sine"),
         ("sync", "true or false, default false"),
         ("division", &divisions),
         ("rateHz", "number 0.01 to 400, default 0.5"),
@@ -430,13 +431,18 @@ fn the_manual_gives_every_kept_phaser_key_its_range_and_default() {
         ("sweepCeilingHz", "number 1000 to 20000, default 18000"),
         ("spread", "number 0 to 1, default 0.5"),
         ("stageSpreadOctaves", "number 0 to 4, default 0"),
+        ("rightOffsetOctaves", "number -3 to 3, default 0"),
         ("startPhase", "number 0 to 1, default 0"),
+        ("vintage", "true or false, default false"),
         ("feedback", "number -1 to 1, default 0.3"),
         ("feedbackLowCutHz", "number 20 to 1000, default 120"),
         ("feedbackHighCutHz", "number 1000 to 20000, default 8000"),
+        ("driveTimes", "number 1 to 4, default 1.5"),
+        ("width", "number 0 to 1.5, default 1"),
+        ("dry", "number 0 to 1, default 0"),
         ("blend", "number 0 to 1, default 0.5"),
     ];
-    assert_eq!(keys(stage), wanted.map(|(key, _)| key), "wanted exactly the kept phaser keys in the manual");
+    assert_eq!(keys(stage), wanted.map(|(key, _)| key), "wanted exactly the phaser's keys in the manual");
     for (key, range) in wanted {
         let line = stage.get(key).and_then(Json::as_str).unwrap_or_else(|| panic!("wanted {key} in the manual"));
         assert_eq!(line.split(": ").next(), Some(range), "wanted {key} listed as {range}, got {line}");
@@ -448,11 +454,11 @@ fn the_manual_gives_every_kept_phaser_key_its_range_and_default() {
 }
 
 #[test]
-fn each_band_is_one_view_of_thirty_cells_grouped_as_the_face_says() {
+fn each_band_is_one_view_of_thirty_six_cells_grouped_as_the_face_says() {
     let slot = Slot::new(Kind::Phaser);
     assert_eq!(slot.views(), 1, "wanted the Phaser row to keep one view per band");
     let pickable = (0..CELLS_PER_BAND * BANDS + 8).filter(|cell| slot.setting_of(*cell).is_some()).count();
-    assert!(slot.setting_of(CELLS_PER_BAND * BANDS - 1).is_some() && slot.setting_of(CELLS_PER_BAND * BANDS).is_none(), "wanted {} cells across {BANDS} bands, the last one band 4's CLAMP", CELLS_PER_BAND * BANDS);
+    assert!(slot.setting_of(CELLS_PER_BAND * BANDS - 1).is_some() && slot.setting_of(CELLS_PER_BAND * BANDS).is_none(), "wanted {} cells across {BANDS} bands, the last one band 4's CEILING", CELLS_PER_BAND * BANDS);
     let first: Vec<(&str, &str)> = (0..CELLS_PER_BAND).filter_map(|cell| slot.setting_of(cell)).map(|(band, name, _)| (band, name)).collect();
     let wanted = [
         ("PHASER 1", "ROUTING"),
@@ -461,26 +467,35 @@ fn each_band_is_one_view_of_thirty_cells_grouped_as_the_face_says() {
         ("PHASER 1", "RATE"),
         ("PHASER 1", "SYNC"),
         ("PHASER 1", "PHASE"),
+        ("PHASER 1", "SHAPE"),
         ("PHASER 1", "SPREAD"),
+        ("PHASER 1", "WIDTH"),
         ("PHASER 1", "CENTER"),
         ("PHASER 1", "DEPTH"),
-        ("PHASER 1", "SWEEP FLOOR"),
-        ("PHASER 1", "SWEEP CEILING"),
+        ("PHASER 1", "RIGHT OFFSET"),
         ("PHASER 1", "FEEDBACK"),
+        ("PHASER 1", "VINTAGE"),
+        ("PHASER 1", "DRIVE"),
         ("PHASER 1", "FEEDBACK LOW CUT"),
         ("PHASER 1", "FEEDBACK HIGH CUT"),
         ("PHASER 1", "RATE RATIO"),
         ("PHASER 1", "STAGE OFFSET"),
-        ("PHASER 1", "BLEND"),
+        ("PHASER 1", "DRY"),
         ("BAND 1", "WET"),
+        ("PHASER 1", "BLEND"),
         ("PHASER 1", "STAGES"),
         ("PHASER 1", "STAGE SPREAD"),
         ("PHASER 1", "STAGE CLAMP"),
+        ("PHASER 1", "SWEEP FLOOR"),
+        ("PHASER 1", "SWEEP CEILING"),
     ];
-    assert_eq!(first, wanted, "wanted band 1's view to hold its 21 controls among 9 titles");
+    assert_eq!(first, wanted, "wanted band 1's view to hold its 27 controls among 9 titles");
     assert_eq!(pickable, wanted.len() * BANDS, "wanted {} controls across the four band views", wanted.len() * BANDS);
-    for (group, names) in [("SWEEP", &["CENTER", "DEPTH", "SWEEP FLOOR", "SWEEP CEILING"][..]), ("FEEDBACK", &["FEEDBACK", "FEEDBACK LOW CUT", "FEEDBACK HIGH CUT"][..])] {
-        let rects: Vec<_> = names.iter().map(|name| slot.automated_rect("PHASER 1", name, VIEW_ONE).unwrap_or_else(|| panic!("wanted PHASER 1 {name} on band 1's view"))).collect();
+    let sweep = [("PHASER 1", "CENTER"), ("PHASER 1", "DEPTH"), ("PHASER 1", "RIGHT OFFSET")];
+    let feedback = [("PHASER 1", "FEEDBACK"), ("PHASER 1", "VINTAGE"), ("PHASER 1", "DRIVE"), ("PHASER 1", "FEEDBACK LOW CUT"), ("PHASER 1", "FEEDBACK HIGH CUT"), ("PHASER 1", "RATE RATIO"), ("PHASER 1", "STAGE OFFSET")];
+    let mix = [("PHASER 1", "DRY"), ("BAND 1", "WET"), ("PHASER 1", "BLEND"), ("PHASER 1", "STAGES"), ("PHASER 1", "STAGE SPREAD"), ("PHASER 1", "STAGE CLAMP"), ("PHASER 1", "SWEEP FLOOR"), ("PHASER 1", "SWEEP CEILING")];
+    for (group, names) in [("SWEEP", &sweep[..]), ("FEEDBACK and SECOND PHASER", &feedback[..]), ("MIX and STAGES", &mix[..])] {
+        let rects: Vec<_> = names.iter().map(|(band, name)| slot.automated_rect(band, name, VIEW_ONE).unwrap_or_else(|| panic!("wanted {band} {name} on band 1's view"))).collect();
         assert!(rects.windows(2).all(|pair| pair[0].y == pair[1].y && pair[0].x < pair[1].x), "wanted {group} to hold {names:?} side by side on one row, got {rects:?}");
     }
 }
