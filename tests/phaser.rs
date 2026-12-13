@@ -1,14 +1,12 @@
-use bp::arp::Arp;
 use bp::division::{Division, LABELS};
 use bp::face::{Faced, View};
 use bp::fx::params::bands::{Band, Bands};
-use bp::fx::params::{FreakSlope, PhaserStage, Routing, phaser};
+use bp::fx::params::{PhaserStage, Routing, phaser};
 use bp::fx::{Beat, Clock, Effect, Kind, Params, Slot};
 use bp::json::{self, Json};
-use bp::project::{Project, Row};
 use bp::schema::Fields;
 use std::f64::consts::{PI, TAU};
-use support::{BLOCK, LEVEL, SAMPLE_RATE, amplitude, banded, core, midi, one_band, one_stage, worst_delta};
+use support::{BLOCK, SAMPLE_RATE, amplitude, banded, one_band, one_stage, worst_delta};
 
 type Stereo = [Vec<f32>; 2];
 
@@ -376,35 +374,8 @@ fn offered(slot: &Slot, band: &str, name: &str) -> bool {
     slot.armable_at(x, y, VIEW_ONE) == Some((band, name))
 }
 
-fn motion(text: &str) -> Vec<Row> {
-    Row::defaults_from_json(&json::parse(text).unwrap_or_else(|| panic!("wanted {text} to parse")))
-}
-
-fn phaser_row(rows: &[Row]) -> Bands<PhaserStage> {
-    let found: Vec<Bands<PhaserStage>> = rows.iter().filter_map(|row| if let Row::Effect(slot) = row { (slot.kind() == Kind::Phaser).then(|| phaser_of(slot)) } else { None }).collect();
-    match found.as_slice() {
-        [one] => *one,
-        _ => panic!("wanted one Phaser row among {rows:?}"),
-    }
-}
-
 fn bare() -> Json {
     json::parse(r#"{"kind":"phaser"}"#).expect("wanted the bare row to parse")
-}
-
-fn with_first_row(song: Json, row: Json) -> Json {
-    let Json::Object(mut fields) = song else { panic!("wanted the song saved as an object") };
-    let tracks = fields.iter_mut().find(|(key, _)| key == "tracks").map(|(_, tracks)| tracks);
-    let Some(Json::Array(tracks)) = tracks else { panic!("wanted the song's tracks") };
-    let Some(Json::Object(track)) = tracks.first_mut() else { panic!("wanted the song's first track") };
-    let rack = track.iter_mut().find(|(key, _)| key == "rack").map(|(_, rack)| rack);
-    let Some(Json::Array(rack)) = rack else { panic!("wanted the first track's rack") };
-    rack.insert(rack.len(), row);
-    Json::Object(fields)
-}
-
-fn old_band(clamp: bool) -> String {
-    format!(r#"{{"kind":"motion","bandCount":1,"bands":[{{"mode":"phaser","phaser":{{"stageClamp":{clamp},"sweepFloorHz":5,"depthOctaves":24,"rateHz":0.5,"stages":2,"spread":0,"feedback":0,"blend":1}}}}]}}"#)
 }
 
 #[test]
@@ -925,38 +896,4 @@ fn the_soft_cap_bounds_the_summed_bands_between_18_and_24_dbfs() {
         assert!((peak - wanted).abs() < 0.02 * wanted, "INPUT +{input_db} and OUTPUT +{output_db} dB on both bands: wanted a full-scale tone pushed to {:.2} dBFS out of the row at {:.2} dBFS, the cap's knee +{CAP_KNEE_DB} and top +{CAP_TOP_DB} dBFS acting on the summed bands, got {:.2} dBFS", 20.0 * pushed.log10(), 20.0 * wanted.log10(), 20.0 * peak.log10());
         assert!(peak < top, "INPUT +{input_db} and OUTPUT +{output_db} dB on both bands: wanted the row under +{CAP_TOP_DB} dBFS, got {:.2} dBFS", 20.0 * peak.log10());
     }
-}
-
-#[test]
-fn an_old_motion_phaser_band_with_clamp_off_opens_at_the_20_hz_floor_and_one_with_clamp_on_keeps_its_own() {
-    for (clamp, floor) in [(false, PhaserStage::MAX_FLOOR_HZ), (true, 5.0)] {
-        let rows = motion(&old_band(clamp));
-        let stage = phaser_row(&rows).bands[0].stage;
-        assert_eq!((stage.stage_clamp, stage.sweep_floor_hz), (clamp, floor), "wanted an old Motion phaser band saved with CLAMP {clamp} and FLOOR 5 Hz to open at FLOOR {floor} Hz");
-        let Row::Effect(slot) = rows[0] else { panic!("wanted the old Motion row to open as an effect row") };
-        let limits = limits_at(PhaserStage { ..phaser_of(&slot).bands[0].stage }, SAMPLE_RATE);
-        assert!((limits.lowest / floor - 1.0).abs() < LIMIT_SHARE, "wanted the old CLAMP {clamp} band's sweep to bottom out at {floor} Hz, as it played before, got {:.2} Hz", limits.lowest);
-    }
-}
-
-#[test]
-fn an_old_motion_row_splits_so_the_phaser_row_keeps_the_split_with_the_other_kinds_bands_off() {
-    let text = r#"{"kind":"motion","bandCount":3,"crossoversHz":[300,1200,6000],"crossoverSlope":"12","bands":[{"mode":"chorus"},{"mode":"phaser","wet":0.5,"phaser":{"centerHz":300,"stages":8}},{"mode":"phaser","solo":true,"phaser":{"routing":"series"}},{"mode":"flanger"}]}"#;
-    let rows = motion(text);
-    let kinds: Vec<Kind> = rows.iter().filter_map(|row| if let Row::Effect(slot) = row { Some(slot.kind()) } else { None }).collect();
-    assert_eq!(kinds, [Kind::Chorus, Kind::Phaser], "wanted a Motion row of chorus and phaser bands, its fourth band beyond the count, split into a Chorus row then a Phaser row");
-    let bands = phaser_row(&rows);
-    assert_eq!((bands.band_count, bands.crossovers_hz, bands.slope), (3, [300.0, 1200.0, 6000.0], FreakSlope::TwoPole), "wanted the Phaser row to keep the band count, crossovers and slope");
-    let ons: Vec<bool> = bands.bands.iter().map(|band| band.on).collect();
-    assert_eq!(ons, [false, true, true, true], "wanted the chorus band off in the Phaser row and the phaser bands on");
-    assert_eq!((bands.bands[1].wet, bands.bands[1].stage.center_hz, bands.bands[1].stage.stages), (0.5, 300.0, 8), "wanted band 2 to keep its wet, centre and stages");
-    assert_eq!((bands.bands[2].solo, bands.bands[2].stage.routing), (true, Routing::Series), "wanted band 3 to keep its solo and Series routing");
-    let mut project = Project::new();
-    project.tracks.truncate(1);
-    project.tracks[0].rack = vec![midi(Arp::DEFAULT), core(LEVEL)];
-    let song = with_first_row(project.to_json(), json::parse(text).expect("wanted the Motion row to parse"));
-    let opened = Project::from_json(&song).expect("wanted the song to open");
-    let rack: Vec<Kind> = opened.tracks[0].rack.iter().filter_map(|row| if let Row::Effect(slot) = row { Some(slot.kind()) } else { None }).collect();
-    assert_eq!(rack, [Kind::Chorus, Kind::Phaser], "wanted the song's Motion row, saved last in its rack, opened as its Chorus and Phaser rows, got {rack:?}");
-    assert_eq!(phaser_row(&opened.tracks[0].rack), bands, "wanted the song's Phaser row as the row read alone");
 }

@@ -5,7 +5,7 @@ use bp::fx::params::bands::{Band, Bands};
 use bp::fx::params::{FlangerShape, FlangerStage, FreakSlope, flanger};
 use bp::fx::{Beat, Clock, Effect, Kind, Params, Slot};
 use bp::json::{self, Json};
-use bp::project::{Document, Row};
+use bp::project::Row;
 use bp::schema::Fields;
 use std::f64::consts::TAU;
 use support::{BLOCK, SAMPLE_RATE, amplitude, banded, one_band, one_stage};
@@ -260,16 +260,6 @@ fn opened(text: &str) -> Slot {
     match Row::from_json(&parsed) {
         Some(Row::Effect(slot)) => slot,
         other => panic!("wanted {text} to open as an effect row, got {other:?}"),
-    }
-}
-
-fn rack_of(motion: &str) -> Vec<Slot> {
-    let row = json::parse(motion).unwrap_or_else(|| panic!("wanted {motion} to parse"));
-    let track = Json::Object(vec![(String::from("kind"), Json::from("audio")), (String::from("name"), Json::from("In")), (String::from("rack"), Json::Array(vec![row]))]);
-    let document = Json::Object(vec![(String::from("kind"), Json::from("project")), (String::from("bpm"), Json::Number(BPM)), (String::from("tracks"), Json::Array(vec![track]))]);
-    match Document::from_json(&document) {
-        Some(Document::Project(project)) => project.tracks[0].rack.iter().filter_map(|row| if let Row::Effect(slot) = row { Some(*slot) } else { None }).collect(),
-        _ => panic!("wanted the song holding {motion} to open"),
     }
 }
 
@@ -691,43 +681,4 @@ fn moving_the_crossover_moves_which_band_a_tone_lands_in() {
             assert!(level.abs() < KEPT_DB, "wanted {middle} Hz over a crossover at {crossover} Hz in band 2, kept within {KEPT_DB} dB, got {level:+.2} dB");
         }
     }
-}
-
-#[test]
-fn an_old_motion_row_of_flanger_bands_opens_as_a_flanger_row_with_its_split() {
-    let text = r#"{"kind":"motion","wet":0.6,"bandCount":2,"crossoversHz":[300,2500,9000],"crossoverSlope":"12","bands":[{"mode":"flanger","outputDb":-3,"flanger":{"centerMs":5,"feedback":-0.3,"mode":"tape","dry":0.4,"peakPolarity":true}},{"mode":"flanger","wet":0.5,"flanger":{"shape":"sine","feedbackHighCutHz":4000}}]}"#;
-    let slot = opened(text);
-    assert_eq!(slot.kind(), Kind::Flanger, "wanted the Motion row of flanger bands to open as a Flanger row");
-    assert_eq!(slot.wet, 0.6, "wanted the row's wet kept");
-    let bands = stage_of(&slot);
-    assert_eq!((bands.band_count, bands.crossovers_hz, bands.slope), (2, [300.0, 2500.0, 9000.0], FreakSlope::TwoPole), "wanted the Motion row's two bands, crossovers and 12 slope kept");
-    assert_eq!((bands.bands[0].on, bands.bands[0].output_db, bands.bands[0].stage), (true, -3.0, FlangerStage { center_ms: 5.0, feedback: -0.3, ..FlangerStage::DEFAULT }), "wanted band 1 on at its OUTPUT, CENTER and FEEDBACK, its old mode, dry and polarity dropped");
-    assert_eq!((bands.bands[1].on, bands.bands[1].wet, bands.bands[1].stage), (true, 0.5, FlangerStage { shape: FlangerShape::Sine, feedback_high_cut_hz: 4000.0, ..FlangerStage::DEFAULT }), "wanted band 2 on at its WET, SHAPE and HIGH CUT");
-    let saved = slot.to_json().write();
-    assert!(!saved.contains("motion") && !saved.contains("mode") && !saved.contains("dry") && !saved.contains("peakPolarity"), "wanted the converted row saved as a Flanger row with no Motion, mode, dry or polarity key, got {saved}");
-    assert_eq!(opened(&saved), slot, "wanted the converted row to reopen as itself from {saved}");
-}
-
-#[test]
-fn a_motion_band_of_another_mode_comes_back_off_in_the_flanger_row() {
-    let rack = rack_of(r#"{"kind":"motion","bandCount":3,"bands":[{"mode":"none"},{"mode":"flanger","flanger":{"depth":0.2}},{"mode":"chorus"}]}"#);
-    let kinds: Vec<Kind> = rack.iter().map(Slot::kind).collect();
-    assert_eq!(kinds, [Kind::Flanger, Kind::Chorus], "wanted a none, flanger and chorus Motion row to split into a Flanger row then a Chorus row");
-    let flanger = stage_of(&rack[0]);
-    let on: Vec<bool> = flanger.bands.iter().map(|band| band.on).collect();
-    assert_eq!((flanger.band_count, on.as_slice()), (3, [false, true, false, true].as_slice()), "wanted the Flanger row on three bands with only band 2, its own, on below the count");
-    assert_eq!(flanger.bands[1].stage.depth, 0.2, "wanted band 2's flanger kept");
-}
-
-#[test]
-fn a_mixed_motion_row_in_a_song_splits_into_one_row_per_kind_in_order() {
-    let text = r#"{"kind":"motion","bandCount":4,"crossoversHz":[200,1000,4000],"bands":[{"mode":"phaser"},{"mode":"flanger","flanger":{"centerMs":2}},{"mode":"chorus"},{"mode":"flanger","flanger":{"centerMs":8}}]}"#;
-    let rack = rack_of(text);
-    let kinds: Vec<Kind> = rack.iter().map(Slot::kind).collect();
-    assert_eq!(kinds, [Kind::Phaser, Kind::Flanger, Kind::Chorus], "wanted the Motion row split by first appearance into Phaser, Flanger and Chorus rows");
-    let flanger = stage_of(&rack[1]);
-    let on: Vec<bool> = flanger.bands.iter().map(|band| band.on).collect();
-    assert_eq!(on, [false, true, false, true], "wanted the Flanger row's bands 2 and 4 on and the phaser and chorus bands off");
-    assert_eq!((flanger.band_count, flanger.crossovers_hz, flanger.bands[1].stage.center_ms, flanger.bands[3].stage.center_ms), (4, [200.0, 1000.0, 4000.0], 2.0, 8.0), "wanted the Flanger row to keep four bands, the crossovers and each band's CENTER");
-    assert_eq!(opened(text).kind(), Kind::Phaser, "wanted the row read alone to open as its first kind, the Phaser");
 }

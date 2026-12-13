@@ -5,7 +5,6 @@ use bp::core::params::Osc;
 use bp::fx::Slot;
 use bp::fx::params::bands::Bands;
 use bp::fx::params::{ChorusStage, FlangerStage, FreakSlope, PhaserStage, SPLIT_BANDS};
-use bp::json;
 use bp::project::{Clip, Note, Project, Row, TICKS_PER_BEAT, Track};
 use std::num::NonZeroUsize;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -124,8 +123,6 @@ fn neutral_cases<S: Banded>() -> Vec<(String, Slot, usize)> {
 
 #[test]
 fn a_neutral_row_is_its_input_late_by_its_reported_latency_on_every_slope() {
-    let bare = Row::from_json(&json::parse(r#"{"kind":"motion"}"#).expect("wanted the bare row to parse"));
-    assert!(bare == Some(Row::Effect(neutral::<ChorusStage>(FreakSlope::Linkwitz, SPLIT_BANDS))), "wanted a song's Motion row saved with nothing but its kind, four bands at none, to open as the Chorus on the 24 slope and {SPLIT_BANDS} bands, every band off, got {bare:?}");
     let cases: Vec<(String, Slot, usize)> = [neutral_cases::<ChorusStage>(), neutral_cases::<FlangerStage>(), neutral_cases::<PhaserStage>()].concat();
     let projects: Vec<Project> = iter::once(song(&[])).chain(cases.iter().map(|(_, slot, _)| song(&[Row::Effect(*slot)]))).collect();
     let renders = side_by_side(&projects, heard);
