@@ -30,6 +30,7 @@ const NO_NEW_PEAK: f64 = 1.25;
 const SOUNDING: f64 = 0.5;
 const GONE: f64 = 0.05;
 const UNDER_A_FRAME: f32 = 1e-6;
+const THREE_QUARTERS_OF_A_FRAME: f32 = (0.75 / FRAMES_PER_BEAT) as f32;
 
 struct Heard {
     out: Vec<f32>,
@@ -227,15 +228,26 @@ fn two_notes_of_one_pitch_ending_where_one_ties_on_hand_their_voice_over_with_no
     assert!(faults.is_empty(), "wanted two notes of one pitch ending on beat 1, where a tie on that pitch or a new one starts, to hand the sounding note over to the tie with no new attack, sounding to beat 2 and nothing after, got {faults:#?}");
 }
 
-#[test]
-fn a_held_note_hands_over_through_a_tie_under_a_frame_long_to_the_tie_after_it_with_no_new_attack() {
+fn bridged(length: f32) -> Vec<String> {
     let mut faults = Vec::new();
     for voices in [MONO, POLY] {
         for (held, bridge, last) in [(C, E, G), (G, E, C), (E, E, E), (E, G, E)] {
-            let notes = vec![note(held, 0.0, 1.0, Join::Play), note(bridge, 1.0, UNDER_A_FRAME, Join::Tie), note(last, 1.0 + UNDER_A_FRAME, 1.0 - UNDER_A_FRAME, Join::Tie)];
+            let notes = vec![note(held, 0.0, 1.0, Join::Play), note(bridge, 1.0, length, Join::Tie), note(last, 1.0 + length, 1.0 - length, Join::Tie)];
             let heard = Heard { out: played(MidiRow::DEFAULT, voices, notes), from: vec![held], to: vec![last] };
-            faults.extend(carried_faults(&heard).into_iter().map(|fault| format!("pitch {held} tied on beat 1 into {bridge} {UNDER_A_FRAME} beats long, then into {last}, on {voices} voices: {fault}")));
+            faults.extend(carried_faults(&heard).into_iter().map(|fault| format!("pitch {held} tied on beat 1 into {bridge} {length} beats long, then into {last}, on {voices} voices: {fault}")));
         }
     }
+    faults
+}
+
+#[test]
+fn a_held_note_hands_over_through_a_tie_under_a_frame_long_to_the_tie_after_it_with_no_new_attack() {
+    let faults = bridged(UNDER_A_FRAME);
     assert!(faults.is_empty(), "wanted a note held to beat 1, a tie there under a frame long and the tie after it to carry the note over to the last tie with no new attack, sounding to beat 2 and nothing after, got {faults:#?}");
+}
+
+#[test]
+fn a_held_note_hands_over_through_a_tie_under_a_frame_long_ending_on_the_next_frame_to_the_tie_after_it_with_no_new_attack() {
+    let faults = bridged(THREE_QUARTERS_OF_A_FRAME);
+    assert!(faults.is_empty(), "wanted a note held to beat 1, a tie there {THREE_QUARTERS_OF_A_FRAME} beats long, ending on the frame after the one it starts on, and the tie after it to carry the note over to the last tie with no new attack on mono and {POLY} voice Cores, sounding to beat 2 and nothing after, got {faults:#?}");
 }
