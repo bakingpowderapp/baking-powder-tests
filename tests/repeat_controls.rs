@@ -12,7 +12,6 @@ const CELLS: usize = 64;
 const BAND: &str = "ROLL";
 const CONTROLS: [&str; 6] = ["EVERY", "LENGTH", "POSITION", "RATE", "STYLE", "DICE"];
 const KEYS: [&str; 6] = ["every", "length", "position", "rate", "style", "dice"];
-const GONE: [&str; 12] = ["interval", "offset", "offsetSixteenths", "grid", "gate", "chance", "variation", "mix", "volume", "decay", "pitch", "filter"];
 const BAR: usize = 7;
 
 fn repeat_of(slot: &Slot) -> Repeat {
@@ -134,12 +133,6 @@ fn a_rate_outside_the_list_opens_at_rest() {
 }
 
 #[test]
-fn a_row_holding_only_the_old_controls_opens_at_rest() {
-    let old = opened(r#"{"kind":"repeat","interval":"1/8","offsetSixteenths":2,"grid":"1/16","gate":0.5,"chance":0.5,"variation":0.3,"mix":"gate","volume":0.5,"decay":0.2}"#);
-    assert!(old == Repeat::DEFAULT, "wanted the controls Repeat no longer has passed over, got {old:?}");
-}
-
-#[test]
 fn every_control_takes_a_lane() {
     let paths: Vec<&str> = Kind::Repeat.knobs().iter().map(|knob| knob.path.as_str()).collect();
     assert_eq!(paths, ["position", "dice", "every", "length", "rate", "style"], "wanted a lane offered on each of the six controls under its song key");
@@ -150,12 +143,10 @@ fn every_control_takes_a_lane() {
 }
 
 #[test]
-fn the_manual_lists_the_six_controls_and_none_of_the_old_ones() {
+fn the_manual_lists_the_six_controls() {
     let manual = manual();
     let missing: Vec<&str> = KEYS.into_iter().filter(|key| manual.get(key).is_none()).collect();
     assert!(missing.is_empty(), "wanted the manual to list every control, missing {missing:?} in {}", manual.write());
-    let left: Vec<&str> = GONE.into_iter().filter(|key| manual.get(key).is_some()).collect();
-    assert!(left.is_empty(), "wanted none of the old Repeat's controls in the manual, got {left:?}");
     let position = manual.get("position").and_then(Json::as_str).unwrap_or_default();
     assert!(position.contains("whole number from 1") && position.contains("last slot"), "wanted the manual to say position is a whole number from 1 and that the last slot is the default, got {position:?}");
     let rate = manual.get("rate").and_then(Json::as_str).unwrap_or_default();

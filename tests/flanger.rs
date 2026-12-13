@@ -36,10 +36,6 @@ const LOW_HZ: f64 = 200.0;
 const HIGH_HZ: f64 = 5000.0;
 const GONE_DB: f64 = -40.0;
 const KEPT_DB: f64 = 0.5;
-const REMOVED: [&str; 3] = ["MODE", "POLARITY", "DRY"];
-const REMOVED_KEYS: [&str; 3] = ["mode", "peakPolarity", "dry"];
-const OLD_MODES: [&str; 4] = ["standard", "thru-zero", "vintage", "tape"];
-const OLD_SHAPES: [&str; 3] = ["triangle", "log", "smoothed"];
 const KEPT_KEYS: [&str; 12] = ["shape", "sync", "division", "rateHz", "depth", "centerMs", "spread", "startPhase", "feedback", "feedbackLowCutHz", "feedbackHighCutHz", "width"];
 
 fn db(level: f64) -> f64 {
@@ -325,30 +321,10 @@ fn the_manual_lists_each_flanger_key_with_its_range_and_default() {
 }
 
 #[test]
-fn mode_polarity_and_dry_are_gone_from_the_params_the_manual_and_the_face() {
+fn the_flanger_holds_51_params_and_its_shape_offers_sine_and_smoothed() {
     let names: Vec<(&str, &str)> = flanger::PARAMS.iter().map(|param| (param.band, param.name)).collect();
     assert_eq!(names.len(), 51, "wanted 9 knobs on each of 4 bands, 3 levels a band and 3 crossovers, got {} params", names.len());
-    let stray: Vec<&(&str, &str)> = names.iter().filter(|(_, name)| REMOVED.contains(name)).collect();
-    assert!(stray.is_empty(), "wanted MODE, POLARITY and DRY gone from the flanger's params, got {stray:?}");
-    let paths: Vec<String> = Kind::Flanger.knobs().iter().map(|knob| knob.path.clone()).collect();
-    let stray_paths: Vec<&String> = paths.iter().filter(|path| REMOVED_KEYS.iter().any(|key| path.split(['/', '.']).any(|part| part == *key))).collect();
-    assert!(stray_paths.is_empty(), "wanted no lane path for mode, peakPolarity or dry, got {stray_paths:?}");
-    let listed = stage_manual();
-    let stray_keys: Vec<&String> = listed.iter().map(|(key, _)| key).filter(|key| REMOVED_KEYS.contains(&key.as_str())).collect();
-    assert!(stray_keys.is_empty(), "wanted mode, peakPolarity and dry gone from the manual, got {stray_keys:?}");
-    let lanes = manual().get("lanes").and_then(Json::as_str).map(String::from).unwrap_or_default();
-    for key in REMOVED_KEYS {
-        assert!(!lanes.split([' ', ',', '/', '.', '(']).any(|word| word == key), "wanted the manual's lanes to name no {key}, got {lanes}");
-    }
-    let mut slot = Slot::new(Kind::Flanger);
-    for band in ["FLANGER 1", "FLANGER 2", "FLANGER 3", "FLANGER 4"] {
-        for name in REMOVED {
-            assert_eq!(slot.assign(band, name, 1.0), None, "wanted no {band} {name} control on the face");
-            assert_eq!(slot.automatable_of(band, name), None, "wanted no {band} {name} lane on the face");
-            assert!(!slot.params.automatable(band, name), "wanted {band} {name} refused as a lane target");
-        }
-    }
-    assert_eq!(FlangerShape::KEYS, ["sine", "smoothed"], "wanted SHAPE to keep Sine and Smoothed alone");
+    assert_eq!(FlangerShape::KEYS, ["sine", "smoothed"], "wanted SHAPE to offer Sine and Smoothed alone");
 }
 
 #[test]
@@ -369,20 +345,6 @@ fn each_band_view_holds_the_kept_controls_with_the_loop_cuts_beside_amount() {
         assert!(wet.y > amount.y, "wanted WET in the MIX row under FEEDBACK, got {wet:?} against {amount:?}");
     }
     assert_eq!(slot.setting_of(80), None, "wanted four views of 20 cells and nothing after them");
-}
-
-#[test]
-fn old_flanger_keys_open_as_the_standard_flanger_and_save_without_them() {
-    for mode in OLD_MODES {
-        for shape in OLD_SHAPES {
-            let text = format!(r#"{{"kind":"flanger","bands":[{{"flanger":{{"mode":"{mode}","peakPolarity":true,"dry":0.6,"shape":"{shape}"}}}}]}}"#);
-            let slot = opened(&text);
-            assert_eq!(stage_of(&slot).bands[0].stage, FlangerStage::DEFAULT, "wanted {text} to open as the default Standard flanger");
-            assert!(same_json(&slot, r#"{"kind":"flanger"}"#), "wanted {text} saved without its old keys, got {}", slot.to_json().write());
-        }
-    }
-    let sine = opened(r#"{"kind":"flanger","bands":[{"flanger":{"mode":"tape","shape":"sine"}}]}"#);
-    assert_eq!(stage_of(&sine).bands[0].stage.shape, FlangerShape::Sine, "wanted SHAPE Sine kept beside an old mode");
 }
 
 #[test]

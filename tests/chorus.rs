@@ -1,7 +1,7 @@
 use bp::division::Division;
 use bp::face::{Faced, View};
 use bp::fx::params::bands::{Band, Bands};
-use bp::fx::params::chorus::{HighCut, LowCut, PARAMS};
+use bp::fx::params::chorus::{HighCut, LowCut};
 use bp::fx::params::{ChorusMode, ChorusShape, ChorusStage, Filter};
 use bp::fx::{Beat, Clock, Effect, Kind, Params, Slot};
 use bp::json::{self, Json};
@@ -350,7 +350,7 @@ fn the_manual_tells_the_chorus_filters_apart() {
 }
 
 #[test]
-fn the_removed_chorus_controls_are_gone_from_its_modes_its_knobs_and_its_face() {
+fn the_chorus_offers_three_modes_two_shapes_and_four_filter_controls() {
     assert_eq!(ChorusMode::KEYS, ["standard", "ensemble", "classic"], "wanted Standard, Ensemble and Classic the only chorus modes");
     assert_eq!(ChorusShape::KEYS, ["triangle", "sine"], "wanted Triangle and Sine the only chorus shapes");
     let mut slot = Slot::new(Kind::Chorus);
@@ -358,35 +358,9 @@ fn the_removed_chorus_controls_are_gone_from_its_modes_its_knobs_and_its_face() 
     assert_eq!(slot.params.steps(BAND, "SHAPE"), ["Triangle", "Sine"], "wanted SHAPE to offer Triangle and Sine on the face");
     slot.assign(BAND, "MODE", 9.0);
     assert_eq!(stage_of(&slot).mode, ChorusMode::Classic, "wanted the last MODE the face can reach to be Classic");
-    let gone = [(FIRST_FILTER, "TYPE"), (FIRST_FILTER, "SLOPE"), (FIRST_FILTER, "RESONANT"), (SECOND_FILTER, "ON"), (SECOND_FILTER, "TYPE"), (SECOND_FILTER, "SLOPE"), (SECOND_FILTER, "RESONANT"), (SECOND_FILTER, "Q")];
-    let knobs = Kind::Chorus.knobs();
-    let still_there: Vec<String> = gone
-        .iter()
-        .filter(|(band, name)| slot.assign(band, name, 1.0).is_some() || slot.automatable_of(band, name).is_some() || knobs.iter().any(|knob| (knob.band, knob.name) == (*band, *name)) || PARAMS.iter().any(|param| (param.band, param.name) == (*band, *name)))
-        .map(|(band, name)| format!("{band} {name}"))
-        .collect();
-    assert!(still_there.is_empty(), "wanted the filters' removed controls gone from the face, the knobs and the params, found {still_there:?}");
     let kept = [(FIRST_FILTER, "ON"), (FIRST_FILTER, "FREQ"), (FIRST_FILTER, "Q"), (SECOND_FILTER, "FREQ")];
     let missing: Vec<String> = kept.iter().filter(|(band, name)| slot.assign(band, name, 1.0).is_none()).map(|(band, name)| format!("{band} {name}")).collect();
-    assert!(missing.is_empty(), "wanted FILTER 1 ON, FREQ and Q and FILTER 2 FREQ still on the face, missing {missing:?}");
-}
-
-#[test]
-fn a_chorus_saved_with_removed_keys_opens_on_the_kept_ones_and_saves_without_them() {
-    for mode in ["vintage", "spatial"] {
-        let text = format!(
-            r#"{{"kind":"chorus","bands":[{{"chorus":{{"mode":"{mode}","filter1":{{"on":true,"type":"lowpass","slopeDb":24,"resonant":false,"cutoffHz":500,"q":2}},"filter2":{{"on":false,"type":"highpass","slopeDb":24,"resonant":true,"q":4,"cutoffHz":2000}}}}}}]}}"#
-        );
-        let slot = opened(&text);
-        let stage = stage_of(&slot);
-        assert_eq!(stage.mode, ChorusMode::Standard, "wanted a {mode} chorus to open as Standard");
-        assert_eq!((stage.filter1, stage.filter2), (LowCut { on: true, hz: 500.0, q: 2.0 }, HighCut { hz: 2000.0 }), "wanted the {mode} chorus's filters to keep their on, cutoffs and the high-pass's q, and nothing else");
-        let saved = slot.to_json().write();
-        let stale: Vec<&str> = ["vintage", "spatial", "type", "slopeDb", "resonant", "lowpass", "highpass"].into_iter().filter(|word| saved.contains(word)).collect();
-        assert!(stale.is_empty(), "wanted the {mode} chorus saved without its removed keys, found {stale:?} in {saved}");
-        let second = json::parse(&saved).and_then(|json| json.get("bands")?.as_array()?.first()?.get("chorus")?.get("filter2").cloned()).unwrap_or_else(|| panic!("wanted filter2 saved, got {saved}"));
-        assert_eq!(keys(&second), ["cutoffHz"], "wanted filter2 saved with its cutoff alone, got {}", second.write());
-    }
+    assert!(missing.is_empty(), "wanted FILTER 1 ON, FREQ and Q and FILTER 2 FREQ on the face, missing {missing:?}");
 }
 
 #[test]

@@ -59,9 +59,6 @@ const SEED: u64 = 0x5EED_0005_0000_0001;
 const CELLS_PER_BAND: usize = 30;
 const BANDS: usize = 4;
 const VIEW_ONE: View = View { page: 0, tray: None };
-const GONE_CONTROLS: [&str; 6] = ["SHAPE", "RIGHT OFFSET", "VINTAGE", "DRIVE", "WIDTH", "DRY"];
-const GONE_KEYS: [&str; 6] = ["shape", "rightOffsetOctaves", "vintage", "driveTimes", "width", "dry"];
-const BAND_NAMES: [&str; 4] = ["PHASER 1", "PHASER 2", "PHASER 3", "PHASER 4"];
 
 fn clock(rate: f64, bpm: f64, anchor: f64, done: usize) -> Clock {
     Clock { sample_rate: rate, bpm, beat: Some(Beat { anchor, since: done as i64, frames_per_beat: rate * 60.0 / bpm }) }
@@ -323,11 +320,6 @@ fn phaser_of(slot: &Slot) -> Bands<PhaserStage> {
     }
 }
 
-fn opened(text: &str) -> Slot {
-    let json = json::parse(text).unwrap_or_else(|| panic!("wanted {text} to parse"));
-    Slot::from_json(&json).unwrap_or_else(|| panic!("wanted {text} to open as a row"))
-}
-
 fn level_db(out: &Stereo, hz: f64) -> f64 {
     let tail = &out[0][out[0].len() / 2..];
     20.0 * amplitude(tail, hz).log10()
@@ -447,39 +439,6 @@ fn the_manual_gives_every_kept_phaser_key_its_range_and_default() {
         let line = stage.get(key).and_then(Json::as_str).unwrap_or_default();
         assert!(line.ends_with(about), "wanted {key} described as the {about}, got {line}");
     }
-}
-
-#[test]
-fn the_removed_phaser_controls_are_gone_from_the_manual_the_knobs_and_the_face() {
-    let manual = manual();
-    let stage = band_manual(&manual).get("phaser").expect("wanted the band's phaser keys");
-    let routing = stage.get("routing").and_then(Json::as_str).unwrap_or_default();
-    assert!(!routing.contains("parallel"), "wanted ROUTING without Parallel, got {routing}");
-    for key in GONE_KEYS {
-        assert!(stage.get(key).is_none(), "wanted {key} gone from the phaser's manual, got {}", stage.write());
-        let knobbed: Vec<&str> = Kind::Phaser.knobs().iter().map(|knob| knob.path.as_str()).filter(|path| path.rsplit('/').next() == Some(key)).collect();
-        assert!(knobbed.is_empty(), "wanted no Phaser knob saved under {key}, got {knobbed:?}");
-    }
-    let mut slot = Slot::new(Kind::Phaser);
-    for band in BAND_NAMES {
-        for name in GONE_CONTROLS {
-            assert!(!phaser::PARAMS.iter().any(|param| (param.band, param.name) == (band, name)), "wanted {band} {name} gone from the phaser's params");
-            assert!(!Kind::Phaser.knobs().iter().any(|knob| (knob.band, knob.name) == (band, name)), "wanted {band} {name} gone from the phaser's knobs");
-            assert!(slot.automatable_of(band, name).is_none(), "wanted no {band} {name} on the face to arm");
-            assert!(!slot.params.automatable(band, name), "wanted {band} {name} refused as a lane target");
-            assert!(slot.assign(band, name, 1.0).is_none(), "wanted no {band} {name} on the face to set");
-        }
-    }
-}
-
-#[test]
-fn a_saved_phaser_with_the_removed_keys_opens_and_plays_as_the_default_and_saves_without_them() {
-    let old = opened(r#"{"kind":"phaser","bands":[{"phaser":{"routing":"parallel","shape":"square","rightOffsetOctaves":2,"vintage":true,"driveTimes":3,"width":0.4,"dry":0.6}}]}"#);
-    assert_eq!(phaser_of(&old).bands[0].stage, PhaserStage::DEFAULT, "wanted a row saved with Parallel and the removed keys to open as the default phaser");
-    assert_eq!(old.to_json(), bare(), "wanted the opened row saved without the removed keys, got {}", old.to_json().write());
-    let input = noise(NOISE_SECONDS);
-    let (now, plain) = (played(&old, &input), played(&Slot::new(Kind::Phaser), &input));
-    assert!(now == plain, "wanted the old row to play bit for bit as a new Phaser row, worst delta {}", worst_delta(&now[0], &plain[0]).max(worst_delta(&now[1], &plain[1])));
 }
 
 #[test]

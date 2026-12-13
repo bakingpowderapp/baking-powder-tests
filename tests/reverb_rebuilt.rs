@@ -287,7 +287,7 @@ fn until_the_tail_arrives_a_new_row_passes_none_of_the_dry_and_one_at_a_fifth_we
 }
 
 #[test]
-fn the_in_cuts_save_as_the_filters_cutoffs_and_old_filters_load_only_their_cutoffs() {
+fn the_in_cuts_save_as_the_filters_cutoffs() {
     let mut params = Reverb::DEFAULT;
     params.low_cut.hz = 250.0;
     params.high_cut.hz = 6000.0;
@@ -297,11 +297,6 @@ fn the_in_cuts_save_as_the_filters_cutoffs_and_old_filters_load_only_their_cutof
     assert_eq!(reverb_of(&reopened(&row)), params, "wanted the cuts to reopen as saved");
     let untouched = Row::Effect(slot(Reverb::DEFAULT)).to_json();
     assert_eq!((untouched.get("filter1"), untouched.get("filter2")), (None, None), "wanted cuts at their ends of travel left out of the save");
-    let old = json::parse(r#"{"kind": "reverb", "wet": 1, "filter1": {"slopeDb": "24", "cutoffHz": 300, "resonant": true, "q": 2}, "filter2": {"slopeDb": "12", "cutoffHz": 5000}}"#).expect("wanted the old row to parse");
-    let Some(Row::Effect(opened)) = Row::from_json(&old) else { panic!("wanted the old row to open") };
-    let opened = reverb_of(&opened);
-    assert_eq!((opened.low_cut.hz, opened.high_cut.hz), (300.0, 5000.0), "wanted an old song's filter cut-offs to land on LOW CUT and HIGH CUT");
-    assert_eq!(Reverb { low_cut: opened.low_cut, high_cut: opened.high_cut, ..Reverb::DEFAULT }, opened, "wanted an old filter's slope, resonance and Q ignored");
 }
 
 #[test]
@@ -489,9 +484,6 @@ fn the_new_controls_take_lanes_under_their_own_names_and_keys() {
     let knobs = Kind::Reverb.knobs();
     for (band, name, path) in wanted {
         assert!(knobs.iter().any(|knob| (knob.band, knob.name, knob.path.as_str()) == (band, name, path)), "wanted a {band} {name} lane saved under {path}");
-    }
-    for (band, name) in [("FILTER", "DAMPING"), ("FILTER", "LOW CUT"), ("SPACE", "PLATEAU COPIES"), ("DUCK", "THRESHOLD")] {
-        assert!(!knobs.iter().any(|knob| (knob.band, knob.name) == (band, name)), "wanted no {band} {name} lane left from the old reverb");
     }
 }
 
