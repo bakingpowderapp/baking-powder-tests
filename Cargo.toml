@@ -10,6 +10,10 @@ autotests = false
 name = "suite"
 path = "suite.rs"
 
+[[test]]
+name = "timing"
+path = "timing.rs"
+
 [dependencies]
 bp = { path = "../Baking Powder/bp" }
 support = { path = "support" }

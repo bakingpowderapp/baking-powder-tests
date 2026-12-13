@@ -12,6 +12,9 @@ done
 if [ -t 1 ] && [ -z "$tinted" ]; then
     tint=(--color always)
 fi
+case ${suite##*/} in
+    timing-*) export RUST_TEST_THREADS=1 ;;
+esac
 RUSTC_BOOTSTRAP=1 nice -n 10 "$suite" -Z unstable-options --report-time ${tint[@]+"${tint[@]}"} "$@" | perl -ne '
     BEGIN { $| = 1 }
     print;
