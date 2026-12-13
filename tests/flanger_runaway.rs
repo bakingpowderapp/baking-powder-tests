@@ -1,12 +1,13 @@
 use bp::fx::params::bands::{Band, Bands};
 use bp::fx::params::{FlangerMode, FlangerShape, FlangerStage, FreakSlope, RATE_MAX_HZ, RATE_MIN_HZ};
 use bp::fx::{Beat, Clock, Effect, Kind, Params, Slot};
-use bp::json;
+use bp::factory::PRESETS;
+use bp::json::{self, Json};
 use std::f64::consts::TAU;
 use std::num::NonZeroUsize;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::{iter, panic, thread};
-use support::{SILENT, banded, peak_of};
+use support::{CHORD, SILENT, banded, peak_of};
 
 type Stereo = [Vec<f32>; 2];
 
@@ -24,6 +25,9 @@ const HIGH_CUTS: [f64; 2] = [FlangerStage::MIN_HIGH_CUT_HZ, FlangerStage::MAX_HI
 const STILL_CENTERS_MS: [f64; 3] = [0.1, 3.0, 15.0];
 const SWEPT_CENTERS_MS: [f64; 2] = [3.0, 15.0];
 const SWEEP_RATES: [f64; 2] = [RATE_MIN_HZ, RATE_MAX_HZ];
+const RATE_STEPS_HZ: [f64; 6] = [RATE_MIN_HZ, 4.0, 8.0, 16.0, 24.0, RATE_MAX_HZ];
+const DEEP_CENTERS_MS: [f64; 3] = [5.0, 10.0, 15.0];
+const DEEP_HIGH_CUTS: [f64; 2] = [FlangerStage::DEFAULT.feedback_high_cut_hz, FlangerStage::MAX_HIGH_CUT_HZ];
 const MIN_COMB: f64 = 1.5;
 const PROBE_LEVEL: f32 = 1e-3;
 const PROBE_SECONDS: f64 = 5.0;
@@ -38,16 +42,93 @@ const SILENT_SECONDS: f64 = 3.0;
 const BURST_SECONDS: f64 = 0.25;
 const TAIL_SECONDS: usize = 6;
 const DIES_DB: f32 = 6.0;
-const QUIET: f32 = 0.031_6;
-const QUIET_RING_DB: f32 = 30.0;
+const QUIET: f32 = 0.031_25;
+const ALIKE: f32 = 1e-5;
+const RINGS_OVER_DB: f32 = 18.0;
 const PLAIN_HZ: f64 = 997.0;
+const BASS_KEY: u8 = 36;
 const RANDOM_ROWS: usize = 96;
 const SEED: u64 = 0xF1A9_6E50_0000_0017;
 const FNV_OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
 const FNV_PRIME: u64 = 0x0000_0100_0000_01b3;
 const FOUND_AT_PLUS_29: &str = r#"{ "kind": "flanger", "bandCount": 4, "crossoversHz": [264.667000969, 3526.65682914, 18385.3743965], "crossoverSlope": "30", "bands": [ { "on": false, "solo": true, "flanger": { "mode": "standard", "sync": false, "division": "8/1.", "rateHz": 0.273447116707, "depth": 1, "centerMs": 15, "spread": 1, "startPhase": 1, "feedback": 1, "feedbackLowCutHz": 56.2811067815, "feedbackHighCutHz": 1210.9366811, "dry": 1 } }, { "flanger": { "mode": "tape", "peakPolarity": true, "sync": false, "division": "2/3", "rateHz": 12.6910902769, "depth": 1, "centerMs": 15, "spread": 1, "startPhase": 1, "feedback": 1, "feedbackLowCutHz": 77.2190652592, "feedbackHighCutHz": 12913.8918177, "dry": 1 } }, { "solo": true, "mute": true, "flanger": { "mode": "thru-zero", "shape": "triangle", "sync": false, "division": "1/1", "rateHz": 25.0733380415, "depth": 1, "centerMs": 15, "spread": 1, "startPhase": 1, "feedback": 1, "feedbackLowCutHz": 30.531609867, "feedbackHighCutHz": 14437.6372876, "dry": 1 } }, { "on": false, "solo": true, "flanger": { "mode": "thru-zero", "sync": false, "division": "1/8.", "rateHz": 21.2257496204, "depth": 1, "centerMs": 15, "spread": 1, "startPhase": 1, "feedback": 1, "feedbackLowCutHz": 411.313656041, "feedbackHighCutHz": 2417.00406031, "dry": 1 } } ] }"#;
 
-const RENDERED_BEFORE_THE_CAP: [(&str, u64); 0] = [];
+const RENDERED_BEFORE_THE_BOUND: [(&str, u64); 74] = [
+    ("Instruments/Basses/Churn.json's flanger 1 as saved on full-scale Noise at 48000 Hz", 0x354b7da0df8a5a37),
+    ("Instruments/Basses/Churn.json's flanger 1 as saved on full-scale Chord at 48000 Hz", 0x82b57c249b624fa1),
+    ("Instruments/Basses/Churn.json's flanger 1 as saved on full-scale Clicks { comb: 60.0, flip: false } at 48000 Hz", 0x2aecccbc69a1c405),
+    ("Instruments/Basses/Churn.json's flanger 1 as saved on full-scale Sweep at 48000 Hz", 0xa498865817a4dc19),
+    ("Instruments/Basses/Churn.json's flanger 1 at full wet on full-scale Noise at 48000 Hz", 0xe6313d01982c252f),
+    ("Instruments/Basses/Churn.json's flanger 1 at full wet on full-scale Chord at 48000 Hz", 0xec6d6f8568ac46d5),
+    ("Instruments/Basses/Churn.json's flanger 1 at full wet on full-scale Clicks { comb: 60.0, flip: false } at 48000 Hz", 0x935726a959cc7ff5),
+    ("Instruments/Basses/Churn.json's flanger 1 at full wet on full-scale Sweep at 48000 Hz", 0x0d39c18231a8699d),
+    ("Instruments/Effects/Afterburner.json's flanger 1 as saved on full-scale Noise at 48000 Hz", 0xd1d8503f86ac8f3c),
+    ("Instruments/Effects/Afterburner.json's flanger 1 as saved on full-scale Chord at 48000 Hz", 0xc2ac51a420463d03),
+    ("Instruments/Effects/Afterburner.json's flanger 1 as saved on full-scale Clicks { comb: 211.86239999999998, flip: false } at 48000 Hz", 0x700b3a3277ad6bf5),
+    ("Instruments/Effects/Afterburner.json's flanger 1 as saved on full-scale Sweep at 48000 Hz", 0x985aa311f0ac7bce),
+    ("Instruments/Effects/Afterburner.json's flanger 1 at full wet on full-scale Noise at 48000 Hz", 0xfb25d848bbd323a4),
+    ("Instruments/Effects/Afterburner.json's flanger 1 at full wet on full-scale Chord at 48000 Hz", 0x6ba05312995cac9a),
+    ("Instruments/Effects/Afterburner.json's flanger 1 at full wet on full-scale Clicks { comb: 211.86239999999998, flip: false } at 48000 Hz", 0xc1c921afbd8fdc9b),
+    ("Instruments/Effects/Afterburner.json's flanger 1 at full wet on full-scale Sweep at 48000 Hz", 0x0123bc48757bc462),
+    ("the default row on full-scale Noise at 44100 Hz", 0x2b8a1ce95103a814),
+    ("the default row on full-scale Clicks { comb: 132.3, flip: false } at 44100 Hz", 0x0693f58b18e7a5ff),
+    ("the default row on full-scale Square { comb: 132.3, flip: false } at 44100 Hz", 0xa8a103c33f1502bb),
+    ("the default row on full-scale Sweep at 44100 Hz", 0x8709cd4c39f85e2f),
+    ("the default row on full-scale Tone { hz: 997.0, level: 1.0 } at 44100 Hz", 0xc57e7eb6220d4189),
+    ("Standard at its defaults on full-scale Noise at 44100 Hz", 0x2b8a1ce95103a814),
+    ("Standard at its defaults on full-scale Clicks { comb: 132.3, flip: false } at 44100 Hz", 0x0693f58b18e7a5ff),
+    ("Standard at its defaults on full-scale Square { comb: 132.3, flip: false } at 44100 Hz", 0xa8a103c33f1502bb),
+    ("Standard at its defaults on full-scale Sweep at 44100 Hz", 0x8709cd4c39f85e2f),
+    ("Standard at FEEDBACK +1 on one full-scale click at 44100 Hz", 0x55586e4f5fdce254),
+    ("Standard at FEEDBACK -1 on one full-scale click at 44100 Hz", 0x0103fd673972ed51),
+    ("ThruZero at its defaults on full-scale Noise at 44100 Hz", 0xab001e94d7d025ba),
+    ("ThruZero at its defaults on full-scale Clicks { comb: 132.3, flip: false } at 44100 Hz", 0xe384e162ff9b4f31),
+    ("ThruZero at its defaults on full-scale Square { comb: 132.3, flip: false } at 44100 Hz", 0xe3bcc394baedaf42),
+    ("ThruZero at its defaults on full-scale Sweep at 44100 Hz", 0xd6dfcd5ebceadb50),
+    ("ThruZero at FEEDBACK +1 on one full-scale click at 44100 Hz", 0x11a7cb1dacfd5077),
+    ("ThruZero at FEEDBACK -1 on one full-scale click at 44100 Hz", 0x78cf43e56e0deaf0),
+    ("Vintage at its defaults on full-scale Noise at 44100 Hz", 0x1affc5e983a8b37f),
+    ("Vintage at its defaults on full-scale Clicks { comb: 132.3, flip: false } at 44100 Hz", 0xdfc045dbd1f9a575),
+    ("Vintage at its defaults on full-scale Square { comb: 132.3, flip: false } at 44100 Hz", 0x20e454fa79368eb8),
+    ("Vintage at its defaults on full-scale Sweep at 44100 Hz", 0xb6513288287dc67d),
+    ("Vintage at FEEDBACK +1 on one full-scale click at 44100 Hz", 0x357f9c730040184d),
+    ("Vintage at FEEDBACK -1 on one full-scale click at 44100 Hz", 0x9ed412cf13a7d55f),
+    ("Tape at its defaults on full-scale Noise at 44100 Hz", 0x54943305db795b9a),
+    ("Tape at its defaults on full-scale Clicks { comb: 132.3, flip: false } at 44100 Hz", 0xda17c0c1d55d7d15),
+    ("Tape at its defaults on full-scale Square { comb: 132.3, flip: false } at 44100 Hz", 0x4585ff0e684c2baf),
+    ("Tape at its defaults on full-scale Sweep at 44100 Hz", 0xbffc150d20367435),
+    ("Tape at FEEDBACK +1 on one full-scale click at 44100 Hz", 0x8c96ec1113230f9d),
+    ("Tape at FEEDBACK -1 on one full-scale click at 44100 Hz", 0x1830da4ecfec3376),
+    ("the default row on full-scale Noise at 48000 Hz", 0x8aa5b3cb1cc8bed6),
+    ("the default row on full-scale Clicks { comb: 144.0, flip: false } at 48000 Hz", 0x0851d29f0b44bdfe),
+    ("the default row on full-scale Square { comb: 144.0, flip: false } at 48000 Hz", 0x4d783d4d36bc2d61),
+    ("the default row on full-scale Sweep at 48000 Hz", 0x0c8f9c3589673c3f),
+    ("the default row on full-scale Tone { hz: 997.0, level: 1.0 } at 48000 Hz", 0x9868b73d3cd2cf4d),
+    ("Standard at its defaults on full-scale Noise at 48000 Hz", 0x8aa5b3cb1cc8bed6),
+    ("Standard at its defaults on full-scale Clicks { comb: 144.0, flip: false } at 48000 Hz", 0x0851d29f0b44bdfe),
+    ("Standard at its defaults on full-scale Square { comb: 144.0, flip: false } at 48000 Hz", 0x4d783d4d36bc2d61),
+    ("Standard at its defaults on full-scale Sweep at 48000 Hz", 0x0c8f9c3589673c3f),
+    ("Standard at FEEDBACK +1 on one full-scale click at 48000 Hz", 0xfec21d61be19bd62),
+    ("Standard at FEEDBACK -1 on one full-scale click at 48000 Hz", 0x682f1b9407acea83),
+    ("ThruZero at its defaults on full-scale Noise at 48000 Hz", 0x3848d72df30a5ab7),
+    ("ThruZero at its defaults on full-scale Clicks { comb: 144.0, flip: false } at 48000 Hz", 0x00b22d13f9722412),
+    ("ThruZero at its defaults on full-scale Square { comb: 144.0, flip: false } at 48000 Hz", 0x6654231e3fd1046a),
+    ("ThruZero at its defaults on full-scale Sweep at 48000 Hz", 0x1b7dd06edd3d3c53),
+    ("ThruZero at FEEDBACK +1 on one full-scale click at 48000 Hz", 0xfb431fd2fd1ec291),
+    ("ThruZero at FEEDBACK -1 on one full-scale click at 48000 Hz", 0xbcb528d355d96c6d),
+    ("Vintage at its defaults on full-scale Noise at 48000 Hz", 0x52d64163b8aa6588),
+    ("Vintage at its defaults on full-scale Clicks { comb: 144.0, flip: false } at 48000 Hz", 0x5e45d9d9c4f9cfba),
+    ("Vintage at its defaults on full-scale Square { comb: 144.0, flip: false } at 48000 Hz", 0x7c50f8b963e4766e),
+    ("Vintage at its defaults on full-scale Sweep at 48000 Hz", 0x8e670aec53c71177),
+    ("Vintage at FEEDBACK +1 on one full-scale click at 48000 Hz", 0x1796906392df51ea),
+    ("Vintage at FEEDBACK -1 on one full-scale click at 48000 Hz", 0xc53a87fd46a5bc9b),
+    ("Tape at its defaults on full-scale Noise at 48000 Hz", 0x9c747f4152f9c340),
+    ("Tape at its defaults on full-scale Clicks { comb: 144.0, flip: false } at 48000 Hz", 0x5baf987839bf28f2),
+    ("Tape at its defaults on full-scale Square { comb: 144.0, flip: false } at 48000 Hz", 0x9073e5508f543fdb),
+    ("Tape at its defaults on full-scale Sweep at 48000 Hz", 0x3ea07a611652627d),
+    ("Tape at FEEDBACK +1 on one full-scale click at 48000 Hz", 0x499b6b77cbc1a413),
+    ("Tape at FEEDBACK -1 on one full-scale click at 48000 Hz", 0x3d72c30f5fe7ec2d),
+];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Feed {
@@ -56,6 +137,7 @@ enum Feed {
     Square { comb: f64, flip: bool },
     Sweep,
     Tone { hz: f64, level: f32 },
+    Chord,
     Click,
     Burst,
     Silence,
@@ -192,6 +274,26 @@ fn swept(shapes: &[FlangerShape]) -> Vec<Setting> {
     out
 }
 
+fn deep() -> Vec<Setting> {
+    let mut out = Vec::new();
+    for mode in FlangerMode::ALL.iter().copied() {
+        for shape in FlangerShape::ALL.iter().copied() {
+            for feedback in FEEDBACKS {
+                for low_cut_hz in LOW_CUTS {
+                    for high_cut_hz in DEEP_HIGH_CUTS {
+                        for rate_hz in RATE_STEPS_HZ {
+                            for center_ms in DEEP_CENTERS_MS {
+                                out.push(Setting { mode, peak: false, shape, feedback, low_cut_hz, high_cut_hz, depth: 1.0, rate_hz, center_ms });
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
 fn frames(seconds: f64, rate: f64) -> usize {
     (seconds * rate).round() as usize
 }
@@ -230,6 +332,12 @@ fn fed(feed: Feed, seconds: f64, rate: f64) -> Stereo {
             )
         }
         Feed::Tone { hz, level } => mono((0..length).map(|frame| level * (TAU * hz * frame as f64 / rate).sin() as f32).collect()),
+        Feed::Chord => {
+            let keys: Vec<f64> = iter::once(BASS_KEY).chain(CHORD).map(|key| 440.0 * 2f64.powf((f64::from(key) - 69.0) / 12.0)).collect();
+            let sum: Vec<f64> = (0..length).map(|frame| keys.iter().map(|hz| (TAU * hz * frame as f64 / rate).sin()).sum()).collect();
+            let top = sum.iter().fold(0.0f64, |top, x| top.max(x.abs()));
+            mono(sum.iter().map(|x| (x / top) as f32).collect())
+        }
         Feed::Click => mono((0..length).map(|frame| if frame == 0 { 1.0 } else { 0.0 }).collect()),
         Feed::Silence => mono(vec![0.0; length]),
     }
@@ -490,8 +598,8 @@ fn silence_in_gives_silence_out_in_every_mode_at_every_extreme() {
 }
 
 #[test]
-fn every_loop_dies_away_once_a_full_scale_burst_has_gone() {
-    let settings: Vec<Setting> = still().into_iter().chain(swept(&[FlangerShape::Smoothed])).collect();
+fn every_loop_dies_away_once_a_full_scale_burst_has_gone_at_every_rate_and_shape() {
+    let settings: Vec<Setting> = still().into_iter().chain(deep()).collect();
     let (second, from) = (frames(1.0, RATE), frames(BURST_SECONDS, RATE));
     let tails = side_by_side(&settings, |setting| {
         let heard = played(&setting.slot(), &fed(Feed::Burst, BURST_SECONDS + TAIL_SECONDS as f64, RATE), RATE);
@@ -506,7 +614,19 @@ fn every_loop_dies_away_once_a_full_scale_burst_has_gone() {
         })
         .map(|(setting, levels)| format!("{setting:?}: {:?} dB each second", levels.iter().map(|level| (db(*level) * 10.0).round() / 10.0).collect::<Vec<_>>()))
         .collect();
-    assert!(held.is_empty(), "wanted each loop, after a {BURST_SECONDS} s full-scale noise burst, to fall at least {DIES_DB} dB from its first second to its {TAIL_SECONDS}th and still be falling, or be silent, in every MODE and POLARITY at FEEDBACK +1 and -1, the loop cuts at both ends, still or swept, got {}:\n{}", held.len(), held.join("\n"));
+    assert!(held.is_empty(), "wanted each loop, after a {BURST_SECONDS} s full-scale noise burst, to fall at least {DIES_DB} dB from its first second to its {TAIL_SECONDS}th and still be falling, or be silent, in every MODE, POLARITY and SHAPE at FEEDBACK +1 and -1, the loop cuts at both ends, still at CENTER 0.1, 3 and 15 ms, or swept fully with HIGH CUT at {DEEP_HIGH_CUTS:?} Hz at RATE {RATE_STEPS_HZ:?} Hz around CENTER {DEEP_CENTERS_MS:?} ms, got {}:\n{}", held.len(), held.join("\n"));
+}
+
+#[test]
+fn tape_with_high_cut_open_dies_away_at_every_rate_and_shape_at_44_1_and_48_khz() {
+    let settings: Vec<(Setting, f64)> = deep().into_iter().filter(|setting| setting.mode == FlangerMode::Tape && setting.high_cut_hz == FlangerStage::MAX_HIGH_CUT_HZ).flat_map(|setting| RATES.map(|rate| (setting, rate))).collect();
+    let tails = side_by_side(&settings, |(setting, rate)| {
+        let heard = played(&setting.slot(), &fed(Feed::Burst, BURST_SECONDS + TAIL_SECONDS as f64, *rate), *rate);
+        let (second, from) = (frames(1.0, *rate), frames(BURST_SECONDS, *rate));
+        (TAIL_SECONDS - 2..TAIL_SECONDS).map(|at| heard.iter().map(|side| rms(&side[from + at * second..from + (at + 1) * second])).fold(0.0f32, f32::max)).collect::<Vec<f32>>()
+    });
+    let held: Vec<String> = settings.iter().zip(tails).filter(|(_, levels)| !(levels[1] <= SILENT || levels[1] < levels[0])).map(|((setting, rate), levels)| format!("{setting:?} at {rate} Hz: {:+.1} then {:+.1} dBFS", db(levels[0]), db(levels[1]))).collect();
+    assert!(held.is_empty(), "wanted Tape at full feedback with HIGH CUT open, its tone filter held under 12 kHz, still falling or silent {TAIL_SECONDS} s after a full-scale burst at every RATE and SHAPE around CENTER {DEEP_CENTERS_MS:?} ms at 44.1 and 48 kHz, where a Triangle at 8 Hz around 15 ms held a tone at -33 dBFS, got {}:\n{}", held.len(), held.join("\n"));
 }
 
 fn ringing_comb(mode: FlangerMode, feedback: f64) -> Setting {
@@ -522,19 +642,58 @@ fn the_comb_still_rings_a_full_scale_tone_past_plus_18_dbfs_at_full_feedback() {
 }
 
 #[test]
-fn a_quiet_tone_on_the_combs_peak_still_rings_30_db_over_itself_in_standard_and_thru_zero() {
+fn a_tone_on_the_combs_peak_rings_alike_at_any_level_in_standard_and_thru_zero() {
     for mode in [FlangerMode::Standard, FlangerMode::ThruZero] {
         for feedback in FEEDBACKS {
             let slot = ringing_comb(mode, feedback).slot();
             let hz = ringing_hz(&slot, RATE);
-            let peak = loudest(&played(&slot, &fed(Feed::Tone { hz, level: QUIET }, HOLD_SECONDS, RATE), RATE));
-            assert!(db(peak) - db(QUIET) > QUIET_RING_DB && peak < PLUS_18_DBFS, "wanted {mode:?} at FEEDBACK {feedback:+}, LOW CUT 500 Hz and HIGH CUT open, to ring a tone at {:+.0} dBFS on its {hz:.2} Hz peak more than {QUIET_RING_DB} dB over itself and under +18 dBFS, untouched by any bound, got {:+.1} dBFS", db(QUIET), db(peak));
+            let loud = played(&slot, &fed(Feed::Tone { hz, level: 1.0 }, HOLD_SECONDS, RATE), RATE);
+            let quiet = played(&slot, &fed(Feed::Tone { hz, level: QUIET }, HOLD_SECONDS, RATE), RATE);
+            let peak = loudest(&loud);
+            let worst = loud.iter().zip(&quiet).flat_map(|(l, q)| l.iter().zip(q)).map(|(l, q)| (l - q / QUIET).abs()).fold(0.0f32, f32::max);
+            assert!(worst < ALIKE * peak, "wanted {mode:?} at FEEDBACK {feedback:+}, LOW CUT 500 Hz and HIGH CUT open, to ring a tone on its {hz:.2} Hz peak alike at full scale and {:+.0} dBFS, its bound following the input, strayed {worst} against a peak of {peak}", db(QUIET));
+            assert!(db(loudest(&quiet)) - db(QUIET) > RINGS_OVER_DB, "wanted {mode:?} at FEEDBACK {feedback:+} to ring a tone at {:+.0} dBFS on its {hz:.2} Hz peak more than {RINGS_OVER_DB} dB over itself, got {:+.1} dBFS", db(QUIET), db(loudest(&quiet)));
         }
     }
 }
 
-fn under_the_cap() -> Vec<Case> {
+fn flangers_in(json: &Json, found: &mut Vec<Slot>) {
+    match json {
+        Json::Object(entries) => {
+            if json.get("kind").and_then(Json::as_str) == Some(Kind::Flanger.name()) {
+                found.extend(Slot::from_json(json));
+            }
+            entries.iter().for_each(|(_, value)| flangers_in(value, found));
+        }
+        Json::Array(items) => items.iter().for_each(|item| flangers_in(item, found)),
+        _ => {}
+    }
+}
+
+fn saved() -> Vec<(String, Slot)> {
+    PRESETS
+        .iter()
+        .flat_map(|(name, text)| {
+            let mut found = Vec::new();
+            flangers_in(&json::parse(text).unwrap_or_else(|| panic!("wanted {name} to parse")), &mut found);
+            found.into_iter().enumerate().map(move |(at, slot)| (format!("{name}'s flanger {}", at + 1), slot))
+        })
+        .collect()
+}
+
+fn under_the_bound() -> Vec<Case> {
     let mut out = Vec::new();
+    for (name, slot) in saved() {
+        let comb = match &slot.params {
+            Params::Flanger(bands) => comb(bands.bands[0].stage.center_ms, RATE),
+            _ => comb(FlangerStage::DEFAULT.center_ms, RATE),
+        };
+        for (wet, row) in [("as saved", slot), ("at full wet", Slot { wet: 1.0, ..slot })] {
+            for feed in [Feed::Noise, Feed::Chord, Feed::Clicks { comb, flip: false }, Feed::Sweep] {
+                out.push(Case { label: format!("{name} {wet} on full-scale {feed:?} at {RATE} Hz"), slot: row, feed, seconds: PLAY_SECONDS, rate: RATE });
+            }
+        }
+    }
     for rate in RATES {
         let row = Slot::new(Kind::Flanger);
         let comb = comb(FlangerStage::DEFAULT.center_ms, rate);
@@ -555,14 +714,14 @@ fn under_the_cap() -> Vec<Case> {
 }
 
 #[test]
-fn the_default_row_each_mode_at_its_defaults_and_a_click_at_full_feedback_render_as_before_the_cap() {
-    let cases = under_the_cap();
+fn every_saved_flanger_the_default_row_each_mode_at_its_defaults_and_a_click_at_full_feedback_render_as_before_the_bound() {
+    let cases = under_the_bound();
     let hashes = side_by_side(&cases, |case| fingerprint(&case.heard()));
     let changed: Vec<String> = cases
         .iter()
         .zip(hashes)
-        .filter(|(case, got)| RENDERED_BEFORE_THE_CAP.iter().find(|(listed, _)| *listed == case.label).is_none_or(|(_, wanted)| wanted != got))
+        .filter(|(case, got)| RENDERED_BEFORE_THE_BOUND.iter().find(|(listed, _)| *listed == case.label).is_none_or(|(_, wanted)| wanted != got))
         .map(|(case, got)| format!("    (\"{}\", {got:#018x}),", case.label))
         .collect();
-    assert!(changed.is_empty(), "wanted the default Flanger row, each MODE at its defaults and one full-scale click through full feedback either way to render bit for bit as before the bound, got these, as fixture lines:\n{}", changed.join("\n"));
+    assert!(changed.is_empty(), "wanted every factory flanger row, as saved and at full wet, the default Flanger row, each MODE at its defaults and one full-scale click through full feedback either way to render bit for bit as before the bound, got these, as fixture lines:\n{}", changed.join("\n"));
 }
