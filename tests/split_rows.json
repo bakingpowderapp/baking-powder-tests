@@ -1,0 +1,301 @@
+[
+  {
+    "label": "Instruments/Basses/Churn.json rack row 2",
+    "bpm": 96,
+    "bank": "Instruments/Basses/Churn.json",
+    "index": 2,
+    "hash": "0x01cb0baa82a3b87c"
+  },
+  {
+    "label": "Instruments/Basses/Churn.json rack row 3",
+    "bpm": 96,
+    "bank": "Instruments/Basses/Churn.json",
+    "index": 3,
+    "hash": "0x7c60a807e8caa3a8"
+  },
+  {
+    "label": "Instruments/Basses/Growl.json rack row 2",
+    "bpm": 96,
+    "bank": "Instruments/Basses/Growl.json",
+    "index": 2,
+    "hash": "0xb1cf52e28c1db95d"
+  },
+  {
+    "label": "Instruments/Basses/Moss.json rack row 2",
+    "bpm": 96,
+    "bank": "Instruments/Basses/Moss.json",
+    "index": 2,
+    "hash": "0x6e9f7d4d16489853"
+  },
+  {
+    "label": "Instruments/Leads/Banshee.json rack row 4",
+    "bpm": 96,
+    "bank": "Instruments/Leads/Banshee.json",
+    "index": 4,
+    "hash": "0x8663ab0c211c20a1"
+  },
+  {
+    "label": "Instruments/Leads/Mural.json rack row 1",
+    "bpm": 96,
+    "bank": "Instruments/Leads/Mural.json",
+    "index": 1,
+    "hash": "0x576406d873b6ac80"
+  },
+  {
+    "label": "Instruments/Leads/Mural.json rack row 2",
+    "bpm": 96,
+    "bank": "Instruments/Leads/Mural.json",
+    "index": 2,
+    "hash": "0x667426323038cebe"
+  },
+  {
+    "label": "Instruments/Leads/Siren.json rack row 4",
+    "bpm": 96,
+    "bank": "Instruments/Leads/Siren.json",
+    "index": 4,
+    "hash": "0x4c78c332ac47a26f"
+  },
+  {
+    "label": "Instruments/Leads/Spire.json rack row 2",
+    "bpm": 96,
+    "bank": "Instruments/Leads/Spire.json",
+    "index": 2,
+    "hash": "0x4b175f9f42794c5f"
+  },
+  {
+    "label": "Instruments/Leads/Square.json rack row 2",
+    "bpm": 96,
+    "bank": "Instruments/Leads/Square.json",
+    "index": 2,
+    "hash": "0x605ea74346288ff9"
+  },
+  {
+    "label": "Instruments/Sequences/Acid Spring.json rack row 3",
+    "bpm": 96,
+    "bank": "Instruments/Sequences/Acid Spring.json",
+    "index": 3,
+    "hash": "0xdc735e4a9cf9658e"
+  },
+  {
+    "label": "Instruments/Sequences/Levity.json rack row 4",
+    "bpm": 96,
+    "bank": "Instruments/Sequences/Levity.json",
+    "index": 4,
+    "hash": "0xe51c6a735116f3ae"
+  },
+  {
+    "label": "Instruments/Sequences/Orbit.json rack row 3",
+    "bpm": 96,
+    "bank": "Instruments/Sequences/Orbit.json",
+    "index": 3,
+    "hash": "0x430a006ef49a22e5"
+  },
+  {
+    "label": "Instruments/Sequences/Orbit.json rack row 4",
+    "bpm": 96,
+    "bank": "Instruments/Sequences/Orbit.json",
+    "index": 4,
+    "hash": "0xcaf3d6af8e2027ee"
+  },
+  {
+    "label": "Instruments/Sequences/Summer Fun.json rack row 2",
+    "bpm": 96,
+    "bank": "Instruments/Sequences/Summer Fun.json",
+    "index": 2,
+    "hash": "0x6a86724779fd0ae3"
+  },
+  {
+    "label": "Instruments/Sequences/Wonky Town.json rack row 5",
+    "bpm": 96,
+    "bank": "Instruments/Sequences/Wonky Town.json",
+    "index": 5,
+    "hash": "0x6bd27ed0999ce1ae"
+  },
+  {
+    "label": "Instruments/Plucks/Amber.json rack row 4",
+    "bpm": 96,
+    "bank": "Instruments/Plucks/Amber.json",
+    "index": 4,
+    "hash": "0xab6a8f3810f6d780"
+  },
+  {
+    "label": "Instruments/Keys/Chapel.json rack row 1",
+    "bpm": 96,
+    "bank": "Instruments/Keys/Chapel.json",
+    "index": 1,
+    "hash": "0xefa537b9b7bfe18e"
+  },
+  {
+    "label": "Instruments/Keys/Lumen.json rack row 1",
+    "bpm": 96,
+    "bank": "Instruments/Keys/Lumen.json",
+    "index": 1,
+    "hash": "0xec4e1786880cebc6"
+  },
+  {
+    "label": "Instruments/Keys/Organ.json rack row 3",
+    "bpm": 96,
+    "bank": "Instruments/Keys/Organ.json",
+    "index": 3,
+    "hash": "0x3a8927f7ed6d4c15"
+  },
+  {
+    "label": "Effects/Chorus/Stereo Widener 1.json",
+    "bpm": 96,
+    "bank": "Effects/Chorus/Stereo Widener 1.json",
+    "hash": "0x22d4e029ad8450de"
+  },
+  {
+    "label": "Effects/Chorus/Stereo Widener 2.json",
+    "bpm": 96,
+    "bank": "Effects/Chorus/Stereo Widener 2.json",
+    "hash": "0xa211425f4148b5ad"
+  },
+  {
+    "label": "Instruments/Chords/Airy.json rack row 3",
+    "bpm": 96,
+    "bank": "Instruments/Chords/Airy.json",
+    "index": 3,
+    "hash": "0x4cf4227dead047d1"
+  },
+  {
+    "label": "Instruments/Chords/Haze.json rack row 1",
+    "bpm": 96,
+    "bank": "Instruments/Chords/Haze.json",
+    "index": 1,
+    "hash": "0xc340afb024469c00"
+  },
+  {
+    "label": "Instruments/Chords/Summit.json rack row 3",
+    "bpm": 96,
+    "bank": "Instruments/Chords/Summit.json",
+    "index": 3,
+    "hash": "0xfa43d0d66502ebb0"
+  },
+  {
+    "label": "Instruments/Effects/Afterburner.json rack row 3",
+    "bpm": 96,
+    "bank": "Instruments/Effects/Afterburner.json",
+    "index": 3,
+    "hash": "0x8de4d858d30d446c"
+  },
+  {
+    "label": "Instruments/Effects/Approach.json rack row 4",
+    "bpm": 96,
+    "bank": "Instruments/Effects/Approach.json",
+    "index": 4,
+    "hash": "0x9930a5151b1019c7"
+  },
+  {
+    "label": "Instruments/Effects/Avalanche.json rack row 2",
+    "bpm": 96,
+    "bank": "Instruments/Effects/Avalanche.json",
+    "index": 2,
+    "hash": "0x0f379084db5e4131"
+  },
+  {
+    "label": "Instruments/Effects/Avalanche.json rack row 3",
+    "bpm": 96,
+    "bank": "Instruments/Effects/Avalanche.json",
+    "index": 3,
+    "hash": "0x0f379084db5e4131"
+  },
+  {
+    "label": "Instruments/Effects/Brownout.json rack row 4",
+    "bpm": 96,
+    "bank": "Instruments/Effects/Brownout.json",
+    "index": 4,
+    "hash": "0xed45fb41d7759539"
+  },
+  {
+    "label": "Instruments/Effects/Escalator.json rack row 2",
+    "bpm": 96,
+    "bank": "Instruments/Effects/Escalator.json",
+    "index": 2,
+    "hash": "0xb80d96f7e6e8f659"
+  },
+  {
+    "label": "Instruments/Effects/Landing.json rack row 1",
+    "bpm": 96,
+    "bank": "Instruments/Effects/Landing.json",
+    "index": 1,
+    "hash": "0x4802d6287980fd01"
+  },
+  {
+    "label": "Instruments/Effects/Plume.json rack row 1",
+    "bpm": 96,
+    "bank": "Instruments/Effects/Plume.json",
+    "index": 1,
+    "hash": "0x2af2ceefa2473c2f"
+  },
+  {
+    "label": "Instruments/Effects/Plume.json rack row 2",
+    "bpm": 96,
+    "bank": "Instruments/Effects/Plume.json",
+    "index": 2,
+    "hash": "0x9fc7233a05019bd4"
+  },
+  {
+    "label": "Instruments/Effects/Rocket.json rack row 1",
+    "bpm": 96,
+    "bank": "Instruments/Effects/Rocket.json",
+    "index": 1,
+    "hash": "0x255aad5973c70f33"
+  },
+  {
+    "label": "Instruments/Effects/Skyward.json rack row 2",
+    "bpm": 96,
+    "bank": "Instruments/Effects/Skyward.json",
+    "index": 2,
+    "hash": "0x0465e18d86b480b0"
+  },
+  {
+    "label": "Instruments/Effects/Slipstream.json rack row 1",
+    "bpm": 96,
+    "bank": "Instruments/Effects/Slipstream.json",
+    "index": 1,
+    "hash": "0x4d8086bc99c47b3b"
+  },
+  {
+    "label": "Instruments/Effects/Surf.json rack row 2",
+    "bpm": 96,
+    "bank": "Instruments/Effects/Surf.json",
+    "index": 2,
+    "hash": "0xc0052cd92c154a62"
+  },
+  {
+    "label": "Instruments/Effects/Surf.json rack row 3",
+    "bpm": 96,
+    "bank": "Instruments/Effects/Surf.json",
+    "index": 3,
+    "hash": "0xc0052cd92c154a62"
+  },
+  {
+    "label": "Instruments/Effects/Turbine.json rack row 1",
+    "bpm": 96,
+    "bank": "Instruments/Effects/Turbine.json",
+    "index": 1,
+    "hash": "0x527cd5993cca6c21"
+  },
+  {
+    "label": "Instruments/Effects/Turbine.json rack row 2",
+    "bpm": 96,
+    "bank": "Instruments/Effects/Turbine.json",
+    "index": 2,
+    "hash": "0x527cd5993cca6c21"
+  },
+  {
+    "label": "Instruments/Effects/Turbine.json rack row 3",
+    "bpm": 96,
+    "bank": "Instruments/Effects/Turbine.json",
+    "index": 3,
+    "hash": "0x22706a50c21311a0"
+  },
+  {
+    "label": "Instruments/Effects/Vortex.json rack row 1",
+    "bpm": 96,
+    "bank": "Instruments/Effects/Vortex.json",
+    "index": 1,
+    "hash": "0xa4bae5f987e81072"
+  }
+]

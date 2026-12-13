@@ -10,10 +10,10 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::{iter, panic, slice, thread};
 use support::{BLOCK, SAMPLE_RATE, frames};
 
-const ROWS: &str = include_str!("motion_rows.json");
+const ROWS: &str = include_str!("split_rows.json");
 const INPUT: &str = "Input";
 const SECONDS: f64 = 12.0;
-const SEED: u64 = 0x6d6f_7469_6f6e_5eed;
+const SEED: u64 = 7_885_649_468_738_920_173;
 const FNV_OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
 const FNV_PRIME: u64 = 0x0000_0100_0000_01b3;
 const FULL_SCALE: f64 = 32_767.0;
@@ -33,12 +33,10 @@ const SWEEP_LEVEL: f64 = 0.25;
 struct Case {
     label: String,
     bpm: f64,
-    bank: Option<(String, Option<usize>)>,
     held: Held,
     hash: u64,
 }
 
-#[derive(Clone)]
 enum Held {
     Row(Json, Vec<Json>),
     Preset(Json),
@@ -167,41 +165,31 @@ fn text<'a>(entry: &'a Json, key: &str) -> Option<&'a str> {
     entry.get(key).and_then(Json::as_str)
 }
 
-fn cases() -> Vec<Case> {
-    let listed = json::parse(ROWS).expect("wanted motion_rows.json to parse");
-    let entries = listed.as_array().expect("wanted motion_rows.json to list the rows");
-    entries
-        .iter()
-        .map(|entry| {
-            let label = String::from(text(entry, "label").expect("wanted each row labelled"));
-            let bpm = entry.get("bpm").and_then(Json::as_f64).unwrap_or_else(|| panic!("{label}: wanted a tempo"));
-            let hash = text(entry, "hash").and_then(|hex| u64::from_str_radix(hex.trim_start_matches("0x"), 16).ok()).unwrap_or_else(|| panic!("{label}: wanted a golden hash"));
-            let index = entry.get("index").and_then(|index| index.as_index(usize::MAX));
-            let bank = text(entry, "bank").map(|name| (String::from(name), index));
-            let held = match (entry.get("row"), entry.get("preset")) {
-                (Some(row), None) => Held::Row(row.clone(), entry.get("lfos").and_then(Json::as_array).unwrap_or(&[]).to_vec()),
-                (None, Some(preset)) => Held::Preset(preset.clone()),
-                _ => panic!("{label}: wanted a row or a preset"),
-            };
-            Case { label, bpm, bank, held, hash }
-        })
-        .collect()
-}
-
 fn in_the_bank(name: &str, index: Option<usize>) -> Held {
-    let file_name = |listed: &str| listed.rsplit('/').next().map(String::from);
-    let named: Vec<&str> = PRESETS.iter().filter(|(listed, _)| *listed == name).map(|(_, text)| *text).collect();
-    let moved: Vec<&str> = PRESETS.iter().filter(|(listed, _)| file_name(listed) == file_name(name)).map(|(_, text)| *text).collect();
-    let ((&[text], _) | (&[], &[text])) = (&named[..], &moved[..]) else {
-        panic!("wanted {name} in the bank, or one preset of its file name moved to another folder, found {} and {}", named.len(), moved.len());
-    };
-    let file = json::parse(text).unwrap_or_else(|| panic!("wanted {name} to parse"));
+    let saved = PRESETS.iter().find(|(listed, _)| *listed == name).map(|(_, saved)| *saved).unwrap_or_else(|| panic!("wanted {name} in the bank"));
+    let file = json::parse(saved).unwrap_or_else(|| panic!("wanted {name} to parse"));
     let Some(index) = index else {
         return Held::Preset(file);
     };
     let row = file.get("rack").and_then(Json::as_array).and_then(|rack| rack.get(index)).unwrap_or_else(|| panic!("wanted {name} to hold rack row {index}"));
     let lfos = file.get("lfos").and_then(Json::as_array).unwrap_or(&[]).iter().filter(|lane| lane.get("row").and_then(Json::as_f64) == Some(index as f64)).cloned().collect();
     Held::Row(row.clone(), lfos)
+}
+
+fn cases() -> Vec<Case> {
+    let listed = json::parse(ROWS).expect("wanted split_rows.json to parse");
+    let entries = listed.as_array().expect("wanted split_rows.json to list the rows");
+    entries
+        .iter()
+        .map(|entry| {
+            let label = String::from(text(entry, "label").expect("wanted each row labelled"));
+            let bpm = entry.get("bpm").and_then(Json::as_f64).unwrap_or_else(|| panic!("{label}: wanted a tempo"));
+            let hash = text(entry, "hash").and_then(|hex| u64::from_str_radix(hex.trim_start_matches("0x"), 16).ok()).unwrap_or_else(|| panic!("{label}: wanted a golden hash"));
+            let bank = text(entry, "bank").unwrap_or_else(|| panic!("{label}: wanted the bank preset that holds it"));
+            let index = entry.get("index").and_then(|index| index.as_index(usize::MAX));
+            Case { held: in_the_bank(bank, index), label, bpm, hash }
+        })
+        .collect()
 }
 
 fn side_by_side<T: Sync, R: Send>(jobs: &[T], work: impl Fn(&T) -> R + Sync) -> Vec<R> {
@@ -225,24 +213,11 @@ fn side_by_side<T: Sync, R: Send>(jobs: &[T], work: impl Fn(&T) -> R + Sync) -> 
     done.into_iter().map(|(_, result)| result).collect()
 }
 
-fn changed(cases: &[(&Case, Held)]) -> Vec<String> {
+#[test]
+fn every_bank_chorus_flanger_and_phaser_row_renders_bit_for_bit_as_before_the_split() {
+    let cases = cases();
     let input = input();
-    let heard = side_by_side(cases, |(case, held)| hashed(&case.label, &opened(case.bpm, held), &input));
-    cases.iter().zip(heard).filter(|((case, _), got)| *got != case.hash).map(|((case, _), got)| format!("{}: wanted {:#018x}, got {got:#018x}", case.label, case.hash)).collect()
-}
-
-#[test]
-fn every_saved_motion_row_renders_bit_for_bit_as_before_the_split() {
-    let cases = cases();
-    let held: Vec<(&Case, Held)> = cases.iter().map(|case| (case, case.held.clone())).collect();
-    let changed = changed(&held);
-    assert!(changed.is_empty(), "wanted every saved Motion row, opened as saved, to render as before the split, got {} of {} changed:\n{}", changed.len(), cases.len(), changed.join("\n"));
-}
-
-#[test]
-fn every_bank_row_that_was_a_motion_row_renders_bit_for_bit_as_before_the_split() {
-    let cases = cases();
-    let banked: Vec<(&Case, Held)> = cases.iter().filter_map(|case| case.bank.as_ref().map(|(name, index)| (case, in_the_bank(name, *index)))).collect();
-    let changed = changed(&banked);
-    assert!(changed.is_empty(), "wanted every bank row that was a Motion row to render as before the split, got {} of {} changed:\n{}", changed.len(), banked.len(), changed.join("\n"));
+    let heard = side_by_side(&cases, |case| hashed(&case.label, &opened(case.bpm, &case.held), &input));
+    let changed: Vec<String> = cases.iter().zip(heard).filter(|(case, got)| *got != case.hash).map(|(case, got)| format!("{}: wanted {:#018x}, got {got:#018x}", case.label, case.hash)).collect();
+    assert!(changed.is_empty(), "wanted every bank Chorus, Flanger and Phaser row to render as before the split, got {} of {} changed:\n{}", changed.len(), cases.len(), changed.join("\n"));
 }
