@@ -365,7 +365,7 @@ fn the_chorus_offers_three_modes_two_shapes_and_four_filter_controls() {
 
 #[test]
 fn a_mode_the_chorus_does_not_offer_opens_as_standard_and_saves_without_it() {
-    for mode in ["vintage", "spatial"] {
+    for mode in ["mystery", "nonsense"] {
         let slot = opened(&format!(r#"{{"kind":"chorus","bands":[{{"chorus":{{"mode":"{mode}"}}}}]}}"#));
         assert_eq!(stage_of(&slot).mode, ChorusMode::Standard, "wanted a {mode} chorus to open as Standard");
         let saved = slot.to_json().write();

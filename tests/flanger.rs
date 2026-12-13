@@ -349,7 +349,7 @@ fn each_band_view_holds_the_kept_controls_with_the_loop_cuts_beside_amount() {
 
 #[test]
 fn a_shape_the_flanger_does_not_offer_opens_as_smoothed_and_saves_without_it() {
-    for shape in ["triangle", "log"] {
+    for shape in ["mystery", "nonsense"] {
         let text = format!(r#"{{"kind":"flanger","bands":[{{"flanger":{{"shape":"{shape}"}}}}]}}"#);
         let slot = opened(&text);
         assert_eq!(stage_of(&slot).bands[0].stage, FlangerStage::DEFAULT, "wanted {text} to open as the default flanger");
