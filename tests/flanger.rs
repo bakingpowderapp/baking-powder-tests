@@ -348,6 +348,16 @@ fn each_band_view_holds_the_kept_controls_with_the_loop_cuts_beside_amount() {
 }
 
 #[test]
+fn a_shape_the_flanger_does_not_offer_opens_as_smoothed_and_saves_without_it() {
+    for shape in ["triangle", "log"] {
+        let text = format!(r#"{{"kind":"flanger","bands":[{{"flanger":{{"shape":"{shape}"}}}}]}}"#);
+        let slot = opened(&text);
+        assert_eq!(stage_of(&slot).bands[0].stage, FlangerStage::DEFAULT, "wanted {text} to open as the default flanger");
+        assert!(same_json(&slot, r#"{"kind":"flanger"}"#), "wanted {text} saved without its shape, got {}", slot.to_json().write());
+    }
+}
+
+#[test]
 fn the_loop_is_a_high_cut_one_pole_into_a_low_cut_dc_block_at_their_values() {
     let input = burst(LOOP_SECONDS, 0.05);
     for (low, high) in [(38.293, 10_000.0), (20.0, 1000.0), (200.0, 3000.0), (500.0, 20_000.0)] {

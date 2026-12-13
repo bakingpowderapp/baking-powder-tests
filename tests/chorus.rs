@@ -364,6 +364,16 @@ fn the_chorus_offers_three_modes_two_shapes_and_four_filter_controls() {
 }
 
 #[test]
+fn a_mode_the_chorus_does_not_offer_opens_as_standard_and_saves_without_it() {
+    for mode in ["vintage", "spatial"] {
+        let slot = opened(&format!(r#"{{"kind":"chorus","bands":[{{"chorus":{{"mode":"{mode}"}}}}]}}"#));
+        assert_eq!(stage_of(&slot).mode, ChorusMode::Standard, "wanted a {mode} chorus to open as Standard");
+        let saved = slot.to_json().write();
+        assert!(!saved.contains(mode), "wanted the {mode} chorus saved without {mode}, got {saved}");
+    }
+}
+
+#[test]
 fn each_surfaced_chorus_knob_sits_on_the_face_and_clamps_to_its_range() {
     let table: [(&str, &str, fn(&ChorusStage) -> f64, f64, f64, f64); 8] = [
         ("LEVEL", "level", |s| s.level, 0.0, 1.2, 0.85),
