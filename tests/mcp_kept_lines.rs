@@ -3,7 +3,7 @@ use bp::factory::PRESETS;
 use bp::json::{self, Json};
 use bp::project::Project;
 use std::path::Path;
-use support::call;
+use support::{call, fixed_ids};
 
 const GROWL: &str = "Instruments/Basses/Growl.json";
 const CROSS: &str = "Effects/Delay/Cross.json";
@@ -53,7 +53,7 @@ fn open(name: &str) -> App {
         std::fs::create_dir_all(file.parent().expect("wanted a preset's folder")).unwrap_or_else(|error| panic!("wanted {}: {error}", file.display()));
         std::fs::write(&file, text).unwrap_or_else(|error| panic!("wanted {} written: {error}", file.display()));
     }
-    let session = format!("{{\"project\":{},\"palette\":false,\"keyboard\":false}}", Project::new().to_json().write());
+    let session = format!("{{\"project\":{},\"palette\":false,\"keyboard\":false}}", fixed_ids(Project::new()).to_json().write());
     let mut app = App::new();
     assert!(app.resume(&session), "wanted the session to resume");
     app.factory(root.to_str().map(String::from).expect("wanted the factory's path as text"));

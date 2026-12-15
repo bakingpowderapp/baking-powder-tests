@@ -6,7 +6,7 @@ use bp::json::{self, Json};
 use bp::keyboard::Key;
 use bp::project::{Aim, Clip, Curve, LfoField, Node, Project, Row, TICKS_PER_BEAT};
 use std::path::Path;
-use support::{CHORD, CORE_ROW, FRAMES_PER_BEAT, LEVEL, call, channels_apart, core, effect, midi, remembered, song_render};
+use support::{CHORD, CORE_ROW, FRAMES_PER_BEAT, LEVEL, call, channels_apart, core, effect, fixed_ids, midi, remembered, song_render};
 
 const TRACK: usize = 0;
 const REVERB_ROW: usize = 2;
@@ -51,7 +51,7 @@ fn rack() -> Vec<Row> {
 }
 
 fn song(curves: Vec<Curve>) -> Project {
-    let mut project = Project::new();
+    let mut project = fixed_ids(Project::new());
     project.tracks.truncate(1);
     project.tracks[TRACK].rack = rack();
     project.tracks[TRACK].clips.push(Clip::chord(0, String::new(), &CHORD));

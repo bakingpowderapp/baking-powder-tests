@@ -90,6 +90,13 @@ pub fn remembered(app: &mut App) -> Project {
     Project::from_json(session(app).get("project").expect("wanted the remembered session to hold the project")).expect("wanted the remembered project to read")
 }
 
+pub fn fixed_ids(mut project: Project) -> Project {
+    for (index, track) in project.tracks.iter_mut().enumerate() {
+        track.id = format!("t{index:03}");
+    }
+    project
+}
+
 pub fn call(app: &mut App, tool: &str, args: &str) -> Reply {
     let args = json::parse(args).unwrap_or_else(|| panic!("wanted {args} to parse"));
     app.serve_call(tool, &args).unwrap_or_else(|| panic!("wanted {tool} served at once, no gesture or export holding it"))

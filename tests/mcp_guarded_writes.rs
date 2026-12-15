@@ -4,7 +4,7 @@ use bp::fx::{Kind, Slot};
 use bp::json::{self, Json};
 use bp::project::{Project, Row};
 use std::path::Path;
-use support::call;
+use support::{call, fixed_ids};
 
 const CROSS: &str = "Effects/Delay/Cross.json";
 const SEAR: &str = "Effects/Freak/Sear.json";
@@ -42,7 +42,7 @@ fn open(name: &str) -> App {
         std::fs::create_dir_all(file.parent().expect("wanted a preset's folder")).unwrap_or_else(|error| panic!("wanted {}: {error}", file.display()));
         std::fs::write(&file, text).unwrap_or_else(|error| panic!("wanted {} written: {error}", file.display()));
     }
-    let mut project = Project::new();
+    let mut project = fixed_ids(Project::new());
     project.tracks[0].rack.push(Row::Effect(Slot::new(Kind::Delay)));
     project.tracks[0].rack.push(Row::Effect(Slot::new(Kind::Freak)));
     project.master.rack = vec![Row::Effect(Slot::new(Kind::Compressor))];

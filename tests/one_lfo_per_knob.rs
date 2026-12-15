@@ -6,7 +6,7 @@ use bp::json::{self, Json};
 use bp::keyboard::Key;
 use bp::project::{Aim, Clip, Curve, LaneLfo, LfoField, LfoShape, Node, Preset, Project, Row, moved_lfos};
 use std::path::Path;
-use support::{CHORD, CORE_ROW, FRAMES_PER_BEAT, HEIGHT, LEVEL, WIDTH, call, channels_apart, core, effect, midi, remembered, song_render};
+use support::{CHORD, CORE_ROW, FRAMES_PER_BEAT, HEIGHT, LEVEL, WIDTH, call, channels_apart, core, effect, fixed_ids, midi, remembered, song_render};
 
 const TRACK: usize = 0;
 const DELAY_ROW: usize = 2;
@@ -58,7 +58,7 @@ fn osc_level_path() -> String {
 }
 
 fn song(lfos: Vec<LaneLfo>, curves: Vec<Curve>) -> Project {
-    let mut project = Project::new();
+    let mut project = fixed_ids(Project::new());
     project.tracks.truncate(1);
     project.tracks[TRACK].rack = vec![midi(Arp::DEFAULT), core(LEVEL), effect(Kind::Delay)];
     project.tracks[TRACK].clips.push(Clip::chord(0, String::new(), &CHORD));

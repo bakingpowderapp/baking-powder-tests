@@ -7,7 +7,7 @@ use bp::json::{self, Json};
 use bp::keyboard::Key;
 use bp::project::{Aim, Clip, LaneLfo, Note, Project, Row, TICKS_PER_BEAT, VELOCITY};
 use std::f64::consts::TAU;
-use support::{BLOCK, CORE_ROW, SAMPLE_RATE, WINDOW, call, core_layer, midi, remembered};
+use support::{BLOCK, CORE_ROW, SAMPLE_RATE, WINDOW, call, core_layer, fixed_ids, midi, remembered};
 
 const SECONDS: usize = 3;
 const TOLERANCE: f32 = 0.03;
@@ -41,7 +41,7 @@ fn project(lanes: Vec<LaneLfo>) -> Project {
     patch.osc1.levels = [0.0, 0.0, 0.0, 1.0];
     patch.osc1.level = KNOB;
     patch.amp = Envelope { attack_ms: 1.0, decay_ms: 1.0, sustain: 1.0, release_ms: 1.0, ..Envelope::DEFAULT };
-    let mut project = Project::new();
+    let mut project = fixed_ids(Project::new());
     project.tracks.truncate(1);
     let track = &mut project.tracks[TRACK];
     track.rack = vec![midi(Arp::DEFAULT), Row::Core(core_layer(1.0, patch))];
