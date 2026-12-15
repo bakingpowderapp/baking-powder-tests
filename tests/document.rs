@@ -186,9 +186,11 @@ fn project() -> Project {
     let mastered = effects.split_off(13);
     let audible = effects.split_off(11);
     let mut group = Track::group();
+    group.id = String::from("grp1");
     group.name = String::from("GROUP 1");
     group.folded = true;
     let mut lead = Track::blank();
+    lead.id = String::from("mid1");
     lead.name = String::from("MIDI 1");
     lead.inside = true;
     lead.rack = [midi_row(), core_row(), passing_midi_row()].into_iter().chain(effects).collect();
@@ -200,6 +202,7 @@ fn project() -> Project {
     lead.automation.curves = vec![lane(Aim::knob(0, "ARP", "GATE"), None), lane(Aim::knob(1, "FILTER", "CUTOFF"), None), lane(Aim::Gain, None), lane(Aim::knob(1, "OSC 1", "LEVEL"), Some(LfoField::Amount))];
     lead.automation.lfos = vec![LaneLfo { amount: 0.4, shape: LfoShape::Triangle, sync: false, division: Division::Quarter, rate_hz: 3.0, phase: 0.25, centre: 0.6, retrigger: true, legato: true, once: false, clock: LfoClock::Note, audio: false, fade_ms: 120.0, lag_ms: 40.0, points: Drawn::RAMP, ..LaneLfo::blank(Aim::knob(1, "OSC 1", "LEVEL")) }];
     let mut take = Track::audio();
+    take.id = String::from("aud1");
     take.name = String::from("AUDIO 1");
     take.inside = true;
     take.mute = true;
@@ -207,6 +210,7 @@ fn project() -> Project {
     let file = File { name: String::from("kick.wav"), head: 0.1, offset: -0.05, tail: 0.2, pitch: -2.0, fine: 15.0, level: -3.0, spans: vec![Span { from: 0.0, to: 0.5, level: -6.0 }], ceilings: Vec::new(), fades: Fades { rise: Some(Fade { from: 0.0, to: 0.02, bend: 0.5, floor: 0.0 }), fall: Some(Fade { from: 0.3, to: 0.4, bend: -0.25, floor: 0.0 }) }, tempo: 128.0, warp: true, gap: Loop::Forward, envelope: 40.0 };
     take.clips.push(Clip { start: 8 * TICKS_PER_BEAT, length: TICKS_PER_BAR, label: String::from("take"), notes: Vec::new(), file: Some(file) });
     let mut pad = Track::blank();
+    pad.id = String::from("mid2");
     pad.name = String::from("MIDI 2");
     pad.sends[15] = 0.25;
     pad.clips.push(Clip::chord(TICKS_PER_BAR, String::from("V"), &[55, 59, 62]));
