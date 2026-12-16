@@ -2,7 +2,7 @@ use bp::app::{App, Event};
 use bp::audio::Renderer;
 use bp::draw::{Fill, Rect, Tone};
 use bp::json::{self, Json};
-use bp::keyboard::Key;
+use bp::keyboard::{DEFAULT_OCTAVE, Key, pitch};
 use bp::project::{Project, Track};
 use support::{BLOCK, SAMPLE_RATE, WIDTH, beat_frame, call, centre};
 
@@ -15,8 +15,8 @@ const STEP: usize = 2;
 const RECORD_BUTTON: usize = 3;
 const FIRST: usize = 0;
 const SECOND: usize = 1;
-const ON_FIRST: (char, i64) = ('a', 60);
-const ON_SECOND: (char, i64) = ('g', 67);
+const ON_FIRST: char = 'a';
+const ON_SECOND: char = 'g';
 
 fn opened() -> (App, Renderer) {
     let mut project = Project::new();
@@ -82,6 +82,10 @@ fn played(app: &mut App, renderer: &mut Renderer, key: char) {
     advance(app, renderer, beat_frame(1));
 }
 
+fn struck(key: char) -> i64 {
+    i64::from(pitch(key, DEFAULT_OCTAVE).unwrap_or_else(|| panic!("wanted {key} to play a note")))
+}
+
 fn pitches(app: &mut App, track: usize) -> Vec<i64> {
     let args = format!(r#"{{"path":"tracks/{track}/clips","notes":true}}"#);
     let reply = call(app, "read", &args);
@@ -97,10 +101,10 @@ fn a_take_started_on_one_track_lands_its_notes_there_and_ends_when_another_track
     let record = record_button(&mut app);
     click(&mut app, centre(record));
     advance(&mut app, &mut renderer, beat_frame(1));
-    played(&mut app, &mut renderer, ON_FIRST.0);
+    played(&mut app, &mut renderer, ON_FIRST);
     click(&mut app, tile(SECOND));
-    played(&mut app, &mut renderer, ON_SECOND.0);
+    played(&mut app, &mut renderer, ON_SECOND);
     app.event(Event::Key { key: Key::Space, shift: false, command: false, repeat: false });
     let landed = (pitches(&mut app, FIRST), pitches(&mut app, SECOND));
-    assert_eq!(landed, (vec![ON_FIRST.1], Vec::new()), "wanted the note played on A while recording landed on A and nothing on B, the take ending once B was selected, got A's pitches then B's");
+    assert_eq!(landed, (vec![struck(ON_FIRST)], Vec::new()), "wanted the note struck by {ON_FIRST} on A while recording to land on A and nothing on B, the take ending once B was selected, so the one struck by {ON_SECOND} on B afterwards is never taken; got A's pitches then B's");
 }
