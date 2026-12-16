@@ -1,0 +1,110 @@
+use bp::arp::{Arp, Articulation};
+use bp::audio::{Audio, Renderer};
+use bp::fx::params::{Delay, DelayMode};
+use bp::fx::{Kind, Params, Slot};
+use bp::project::{Clip, Note, Project, Row, TICKS_PER_BEAT, Track, VELOCITY};
+use support::{AUDIBLE, BLOCK, FRAMES_PER_BEAT, LEVEL, SAMPLE_RATE, beat_frame, channels_apart, core, effect, midi, peak_of};
+
+const CLIP_BEATS: i32 = 8;
+const ECHO_MS: f64 = 2000.0;
+const BLIP_BEATS: f32 = 0.25;
+const HELD_BEATS: f32 = 6.0;
+const PARALLEL_ROW: usize = 2;
+const CHANGED_AT: usize = 1;
+const FIRST_ECHO: usize = 4;
+const FIRST_ECHO_GONE: usize = 6;
+const UNDONE_AT: usize = 7;
+const SECOND_ECHO: usize = 8;
+const HEARD_UNTIL: usize = 10;
+
+fn echo() -> Row {
+    Row::Effect(Slot { wet: 1.0, params: Params::Delay(Delay { mode: DelayMode::Clean, time_l_ms: ECHO_MS, time_r_ms: ECHO_MS, feedback: 0.0, dry: 0.0, ..Delay::DEFAULT }), ..Slot::new(Kind::Delay) })
+}
+
+fn bypassed(mut row: Row) -> Row {
+    row.set_bypass(true);
+    row
+}
+
+fn song(rack: Vec<Row>, beats: f32) -> Project {
+    let note = Note { pitch: 60, start: 0.0, length: beats, velocity: VELOCITY, articulation: Articulation::PLAIN };
+    let clip = Clip { start: 0, length: CLIP_BEATS * TICKS_PER_BEAT, label: String::new(), notes: vec![note], file: None };
+    let mut project = Project::new();
+    project.tracks.clear();
+    project.add_track_outside(0, Track { name: String::from("A"), rack, clips: vec![clip], ..Track::blank() });
+    project.identify();
+    project.seed();
+    project
+}
+
+fn render_to(renderer: &mut Renderer, heard: &mut [Vec<f32>; 2], frame: usize) {
+    let (mut l, mut r) = ([0.0; BLOCK], [0.0; BLOCK]);
+    while heard[0].len() < frame {
+        let n = BLOCK.min(frame - heard[0].len());
+        renderer.render(&mut l[..n], &mut r[..n]);
+        heard[0].extend_from_slice(&l[..n]);
+        heard[1].extend_from_slice(&r[..n]);
+    }
+}
+
+fn played(song: &Project, edits: &[(usize, Project)]) -> [Vec<f32>; 2] {
+    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
+    audio.sync(song, None, &[], &[]);
+    audio.play(0.0);
+    let mut heard = [Vec::new(), Vec::new()];
+    for (beat, edited) in edits {
+        render_to(&mut renderer, &mut heard, beat_frame(*beat));
+        audio.sync(edited, None, &[], &[]);
+    }
+    render_to(&mut renderer, &mut heard, beat_frame(HEARD_UNTIL));
+    heard
+}
+
+fn beat_of(frame: Option<usize>) -> Option<f64> {
+    frame.map(|frame| frame as f64 / FRAMES_PER_BEAT)
+}
+
+#[test]
+fn removing_the_second_of_two_delays_in_a_band_keeps_the_first_ones_echoes() {
+    let mut parallel = effect(Kind::Parallel);
+    parallel.set_chains([2, 0, 0, 0]);
+    let before = song(vec![midi(Arp::DEFAULT), core(LEVEL), parallel, echo(), bypassed(echo())], BLIP_BEATS);
+    let mut removed = before.clone();
+    let rack = &mut removed.tracks[0].rack;
+    rack.remove(PARALLEL_ROW + 2);
+    rack[PARALLEL_ROW].set_chains([1, 0, 0, 0]);
+    let untouched = played(&before, &[]);
+    let echoed = peak_of(&untouched[0][beat_frame(FIRST_ECHO)..beat_frame(FIRST_ECHO + 1)]);
+    assert!(echoed > AUDIBLE, "wanted the first delay's echo heard at beat {FIRST_ECHO}, got a peak of {echoed}");
+    let edited = played(&before, &[(CHANGED_AT, removed)]);
+    let [left, right] = channels_apart(&edited, &untouched);
+    assert!(left.is_none() && right.is_none(), "wanted the first delay's echo heard on through the bypassed second delay's removal at beat {CHANGED_AT}, as when nothing is removed, but the output first differs at beat {:?} on the left and {:?} on the right", beat_of(left), beat_of(right));
+}
+
+#[test]
+fn dragging_an_effect_above_or_below_a_core_keeps_the_cores_held_note_sounding() {
+    for (rack, way) in [(vec![midi(Arp::DEFAULT), core(LEVEL), bypassed(echo())], "above"), (vec![midi(Arp::DEFAULT), bypassed(echo()), core(LEVEL)], "below")] {
+        let before = song(rack, HELD_BEATS);
+        let mut dragged = before.clone();
+        dragged.tracks[0].rack.swap(1, 2);
+        let untouched = played(&before, &[]);
+        let held = peak_of(&untouched[0][beat_frame(CHANGED_AT + 1)..beat_frame(CHANGED_AT + 2)]);
+        assert!(held > AUDIBLE, "wanted the held note sounding after beat {CHANGED_AT}, got a peak of {held}");
+        let edited = played(&before, &[(CHANGED_AT, dragged)]);
+        let [left, right] = channels_apart(&edited, &untouched);
+        assert!(left.is_none() && right.is_none(), "wanted the Core's held note to sound on through the bypassed delay dragged {way} it at beat {CHANGED_AT}, but the output first differs at beat {:?} on the left and {:?} on the right", beat_of(left), beat_of(right));
+    }
+}
+
+#[test]
+fn removing_the_first_of_two_like_delays_and_undoing_leaves_the_second_its_echo() {
+    let before = song(vec![midi(Arp::DEFAULT), core(LEVEL), echo(), echo()], BLIP_BEATS);
+    let mut removed = before.clone();
+    removed.tracks[0].rack.remove(2);
+    let untouched = played(&before, &[]);
+    let second = peak_of(&untouched[0][beat_frame(SECOND_ECHO)..beat_frame(SECOND_ECHO + 1)]);
+    assert!(second > AUDIBLE, "wanted the echo of the echo heard at beat {SECOND_ECHO}, got a peak of {second}");
+    let edited = played(&before, &[(FIRST_ECHO_GONE, removed), (UNDONE_AT, before.clone())]);
+    let [left, right] = channels_apart(&edited, &untouched);
+    assert!(left.is_none() && right.is_none(), "wanted the second delay to keep the echo it holds through the first delay's removal at beat {FIRST_ECHO_GONE} and its undo, but the output first differs at beat {:?} on the left and {:?} on the right", beat_of(left), beat_of(right));
+}

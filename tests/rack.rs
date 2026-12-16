@@ -16,6 +16,7 @@ fn distorting() -> Row {
 fn run(edits: &[(usize, Vec<Row>)]) -> Vec<Vec<f32>> {
     let mut project = Project::new();
     project.tracks.truncate(1);
+    project.tracks[0].rack = project.tracks[0].rack.iter().map(|row| row.unnamed()).collect();
     let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
     audio.sync(&project, None, &[], &[]);
     audio.note_on(0, 60, 127);
