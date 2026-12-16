@@ -3,7 +3,7 @@ use bp::factory::PRESETS;
 use bp::json::{self, Json};
 use bp::project::Project;
 use std::path::Path;
-use support::{call, fixed_ids};
+use support::{call, fixed_ids, without_row_ids};
 
 const GROWL: &str = "Instruments/Basses/Growl.json";
 const CROSS: &str = "Effects/Delay/Cross.json";
@@ -269,7 +269,7 @@ fn a_value_past_its_range_written_beside_a_preset_leaves_the_song_its_limit_leav
         let (mut past, mut limit) = (open(&format!("kept_lines_song_past_{name}")), open(&format!("kept_lines_song_limit_{name}")));
         written(&mut past, &write(PAST_RANGE));
         written(&mut limit, &write(AT_ITS_LIMIT));
-        let (kept, wanted) = (read(&mut past, host), read(&mut limit, host));
+        let (kept, wanted) = (without_row_ids(&read(&mut past, host)), without_row_ids(&read(&mut limit, host)));
         assert!(kept == wanted, "wanted {what} typed at {PAST_RANGE} to leave the song {AT_ITS_LIMIT} leaves, got {} against {}", kept.write(), wanted.write());
     }
 }

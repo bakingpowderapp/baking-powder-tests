@@ -227,6 +227,7 @@ fn project() -> Project {
     project.sends[0].rack = returns;
     project.sends[15].gain = 0.8;
     project.decks[1][3] = PaletteColumn { selected: ChordVariation::Seventh, parallel: true, sharp3: false, flat7: true, bass_offset: 1, octave: -1, bottom: 1, top: 0, lift: 1 };
+    project.identify();
     project
 }
 

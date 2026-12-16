@@ -4,7 +4,7 @@ use bp::fx::{Kind, Slot};
 use bp::json::{self, Json};
 use bp::project::{Project, Row};
 use std::path::Path;
-use support::{call, fixed_ids};
+use support::{call, fixed_ids, without_row_ids};
 
 const CROSS: &str = "Effects/Delay/Cross.json";
 const SEAR: &str = "Effects/Freak/Sear.json";
@@ -257,7 +257,7 @@ fn a_guarded_row_preset_is_taken_when_only_another_rows_lane_changed_since_the_r
     let mut plain = Song::read_after("guard_other_row_plain", &[]);
     plain.changes_lane(TRACK, FREAK_ROW, FREAK_LANE);
     plain.write(&format!("{{{}}}", row_preset(TRACK, DELAY_ROW, CROSS)));
-    let (guarded, unguarded) = (read(&mut song.app, TRACK), read(&mut plain.app, TRACK));
+    let (guarded, unguarded) = (without_row_ids(&read(&mut song.app, TRACK)), without_row_ids(&read(&mut plain.app, TRACK)));
     assert!(guarded == unguarded, "wanted the guarded load to leave the track an unguarded one leaves, got {} against {}", guarded.write(), unguarded.write());
 }
 
@@ -268,7 +268,7 @@ fn a_guarded_row_preset_lands_as_an_unguarded_one_does_when_nothing_changed() {
     assert!(!failed, "wanted the guarded load taken, nothing having changed since revision {}, got {reply}", song.read_at);
     let mut plain = Song::read_after("guard_unchanged_plain", &[]);
     plain.write(&format!("{{{}}}", row_preset(TRACK, DELAY_ROW, CROSS)));
-    let (guarded, unguarded) = (unrevised(&mut song.app), unrevised(&mut plain.app));
+    let (guarded, unguarded) = (without_row_ids(&unrevised(&mut song.app)), without_row_ids(&unrevised(&mut plain.app)));
     assert!(guarded == unguarded, "wanted the guarded load to leave the song an unguarded one leaves, got {} against {}", guarded.write(), unguarded.write());
 }
 

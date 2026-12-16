@@ -103,6 +103,24 @@ pub fn remembered(app: &mut App) -> Project {
     Project::from_json(session(app).get("project").expect("wanted the remembered session to hold the project")).expect("wanted the remembered project to read")
 }
 
+pub fn without_row_ids(json: &Json) -> Json {
+    match json {
+        Json::Object(fields) => Json::Object(fields.iter().map(|(key, value)| (key.clone(), if key == "rack" { unnamed_rows(value) } else { without_row_ids(value) })).collect()),
+        Json::Array(items) => Json::Array(items.iter().map(without_row_ids).collect()),
+        other => other.clone(),
+    }
+}
+
+fn unnamed_rows(rack: &Json) -> Json {
+    match rack {
+        Json::Array(rows) => Json::Array(rows.iter().map(|row| match row {
+            Json::Object(fields) => Json::Object(fields.iter().filter(|(key, _)| key != "id").map(|(key, value)| (key.clone(), without_row_ids(value))).collect()),
+            other => other.clone(),
+        }).collect()),
+        other => without_row_ids(other),
+    }
+}
+
 pub fn fixed_ids(mut project: Project) -> Project {
     for (index, track) in project.tracks.iter_mut().enumerate() {
         track.id = format!("t{index:03}");

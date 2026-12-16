@@ -7,7 +7,7 @@ use bp::fx::Kind;
 use bp::json::{self, Json};
 use bp::keyboard::Key;
 use bp::project::{Cores, Project, Row, Track, settled_rack};
-use support::{CORE_ROW, HEIGHT, LEVEL, WIDTH, call, core, effect, face_rect, midi, painted};
+use support::{CORE_ROW, HEIGHT, LEVEL, WIDTH, call, core, effect, face_rect, midi, painted, without_row_ids};
 
 const MIDI_ROW: usize = 0;
 const DELAY: usize = 3;
@@ -117,7 +117,7 @@ fn a_new_midi_track_opens_with_a_midi_row_over_a_core() {
 
 #[test]
 fn a_saved_midi_track_writes_its_midi_row_first_and_reads_it_back() {
-    let saved = Project::new().to_json();
+    let saved = without_row_ids(&Project::new().to_json());
     let rack = saved.get("tracks").and_then(Json::as_array).and_then(|tracks| tracks[0].get("rack")).unwrap_or_else(|| panic!("wanted the first track's rack written, got {}", saved.write()));
     assert_eq!(kinds(rack), spelled(&["midi", "core"]), "wanted a fresh track saved as a MIDI row then a Core, got {}", rack.write());
     let plain = &rack.as_array().expect("rows")[0];

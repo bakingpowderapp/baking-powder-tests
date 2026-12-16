@@ -4,7 +4,7 @@ use bp::fx::Kind;
 use bp::json::{self, Json};
 use bp::project::Project;
 use std::path::Path;
-use support::{call, effect};
+use support::{call, effect, without_row_ids};
 
 const CROSS: &str = "Effects/Delay/Cross.json";
 const SEAR: &str = "Effects/Freak/Sear.json";
@@ -193,12 +193,12 @@ fn a_freak_preset_loaded_onto_a_delay_row_leaves_what_the_same_preset_in_a_writt
         let mut racked = arranged(&format!("row_presets_alike_{what}_rack"), TRACK, DELAY_ROW, held);
         let rack = in_its_rack(&mut racked, TRACK, DELAY_ROW, SEAR);
         written(&mut racked, &rack);
-        let wanted = read(&mut racked, TRACK);
+        let wanted = without_row_ids(&read(&mut racked, TRACK));
         assert_eq!(kind_at(&wanted, DELAY_ROW), Some(FREAK), "wanted the freak preset in the delay's row of the written rack, got {}", wanted.write());
         for (index, (how, load)) in loads(TRACK, DELAY_ROW, SEAR).into_iter().enumerate() {
             let mut app = arranged(&format!("row_presets_alike_{what}_{index}"), TRACK, DELAY_ROW, held);
             written(&mut app, &load);
-            let track = read(&mut app, TRACK);
+            let track = without_row_ids(&read(&mut app, TRACK));
             for key in LEFT_ALIKE {
                 assert!(track.get(key) == wanted.get(key), "wanted the {key} a whole-rack write of the same preset leaves, a curve being on {knob}, loaded {how}, got {} against {}", shown(track.get(key)), shown(wanted.get(key)));
             }
