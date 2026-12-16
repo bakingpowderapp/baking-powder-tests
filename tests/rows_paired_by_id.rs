@@ -246,3 +246,48 @@ fn an_undo_that_would_remove_a_track_a_follows_or_source_track_written_since_nam
     let named = format!("Revision {added} stays: tracks/1/curves/0 changed since");
     assert!(refused.failed && refused.text.starts_with(&named), "wanted the undo removing the delay a curve was laid on since refused as {named:?}, naming the curve where it sits now, got {}", refused.text);
 }
+
+fn swapped() -> (App, u64) {
+    let mut app = opened(RACK);
+    let at = revision(&mut app);
+    written(&mut app, r#"{"path":"tracks/0/rack/2","move":4}"#);
+    written(&mut app, r#"{"path":"tracks/0/rack/3","move":2}"#);
+    (app, at)
+}
+
+#[test]
+fn a_guarded_curve_or_lfo_is_judged_against_the_row_its_row_named_at_the_revision() {
+    let lanes = [
+        ("curves", format!("[{}]", CURVE.replacen('{', r#"{"row":2,"#, 1)), "tracks/0/rack/2 (the row at tracks/0/rack/4 then)"),
+        ("lfos", String::from(r#"[{"row":4,"param":"wet","amount":0.5}]"#), "tracks/0/rack/4 (the row at tracks/0/rack/2 then)"),
+    ];
+    for (list, value, named) in lanes {
+        let (mut app, at) = swapped();
+        let refused = call(&mut app, "write", &format!(r#"{{"path":"tracks/0/{list}","value":{value},"unchangedSince":{at}}}"#));
+        assert!(refused.failed && refused.text.contains(named), "wanted {list} written on a row by its index refused naming {named}, the two delays having traded places since, got {}", refused.text);
+        assert!(aimed(&mut app, list).is_empty(), "wanted the refused write to leave tracks/0/{list} empty");
+    }
+    let (mut app, at) = swapped();
+    let taken = call(&mut app, "write", &format!(r#"{{"path":"tracks/0/curves","value":[{}],"unchangedSince":{at}}}"#, CURVE.replacen('{', r#"{"row":3,"#, 1)));
+    assert!(!taken.failed, "wanted a guarded curve on the reverb, which held rack/3 then too, taken, got {}", taken.text);
+
+    let mut app = opened(RACK);
+    written(&mut app, &format!(r#"{{"path":"tracks/0/curves","value":[{}]}}"#, CURVE.replacen('{', r#"{"row":3,"#, 1)));
+    let at = revision(&mut app);
+    written(&mut app, r#"{"path":"tracks/0/rack/2","move":4}"#);
+    written(&mut app, r#"{"path":"tracks/0/rack/3","move":2}"#);
+    let refused = call(&mut app, "write", &format!(r#"{{"path":"tracks/0/curves/0/row","value":2,"unchangedSince":{at}}}"#));
+    let named = "tracks/0/rack/2 (the row at tracks/0/rack/4 then)";
+    assert!(refused.failed && refused.text.contains(named), "wanted a curve's row written by index refused naming {named}, got {}", refused.text);
+    assert_eq!(aimed(&mut app, "curves"), vec![3.0], "wanted the refused write to leave the curve on the reverb");
+}
+
+#[test]
+fn a_row_an_earlier_edit_of_a_guarded_write_moved_is_judged_by_where_it_sat_before_the_write() {
+    let mut app = opened(RACK);
+    let at = revision(&mut app);
+    let taken = call(&mut app, "write", &format!(r#"{{"edits":[{{"path":"tracks/0/rack/2","move":4}},{{"path":"tracks/0/rack/4/wet","value":0.9}}],"unchangedSince":{at}}}"#));
+    assert!(!taken.failed, "wanted a guarded write moving the first delay to rack/4 and then setting its wet there taken, nothing having changed since, got {}", taken.text);
+    let wets: Vec<f64> = rows(&mut app, "tracks/0").into_iter().map(|(_, _, wet)| wet).collect();
+    assert_eq!(wets, vec![-1.0, -1.0, 0.4, 0.5, 0.9], "wanted the first delay moved last with wet 0.9");
+}
