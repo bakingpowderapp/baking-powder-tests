@@ -55,11 +55,21 @@ fn lifted(sustain: f64, decay_ms: f64) -> Params {
     patch
 }
 
+fn rack(patch: Params) -> Vec<Row> {
+    vec![midi(Arp::DEFAULT), Row::Core(core_layer(1.0, patch))]
+}
+
 fn project(patch: Params) -> Project {
     let mut project = Project::new();
     project.tracks.truncate(1);
-    project.tracks[0].rack = vec![midi(Arp::DEFAULT), Row::Core(core_layer(1.0, patch))];
+    project.tracks[0].rack = rack(patch);
     project
+}
+
+fn repatched(project: &Project, patch: Params) -> Project {
+    let mut edited = project.clone();
+    edited.tracks[0].rack = rack(patch);
+    edited
 }
 
 struct Session {
@@ -105,10 +115,11 @@ fn two_notes(patch: Params) -> Vec<f32> {
 }
 
 fn switched(before: Params, after: Params, at: f64, seconds: f64) -> Vec<f32> {
-    let mut session = Session::open(&project(before));
+    let first = project(before);
+    let mut session = Session::open(&first);
     session.audio.note_on(0, KEY, VELOCITY);
     session.render(at);
-    session.audio.sync(&project(after), None, &[], &[]);
+    session.audio.sync(&repatched(&first, after), None, &[], &[]);
     session.render(seconds - at);
     session.out
 }

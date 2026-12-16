@@ -349,7 +349,8 @@ fn muting_while_stopped_holds_when_playback_starts_again() {
     let muting = restarted(&sending, &muted(&sending, SENDER), Some(SEND_A));
     let pulling = restarted(&sending, &unsent(&sending, &[SENDER]), Some(SEND_A));
     assert_eq!(first_difference(&muting, &pulling), None, "muting while stopped is not pulling the send to zero while stopped, block");
-    let bare = restarted(&two(Vec::new()), &muted(&two(Vec::new()), SENDER), Some(SEND_A));
+    let dry = two(Vec::new());
+    let bare = restarted(&dry, &muted(&dry, SENDER), Some(SEND_A));
     assert!(peak(&bare[..STOP_AT]) > AUDIBLE, "return A was silent before the stop, so the test proves nothing");
     assert_eq!(peak(&bare[REPLAY_AT..]), 0.0, "return A sounded when playback started again after its only sender was muted while stopped");
 }
@@ -362,8 +363,9 @@ fn unmuting_restores_the_send() {
     let raising = changed(&unsent(&sending, &[SENDER]), CHANGE_AT, &sending, Some(SEND_A));
     assert_eq!(first_difference(&unmuting, &raising), None, "unmuting mid-playback is not raising the send from zero at the same block, block");
     assert!(peak(&unmuting[CHANGE_AT..]) > AUDIBLE, "return A stayed silent after its sender was unmuted");
-    let bare = changed(&muted(&two(Vec::new()), SENDER), CHANGE_AT, &two(Vec::new()), Some(SEND_A));
-    let never_muted = live(&two(Vec::new()), Some(SEND_A));
+    let dry = two(Vec::new());
+    let bare = changed(&muted(&dry, SENDER), CHANGE_AT, &dry, Some(SEND_A));
+    let never_muted = live(&dry, Some(SEND_A));
     assert_eq!(peak(&bare[..CHANGE_AT]), 0.0, "return A sounded while its only sender was muted");
     assert_eq!(first_difference(&bare[CHANGE_AT..], &never_muted[CHANGE_AT..]), None, "return A after the unmute is not what it is when never muted, block after the unmute");
 }

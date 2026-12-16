@@ -62,17 +62,27 @@ fn song(space: Space, curves: Vec<Curve>, beats: usize) -> Project {
     pluck.amp = Envelope { attack_ms: 1.0, decay_ms: 120.0, sustain: 0.0, release_ms: 40.0, ..Envelope::DEFAULT };
     let plucks = (0..beats).map(|beat| Note { pitch: PITCH, start: beat as f32, length: PLUCK_BEATS, velocity: VELOCITY, articulation: Articulation::PLAIN }).collect();
     let held = vec![Note { pitch: PITCH, start: 0.0, length: beats as f32, velocity: VELOCITY, articulation: Articulation::PLAIN }];
-    let mut carve = Slot { params: Params::Space(space), ..Slot::new(Kind::Space) };
-    carve.wire(Some(KEY), false);
     let length = beats as i32 * TICKS_PER_BEAT;
     let mut project = Project::new();
     project.tracks.truncate(2);
     project.tracks[KEY].rack = vec![midi(Arp::DEFAULT), Row::Core(core_layer(LEVEL, pluck))];
     project.tracks[KEY].clips.push(Clip { start: 0, length, label: String::new(), notes: plucks, file: None });
-    project.tracks[CARVED].rack = vec![midi(Arp::DEFAULT), Row::Core(core_layer(LEVEL, sine)), Row::Effect(carve)];
+    project.tracks[CARVED].rack = vec![midi(Arp::DEFAULT), Row::Core(core_layer(LEVEL, sine)), carve(space)];
     project.tracks[CARVED].clips.push(Clip { start: 0, length, label: String::new(), notes: held, file: None });
     project.tracks[CARVED].automation.curves = curves;
     project
+}
+
+fn carve(space: Space) -> Row {
+    let mut slot = Slot { params: Params::Space(space), ..Slot::new(Kind::Space) };
+    slot.wire(Some(KEY), false);
+    Row::Effect(slot)
+}
+
+fn respaced(project: &Project, space: Space) -> Project {
+    let mut edited = project.clone();
+    edited.tracks[CARVED].rack[ROW] = carve(space);
+    edited
 }
 
 fn lane(band: &str, name: &str, nodes: &[(usize, f32)]) -> Curve {
@@ -163,7 +173,10 @@ fn followed(changes: &[Change]) {
             })
         })
         .collect();
-    let renders = side_by_side(&runs, |&(first, then)| render(&song(first, Vec::new(), SYNC_BEATS), then.map(|then| song(then, Vec::new(), SYNC_BEATS)).as_ref(), SYNC_BEATS));
+    let renders = side_by_side(&runs, |&(first, then)| {
+        let settled = song(first, Vec::new(), SYNC_BEATS);
+        render(&settled, then.map(|then| respaced(&settled, then)).as_ref(), SYNC_BEATS)
+    });
     for (Change { what, .. }, [kept, switched, fresh]) in changes.iter().zip(picks) {
         let (kept, switched, fresh) = (&renders[kept], &renders[switched], &renders[fresh]);
         let parts = parting(kept, switched);

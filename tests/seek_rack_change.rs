@@ -45,6 +45,14 @@ fn playing(rows: Vec<Row>, notes: Vec<Note>) -> Project {
     project
 }
 
+fn rerowed(project: &Project, rows: Vec<Row>) -> Project {
+    let mut edited = project.clone();
+    let rack = &mut edited.tracks[0].rack;
+    let core = rack.len() - 1;
+    rack.splice(..core, rows);
+    edited
+}
+
 fn timed(row: MidiRow, times: usize) -> Row {
     Row::Midi(MidiRow { times, ..row })
 }
@@ -128,7 +136,8 @@ fn a_note_sounding_at_a_seek_is_released_when_the_rack_changes_in_the_block_the_
     let mut faults = Vec::new();
     for Change { what, before, after, plays_on } in changes() {
         for (at, to) in SEEKS {
-            let (was, then) = (playing(before.clone(), notes.clone()), playing(after.clone(), notes.clone()));
+            let was = playing(before.clone(), notes.clone());
+            let then = rerowed(&was, after.clone());
             let (out, mark) = sought(&was, Some(&then), (at, to), HEARD_TO);
             let old = heard_pitch(&before, if at < 2.0 { KEY } else { NEXT });
             let held = amplitude(&out[mark - ms(BEFORE_MS)..mark], hz(old));
@@ -148,7 +157,8 @@ fn an_arp_rows_lead_in_still_sounds_when_its_times_change_in_the_block_a_seek_la
     let arp = Arp { on: true, style: Style::Up, rate: Division::Eighth, ..Arp::DEFAULT };
     let notes: Vec<Note> = CHORD.iter().map(|&pitch| note(pitch, 0.0, END as f32)).collect();
     let row = MidiRow { arp, ..MidiRow::DEFAULT };
-    let (was, then) = (playing(vec![timed(row, 1)], notes.clone()), playing(vec![timed(row, 2)], notes));
+    let was = playing(vec![timed(row, 1)], notes);
+    let then = rerowed(&was, vec![timed(row, 2)]);
     let (unchanged, mark) = sought(&was, None, ARP_SEEK, HEARD_TO);
     let (changed, _) = sought(&was, Some(&then), ARP_SEEK, HEARD_TO);
     let step = |out: &[f32]| CHORD.map(|pitch| amplitude(&out[mark..mark + ms(STEP_MS)], hz(pitch)));
