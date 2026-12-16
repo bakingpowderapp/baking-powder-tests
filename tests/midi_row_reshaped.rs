@@ -32,6 +32,12 @@ fn project(rack: Vec<Row>) -> Project {
     project
 }
 
+fn reracked(project: &Project, rack: Vec<Row>) -> Project {
+    let mut edited = project.clone();
+    edited.tracks[0].rack = rack;
+    edited
+}
+
 fn render(renderer: &mut Renderer, frames: usize) -> Vec<f32> {
     let (mut l, mut r) = (vec![0.0; BLOCK], vec![0.0; BLOCK]);
     let mut out = Vec::with_capacity(frames);
@@ -47,10 +53,11 @@ fn reshaped(first: Vec<Row>, then: Vec<Row>) -> (Vec<f32>, Vec<f32>) {
     let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
     renderer.patient();
     renderer.start_workers(0, || None);
-    audio.sync(&project(first), None, &[], &[]);
+    let song = project(first);
+    audio.sync(&song, None, &[], &[]);
     audio.play(0.0);
     let before = render(&mut renderer, beat_frame(RESHAPE_BEAT));
-    audio.sync(&project(then), None, &[], &[]);
+    audio.sync(&reracked(&song, then), None, &[], &[]);
     let after = render(&mut renderer, beat_frame(END_BEAT) - beat_frame(RESHAPE_BEAT));
     (before, after)
 }

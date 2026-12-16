@@ -5,7 +5,7 @@ use bp::core::params::Envelope;
 use bp::fx::params::{Reverb, Tank, Utility};
 use bp::fx::{Kind, Params, Slot};
 use bp::project::{Project, Row, VELOCITY};
-use support::{AUDIBLE, BLOCK, SAMPLE_RATE, SILENT, core_layer, frames, midi, peak_of};
+use support::{AUDIBLE, BLOCK, CORE_ROW, SAMPLE_RATE, SILENT, core_layer, frames, midi, peak_of};
 
 const MID_KEY: u8 = 60;
 const HIGH_KEY: u8 = 108;
@@ -82,6 +82,12 @@ fn project(patch: CoreParams, rows: Vec<Row>) -> Project {
     project.tracks.truncate(1);
     project.tracks[0].rack = [midi(Arp::DEFAULT), Row::Core(core_layer(1.0, patch))].into_iter().chain(rows).collect();
     project
+}
+
+fn rerowed(project: &Project, rows: Vec<Row>) -> Project {
+    let mut edited = project.clone();
+    edited.tracks[0].rack.splice(CORE_ROW + 1.., rows);
+    edited
 }
 
 fn open(project: &Project) -> (Audio, bp::audio::Renderer) {
@@ -198,7 +204,7 @@ fn the_hall_tank_decays_at_its_knob() {
 #[test]
 fn a_frozen_hall_neither_bursts_nor_fades() {
     let before_freeze = project(click(), vec![row(Reverb { tank: Tank::Hall, ..bare(FROZEN_DECAY_S, 1.0) })]);
-    let frozen = project(click(), vec![row(Reverb { tank: Tank::Hall, freeze: true, ..bare(FROZEN_DECAY_S, 1.0) })]);
+    let frozen = rerowed(&before_freeze, vec![row(Reverb { tank: Tank::Hall, freeze: true, ..bare(FROZEN_DECAY_S, 1.0) })]);
     let (mut audio, mut renderer) = open(&before_freeze);
     audio.note_on(0, MID_KEY, VELOCITY);
     let (mut left, mut right) = (Vec::new(), Vec::new());

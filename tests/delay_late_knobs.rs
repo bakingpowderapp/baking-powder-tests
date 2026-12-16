@@ -103,10 +103,20 @@ fn song(delay: Delay, curves: Vec<Curve>, beats: usize) -> Project {
     let mut project = Project::new();
     project.tracks.truncate(1);
     let track = &mut project.tracks[0];
-    track.rack = vec![midi(Arp::DEFAULT), Row::Core(core_layer(LEVEL, patch)), Row::Effect(Slot { params: Params::Delay(delay), ..Slot::new(Kind::Delay) })];
+    track.rack = vec![midi(Arp::DEFAULT), Row::Core(core_layer(LEVEL, patch)), echo(delay)];
     track.clips.push(Clip { start: 0, length: beats as i32 * TICKS_PER_BEAT, label: String::new(), notes, file: None });
     track.automation.curves = curves;
     project
+}
+
+fn echo(delay: Delay) -> Row {
+    Row::Effect(Slot { params: Params::Delay(delay), ..Slot::new(Kind::Delay) })
+}
+
+fn redelayed(project: &Project, delay: Delay) -> Project {
+    let mut edited = project.clone();
+    edited.tracks[0].rack[ROW] = echo(delay);
+    edited
 }
 
 fn lane(band: &str, name: &str, nodes: &[(usize, f32)]) -> Curve {
@@ -217,7 +227,10 @@ fn followed(changes: &[Change]) {
             })
         })
         .collect();
-    let renders = side_by_side(&runs, |&(first, then)| render(&song(first, Vec::new(), SYNC_BEATS), then.map(|then| song(then, Vec::new(), SYNC_BEATS)).as_ref(), SYNC_BEATS));
+    let renders = side_by_side(&runs, |&(first, then)| {
+        let settled = song(first, Vec::new(), SYNC_BEATS);
+        render(&settled, then.map(|then| redelayed(&settled, then)).as_ref(), SYNC_BEATS)
+    });
     for (Change { what, .. }, [kept, switched, fresh]) in changes.iter().zip(picks) {
         let (kept, switched, fresh) = (&renders[kept], &renders[switched], &renders[fresh]);
         let parts = parting(kept, switched);

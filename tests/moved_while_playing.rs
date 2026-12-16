@@ -24,9 +24,18 @@ fn project(notes: &[(u8, f32)]) -> Project {
     project.tracks.truncate(1);
     let track = &mut project.tracks[0];
     track.rack = vec![midi(Arp::DEFAULT), Row::Core(core_layer(1.0, patch))];
-    let notes = notes.iter().map(|&(pitch, length)| Note { pitch, start: 0.0, length, velocity: VELOCITY, articulation: Articulation::PLAIN }).collect();
-    track.clips.push(Clip { start: 0, length: CLIP_BEATS * TICKS_PER_BEAT, label: String::new(), notes, file: None });
+    track.clips.push(Clip { start: 0, length: CLIP_BEATS * TICKS_PER_BEAT, label: String::new(), notes: noted(notes), file: None });
     project
+}
+
+fn noted(notes: &[(u8, f32)]) -> Vec<Note> {
+    notes.iter().map(|&(pitch, length)| Note { pitch, start: 0.0, length, velocity: VELOCITY, articulation: Articulation::PLAIN }).collect()
+}
+
+fn renoted(project: &Project, notes: &[(u8, f32)]) -> Project {
+    let mut edited = project.clone();
+    edited.tracks[0].clips[0].notes = noted(notes);
+    edited
 }
 
 fn render(renderer: &mut Renderer, frames: usize) -> Vec<f32> {
@@ -42,10 +51,11 @@ fn render(renderer: &mut Renderer, frames: usize) -> Vec<f32> {
 
 fn play(first: &[(u8, f32)], then: &[(u8, f32)]) -> (Vec<f32>, Vec<f32>) {
     let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
-    audio.sync(&project(first), None, &[], &[]);
+    let song = project(first);
+    audio.sync(&song, None, &[], &[]);
     audio.play(0.0);
     let before = render(&mut renderer, beat_frame(1));
-    audio.sync(&project(then), None, &[], &[]);
+    audio.sync(&renoted(&song, then), None, &[], &[]);
     let after = render(&mut renderer, beat_frame(2));
     (before, after)
 }

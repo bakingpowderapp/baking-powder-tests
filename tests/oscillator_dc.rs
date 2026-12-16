@@ -26,11 +26,21 @@ fn saw(bright: bool, synced: bool) -> Params {
     patch
 }
 
+fn rack(patch: Params) -> Vec<Row> {
+    vec![midi(Arp::DEFAULT), Row::Core(core_layer(1.0, patch))]
+}
+
 fn project(patch: Params) -> Project {
     let mut project = Project::new();
     project.tracks.truncate(1);
-    project.tracks[0].rack = vec![midi(Arp::DEFAULT), Row::Core(core_layer(1.0, patch))];
+    project.tracks[0].rack = rack(patch);
     project
+}
+
+fn repatched(project: &Project, patch: Params) -> Project {
+    let mut edited = project.clone();
+    edited.tracks[0].rack = rack(patch);
+    edited
 }
 
 fn held(patch: Params, midi: u8) -> Vec<f32> {
@@ -41,14 +51,15 @@ fn held_then(patch: Params, change: Option<Params>, midi: u8) -> Vec<f32> {
     let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
     renderer.patient();
     renderer.start_workers(0, || None);
-    audio.sync(&project(patch), None, &[], &[]);
+    let song = project(patch);
+    audio.sync(&song, None, &[], &[]);
     audio.note_on(0, midi, VELOCITY);
     let mut out = Vec::new();
     let (mut left, mut right) = (vec![0.0; BLOCK], vec![0.0; BLOCK]);
     let mut changed = false;
     while out.len() < frames(HELD_SECONDS) {
         if let Some(changed_to) = change.filter(|_| !changed && out.len() >= frames(SETTLED_SECONDS)) {
-            audio.sync(&project(changed_to), None, &[], &[]);
+            audio.sync(&repatched(&song, changed_to), None, &[], &[]);
             changed = true;
         }
         let n = BLOCK.min(frames(HELD_SECONDS) - out.len());

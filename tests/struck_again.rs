@@ -214,8 +214,10 @@ fn a_row_lets_go_of_the_pitch_it_struck_when_its_transpose_or_key_changes_while_
     for (what, before, after, pitch) in changes {
         for (struck, notes) in [("once", vec![note(pitch, 0.0, 2.0)]), ("twice", vec![note(pitch, 0.0, 2.0), note(pitch, 0.5, 1.0)])] {
             for beat in CHANGES {
-                let project = |row: MidiRow| playing(vec![Row::Midi(row), core(POLY)], notes.clone());
-                let out = changed_at(&project(before), beat, &project(after));
+                let first = playing(vec![Row::Midi(before), core(POLY)], notes.clone());
+                let mut then = first.clone();
+                then.tracks[0].rack[0] = Row::Midi(after);
+                let out = changed_at(&first, beat, &then);
                 if let Some(fault) = sounds_then_stops(&out, beat) {
                     faults.push(format!("pitch {pitch} struck {struck} on a row {what} at beat {beat}: {fault}"));
                 }

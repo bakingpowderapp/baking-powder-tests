@@ -5,7 +5,7 @@ use bp::core::params::Envelope;
 use bp::fx::params::Reverb;
 use bp::fx::{Kind, Params, Slot};
 use bp::project::{Project, Row, VELOCITY};
-use support::{AUDIBLE, BLOCK, SAMPLE_RATE, core_layer, frames, midi, peak_of};
+use support::{AUDIBLE, BLOCK, CORE_ROW, SAMPLE_RATE, core_layer, frames, midi, peak_of};
 
 const LOW_KEY: u8 = 36;
 const HIGH_KEY: u8 = 108;
@@ -47,6 +47,12 @@ fn project(hall: Row) -> Project {
     project.tracks.truncate(1);
     project.tracks[0].rack = vec![midi(Arp::DEFAULT), Row::Core(core_layer(1.0, sine())), hall];
     project
+}
+
+fn rehalled(project: &Project, hall: Row) -> Project {
+    let mut edited = project.clone();
+    edited.tracks[0].rack[CORE_ROW + 1] = hall;
+    edited
 }
 
 fn open(project: &Project) -> (Audio, bp::audio::Renderer) {
@@ -117,13 +123,14 @@ fn a_low_damp_makes_the_bass_die_faster_while_the_top_keeps_its_time() {
 
 #[test]
 fn freezing_a_short_decay_with_a_low_damp_never_bursts() {
-    let (mut audio, mut renderer) = open(&project(hall(FROZEN_DECAY_S, LOW_DAMP_HZ, false)));
+    let song = project(hall(FROZEN_DECAY_S, LOW_DAMP_HZ, false));
+    let (mut audio, mut renderer) = open(&song);
     audio.note_on(0, LOW_KEY, VELOCITY);
     let mut out = Vec::new();
     render_to(&mut renderer, &mut out, FREEZE_AT);
     let before = peak_of(&out);
     assert!(before > AUDIBLE, "wanted the hall to sound before the freeze, got a peak of {before}");
-    audio.sync(&project(hall(FROZEN_DECAY_S, LOW_DAMP_HZ, true)), None, &[], &[]);
+    audio.sync(&rehalled(&song, hall(FROZEN_DECAY_S, LOW_DAMP_HZ, true)), None, &[], &[]);
     render_to(&mut renderer, &mut out, FREEZE_RENDER_SECONDS);
     let loudest = peak_of(&out[frames(FREEZE_AT)..]);
     assert!(loudest < BURST * before, "wanted the freeze at a decay of {FROZEN_DECAY_S} s and LOW DAMP at {LOW_DAMP_HZ} Hz to hold the tail near its level, got a peak of {loudest} against {before} before it");

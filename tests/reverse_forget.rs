@@ -7,7 +7,7 @@ use bp::fx::params::{Delay, DelayMode};
 use bp::fx::{Kind, Params, Slot};
 use bp::project::{Clip, Note, Project, Row, TICKS_PER_BEAT, VELOCITY};
 use std::time::{Duration, Instant};
-use support::{BLOCK, FRAMES_PER_BEAT, SAMPLE_RATE, core_layer, midi};
+use support::{BLOCK, CORE_ROW, FRAMES_PER_BEAT, SAMPLE_RATE, core_layer, midi};
 
 const HUSH: f32 = 1e-9;
 const HEARD: f32 = 1e-6;
@@ -25,6 +25,13 @@ fn song(beat: f32, reverse: f64) -> Project {
     project.tracks[0].rack = vec![midi(Arp::DEFAULT), Row::Core(core_layer(0.1, patch)), delay(reverse)];
     project.tracks[0].clips = vec![Clip { start: 0, length: 12 * TICKS_PER_BEAT, label: String::new(), notes: vec![Note { pitch: 69, start: beat, length: 1.0, velocity: VELOCITY, articulation: Articulation::PLAIN }], file: None }];
     project
+}
+
+fn restaged(project: &Project, beat: f32, reverse: f64) -> Project {
+    let mut edited = project.clone();
+    edited.tracks[0].rack[CORE_ROW + 1] = delay(reverse);
+    edited.tracks[0].clips[0].notes[0].start = beat;
+    edited
 }
 
 fn hear(audio: &mut Audio, renderer: &mut Renderer) -> Vec<f32> {
@@ -65,12 +72,13 @@ fn a_vision_is_forgotten_when_reverse_returns_to_zero() {
     let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, Seer::spawn());
     renderer.patient();
     renderer.start_workers(0, || None);
-    audio.sync(&song(4.0, 1.0), None, &[], &[]);
+    let first = song(4.0, 1.0);
+    audio.sync(&first, None, &[], &[]);
     landed(&mut audio, &mut renderer, 4.0);
 
-    audio.sync(&song(4.0, 0.0), None, &[], &[]);
-    audio.sync(&song(7.0, 0.0), None, &[], &[]);
-    audio.sync(&song(7.0, 1.0), None, &[], &[]);
+    audio.sync(&restaged(&first, 4.0, 0.0), None, &[], &[]);
+    audio.sync(&restaged(&first, 7.0, 0.0), None, &[], &[]);
+    audio.sync(&restaged(&first, 7.0, 1.0), None, &[], &[]);
     let pending = hear(&mut audio, &mut renderer);
     let stale = lead_in(&pending, 4.0);
     assert!(stale < HUSH, "with the render for the moved note still pending, the old note's echo must stay silent before beat 4; got energy {stale}");

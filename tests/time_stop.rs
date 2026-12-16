@@ -5,7 +5,7 @@ use bp::core::params::Envelope;
 use bp::fx::params::Time;
 use bp::fx::{Kind, Params, Slot};
 use bp::project::{Clip, Note, Project, Row, TICKS_PER_BEAT, VELOCITY};
-use support::{AUDIBLE, BLOCK, SAMPLE_RATE, core_layer, frames, peak_of, struck};
+use support::{AUDIBLE, BLOCK, CORE_ROW, SAMPLE_RATE, core_layer, frames, peak_of, struck};
 
 const A3: u8 = 57;
 const HELD_BEATS: i32 = 24;
@@ -23,14 +23,23 @@ fn sine() -> Patch {
     patch
 }
 
+fn time_row(play: bool) -> Row {
+    Row::Effect(Slot { params: Params::Time(Time { play, stop_ms: STOP_MS, ..Time::DEFAULT }), ..Slot::new(Kind::Time) })
+}
+
 fn project(play: bool) -> Project {
-    let time = Slot { params: Params::Time(Time { play, stop_ms: STOP_MS, ..Time::DEFAULT }), ..Slot::new(Kind::Time) };
     let notes = vec![Note { pitch: A3, start: 0.0, length: HELD_BEATS as f32, velocity: VELOCITY, articulation: Articulation::PLAIN }];
     let mut project = Project::new();
     project.tracks.truncate(1);
-    project.tracks[0].rack = vec![struck(Arp::DEFAULT), Row::Core(core_layer(1.0, sine())), Row::Effect(time)];
+    project.tracks[0].rack = vec![struck(Arp::DEFAULT), Row::Core(core_layer(1.0, sine())), time_row(play)];
     project.tracks[0].clips.push(Clip { start: 0, length: HELD_BEATS * TICKS_PER_BEAT, label: String::new(), notes, file: None });
     project
+}
+
+fn replayed(project: &Project, play: bool) -> Project {
+    let mut edited = project.clone();
+    edited.tracks[0].rack[CORE_ROW + 1] = time_row(play);
+    edited
 }
 
 fn heard(renderer: &mut Renderer, seconds: f64) -> Vec<f32> {
@@ -54,10 +63,11 @@ fn a_long_stop_slows_the_tone_without_a_jump() {
     let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
     renderer.patient();
     renderer.start_workers(0, || None);
-    audio.sync(&project(true), None, &[], &[]);
+    let song = project(true);
+    audio.sync(&song, None, &[], &[]);
     audio.play(0.0);
     let playing = heard(&mut renderer, PLAYING_SECONDS);
-    audio.sync(&project(false), None, &[], &[]);
+    audio.sync(&replayed(&song, false), None, &[], &[]);
     let stopping = heard(&mut renderer, STOPPING_SECONDS);
     let steady = &playing[frames(STEADY_FROM_SECONDS)..];
     assert!(peak_of(steady) > AUDIBLE, "wanted the tone heard before the stop, got a peak of {}", peak_of(steady));
