@@ -87,13 +87,30 @@ fn turned_on_the_second_delay(app: &mut App) -> (Vec<Fill>, Vec<Fill>) {
     (curved, turned)
 }
 
-fn open_by_name(app: &mut App, row: usize) {
+fn rack_slot(app: &mut App, row: usize) -> (Rect, i32) {
     let face = face_rect(&painted(app));
     let rack = Rect::new(RACK_X, face.y, face.x - RACK_SHORT_OF_FACE, H);
-    let (x, y) = (rack.x + rack.w / 2, rack.y + (HEAD + row as i32 - 1) * PITCH + CELL / 2);
+    (rack, rack.y + (HEAD + row as i32 - 1) * PITCH + CELL / 2)
+}
+
+fn open_by_name(app: &mut App, row: usize) {
+    let (rack, y) = rack_slot(app, row);
+    let x = rack.x + rack.w / 2;
     app.event(Event::Move { x, y });
     app.event(Event::Down { x, y, clicks: 1 });
     app.event(Event::Up { x, y });
+    app.event(Event::Leave);
+    painted(app);
+}
+
+fn drag_row(app: &mut App, from: usize, to: usize) {
+    let ((rack, y), (_, to_y)) = (rack_slot(app, from), rack_slot(app, to));
+    let x = rack.x + CELL / 2;
+    app.event(Event::Move { x, y });
+    app.event(Event::Down { x, y, clicks: 1 });
+    app.event(Event::Move { x, y: (y + to_y) / 2 });
+    app.event(Event::Move { x, y: to_y });
+    app.event(Event::Up { x, y: to_y });
     app.event(Event::Leave);
     painted(app);
 }
@@ -117,4 +134,13 @@ fn a_knob_left_turned_while_stopped_stays_on_its_own_delay_when_an_agent_moves_i
     open_by_name(&mut app, SECOND_DELAY);
     assert_eq!(open_row(&mut app), row_path(SECOND_DELAY), "wanted a press on row 3's name to open the first delay, now there");
     assert!(face_fills(&mut app) == curved, "wanted the first delay, now on row 3, to show its own curve, not the knob turned on the second delay that sat on row 3 before the move");
+}
+
+#[test]
+fn a_knob_left_turned_while_stopped_keeps_its_value_when_the_person_drags_its_row_up_a_place() {
+    let mut app = open(&two_delays(&[SECOND_DELAY]), SECOND_DELAY);
+    let (_, turned) = turned_on_the_second_delay(&mut app);
+    drag_row(&mut app, SECOND_DELAY, FIRST_DELAY);
+    assert_eq!(open_row(&mut app), row_path(FIRST_DELAY), "wanted the second delay's face carried up to row 2 with its row");
+    assert!(face_fills(&mut app) == turned, "wanted the second delay to keep its turned knob over its curve on row 2, not let go because the person dragged its row up a place");
 }
