@@ -13,6 +13,7 @@ use bp::fx::params::bands::{Band, Bands, Stage};
 use bp::fx::params::{Chain, ChorusStage, FlangerStage, PhaserStage};
 use bp::fx::{Kind, Slot};
 use bp::grid::{BAR_W, BEAT_W, PLAYHEAD_W};
+use bp::hash::fnv1a;
 use bp::json::{self, Json};
 use bp::mcp::Reply;
 use bp::project::{DEFAULT_BPM, Layer, Project, Row, SongNote, VELOCITY};
@@ -79,6 +80,18 @@ pub fn wav(samples: &[i16]) -> Vec<u8> {
     bytes.extend_from_slice(&(data.len() as u32).to_le_bytes());
     bytes.extend_from_slice(&data);
     bytes
+}
+
+pub fn printed(entry: Json, pcm: &[i16]) -> Json {
+    let Json::Object(mut fields) = entry else {
+        panic!("wanted a wave entry written as an object to print");
+    };
+    let hash = fnv1a(pcm16(pcm.to_vec()).into_iter().flat_map(|sample| sample.to_bits().to_le_bytes()));
+    fields.push((String::from("frames"), Json::Number(pcm.len() as f64)));
+    fields.push((String::from("sampleRateHz"), Json::Number(SAMPLE_RATE)));
+    fields.push((String::from("channels"), Json::Number(1.0)));
+    fields.push((String::from("hash"), Json::String(format!("{hash:016x}"))));
+    Json::Object(fields)
 }
 
 pub fn session(app: &mut App) -> Json {

@@ -9,7 +9,7 @@ use bp::project::{Clip, Note, Project, Row, TICKS_PER_BEAT, Track, VELOCITY, bea
 use bp::wav::{Depth, Wave};
 use std::f64::consts::TAU;
 use std::time::{Duration, Instant};
-use support::{AUDIBLE, BLOCK, HEIGHT, SAMPLE_RATE, WIDTH, amplitude, call, centre, core_layer, frames, list_left, midi, painted, pcm16, wav};
+use support::{AUDIBLE, BLOCK, HEIGHT, SAMPLE_RATE, WIDTH, amplitude, call, centre, core_layer, frames, list_left, midi, painted, pcm16, printed, wav};
 
 const A: &str = "/song-waves/songs/a.json";
 const B: &str = "/song-waves/songs/b.json";
@@ -375,7 +375,11 @@ fn high_kick_song() -> String {
 }
 
 fn lost_kick_song() -> String {
-    song(A_TRACK, KICK, vec![linked(KICK, GONE_FILE)])
+    song(A_TRACK, KICK, vec![printed(linked(KICK, GONE_FILE), &tone(HIGH))])
+}
+
+fn linked_kick_song() -> String {
+    song(A_TRACK, KICK, vec![linked(KICK, KICK_FILE)])
 }
 
 fn saved_again_as(path: &str, text: &str, renamed: &str) -> String {
@@ -716,6 +720,22 @@ fn a_wave_still_being_searched_for_is_found_after_a_saved_version_is_restored_wh
         assert!(!shell.notice_shown(), "wanted no missing notice over the restored version, whose kick lies under the browser's folder, {when}, but the next key press took one off the screen");
         assert_heard(&mut shell, HIGH, &format!("from the restored version, its kick found under the browser's folder, {when}"));
     }
+}
+
+#[test]
+fn a_wave_whose_own_file_now_holds_another_recording_is_refused_at_a_relaunch_and_saved_as_a_link() {
+    let mut shell = Shell::new(&disk(linked_kick_song(), high_kick_song()));
+    shell.open(A);
+    assert_heard(&mut shell, HIGH, "from the song, its kick read from its own file");
+    shell.files.retain(|(path, _)| path != KICK_FILE);
+    shell.files.push((String::from(KICK_FILE), wav(&tone(LOW))));
+    let mut relaunched = shell.relaunched();
+    relaunched.settle();
+    assert!(relaunched.notice_shown(), "wanted a notice that the kick is missing once its own file came back holding another recording, but the next key press left the screen as it was");
+    let heard = tones_in(&relaunched.listened());
+    assert!(heard.is_empty(), "wanted the kick silent after the relaunch rather than the {LOW} tone its file now holds, heard {heard:?}");
+    let waves = saved_waves(&relaunched.save().file());
+    assert_eq!(waves, vec![(String::from(KICK), Vec::new())], "wanted the save after the relaunch to keep the kick as a link, embedding nothing, got {waves:?}");
 }
 
 #[test]

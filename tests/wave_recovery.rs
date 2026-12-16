@@ -4,7 +4,7 @@ use bp::json::{self, Json};
 use bp::keyboard::Key;
 use bp::project::{Clip, Project, TICKS_PER_BEAT, Track};
 use std::f64::consts::TAU;
-use support::{AUDIBLE, BLOCK, HEIGHT, SAMPLE_RATE, WIDTH, amplitude, frames, painted, wav};
+use support::{AUDIBLE, BLOCK, HEIGHT, SAMPLE_RATE, WIDTH, amplitude, frames, painted, printed, wav};
 
 const SONG: &str = "/recovery/songs/song.json";
 const NEXT: &str = "/recovery/songs/next.json";
@@ -13,6 +13,7 @@ const SHELVED: &str = "/recovery/library/old/kick.wav";
 const BROKEN: &str = "/recovery/library/kick.wav";
 const DROPPED: &str = "/recovery/desk/kick.wav";
 const GONE: &str = "/recovery/gone/kick.wav";
+const COPY: &str = "/recovery/desk/copy/kick.wav";
 const LIBRARY: &str = "/recovery/library";
 const HEARTS: &str = "/Hearts.json";
 const EMPTY: &str = "/recovery/empty";
@@ -23,7 +24,8 @@ const SNARE: &str = "snare";
 const GONE_SNARE: &str = "/recovery/gone/snare.wav";
 const SHELVED_SNARE: &str = "/recovery/library/snare.wav";
 const FOLDER_DROPPED_AT: (i32, i32) = (WIDTH - 20, HEIGHT - 20);
-const TONES: [(&str, f64); 3] = [(ORIGINAL, 300.0), (SHELVED, 1_200.0), (DROPPED, 700.0)];
+const TONES: [(&str, f64); 4] = [(ORIGINAL, 300.0), (SHELVED, 1_200.0), (DROPPED, 700.0), (SHELVED_SNARE, 1_900.0)];
+const COPIES: [(&str, &str); 1] = [(COPY, SHELVED)];
 const TONE_SECONDS: f64 = 0.25;
 const TONE_PEAK: f64 = 8_192.0;
 const LISTENED: (usize, usize) = (2_400, 9_600);
@@ -254,8 +256,13 @@ impl Shell {
     }
 }
 
+fn recording_of(path: &str) -> &str {
+    COPIES.iter().find(|(copy, _)| *copy == path).map_or(path, |(_, recording)| *recording)
+}
+
 fn hz_of(path: &str) -> f64 {
-    TONES.iter().find(|(known, _)| *known == path).map(|(_, hz)| *hz).unwrap_or_else(|| panic!("wanted a tone for {path}"))
+    let recording = recording_of(path);
+    TONES.iter().find(|(known, _)| *known == recording).map(|(_, hz)| *hz).unwrap_or_else(|| panic!("wanted a tone for {path}"))
 }
 
 fn tone(hz: f64) -> Vec<i16> {
@@ -264,6 +271,10 @@ fn tone(hz: f64) -> Vec<i16> {
 
 fn song(source: &str) -> String {
     song_of(vec![linked(NAME, source)])
+}
+
+fn lost_song(source: &str, recording: &str) -> String {
+    song_of(vec![heard_as(linked(NAME, source), recording)])
 }
 
 fn song_of(waves: Vec<Json>) -> String {
@@ -292,6 +303,10 @@ fn named(name: &str) -> Json {
 
 fn linked(name: &str, source: &str) -> Json {
     Json::Object(vec![(String::from("name"), Json::String(String::from(name))), (String::from("sourcePath"), Json::String(String::from(source)))])
+}
+
+fn heard_as(entry: Json, recording: &str) -> Json {
+    printed(entry, &tone(hz_of(recording)))
 }
 
 fn embedded(saved: &Json) -> String {
@@ -353,10 +368,18 @@ fn origin(session: &Json) -> Option<String> {
 }
 
 fn assert_heard(shell: &mut Shell, wanted: &str, when: &str) {
+    assert_sounding(shell, &[recording_of(wanted)], &format!("{wanted}'s tone alone"), when);
+}
+
+fn assert_silent(shell: &mut Shell, when: &str) {
+    assert_sounding(shell, &[], "no tone", when);
+}
+
+fn assert_sounding(shell: &mut Shell, wanted: &[&str], what: &str, when: &str) {
     let window = shell.listened();
     let heard: Vec<(&str, f64)> = TONES.iter().map(|(path, hz)| (*path, amplitude(&window, *hz))).collect();
     let sounding: Vec<&str> = heard.iter().filter(|(_, level)| *level > f64::from(AUDIBLE)).map(|(path, _)| *path).collect();
-    assert_eq!(sounding, vec![wanted], "wanted {wanted}'s tone alone {when}, heard {heard:?}");
+    assert_eq!(sounding, wanted, "wanted {what} {when}, heard {heard:?}");
 }
 
 fn assert_relaunch_plays(shell: &mut Shell, wanted: &str, when: &str) {
@@ -398,7 +421,7 @@ fn no_kick_anywhere() -> Disk {
 fn mid_search(disk: Disk, folder: &str) -> Shell {
     let mut shell = Shell::new(disk);
     shell.browse(folder);
-    shell.open(SONG, &song(GONE));
+    shell.open(SONG, &lost_song(GONE, SHELVED));
     shell.settle_reads();
     assert_eq!(shell.waiting, vec![scan(folder)], "wanted the song's scan held once its saved path failed to read, got {:?}", shell.waiting);
     shell
@@ -429,7 +452,7 @@ fn the_original_plays_after_a_relaunch_whatever_order_the_shell_answers_in() {
 fn a_search_answered_after_the_wave_loaded_another_way_changes_nothing() {
     let mut shell = Shell::new(Disk { files: vec![SHELVED, DROPPED], shelves: vec![(LIBRARY, vec![SHELVED])] });
     shell.browse(LIBRARY);
-    shell.open(SONG, &song(GONE));
+    shell.open(SONG, &lost_song(GONE, DROPPED));
     shell.settle_reads();
     assert_eq!(shell.waiting, vec![scan(LIBRARY)], "wanted a scan of the browser folder waiting once the saved path failed to read, got {:?}", shell.waiting);
     shell.app.dropped(String::from(DROPPED), Kind::Wave, WIDTH - 20, HEIGHT - 20);
@@ -446,7 +469,7 @@ fn a_scan_held_from_the_last_song_takes_nothing_from_the_next() {
     for order in ORDERS {
         let mut shell = Shell::new(original_beside_another());
         shell.browse(LIBRARY);
-        shell.open(SONG, &song(GONE));
+        shell.open(SONG, &lost_song(GONE, SHELVED));
         shell.settle_reads();
         assert_eq!(shell.waiting, vec![scan(LIBRARY)], "wanted the first song's scan held, got {:?}", shell.waiting);
         shell.open(NEXT, &song(ORIGINAL));
@@ -462,7 +485,7 @@ fn a_scan_held_from_the_last_song_shows_the_next_no_missing_notice() {
     for order in ORDERS {
         let mut shell = Shell::new(Disk { files: vec![ORIGINAL], shelves: vec![(EMPTY, Vec::new())] });
         shell.browse(EMPTY);
-        shell.open(SONG, &song(GONE));
+        shell.open(SONG, &lost_song(GONE, SHELVED));
         shell.settle_reads();
         assert_eq!(shell.waiting, vec![scan(EMPTY)], "wanted the first song's scan held, got {:?}", shell.waiting);
         shell.open(NEXT, &song(ORIGINAL));
@@ -476,23 +499,24 @@ fn a_scan_held_from_the_last_song_shows_the_next_no_missing_notice() {
 fn a_dead_link_under_a_browser_folder_is_found_by_a_scan_asked_once_its_read_fails() {
     let mut shell = Shell::new(Disk { files: vec![SHELVED], shelves: vec![(LIBRARY, vec![SHELVED])] });
     shell.browse(LIBRARY);
-    shell.open(SONG, &song(GONE));
+    shell.open(SONG, &lost_song(GONE, SHELVED));
     asked_in_turn(&mut shell, &[(read(GONE), "the open"), (scan(LIBRARY), "the saved path failed to read"), (read(SHELVED), "the scan listed the name")]);
     assert_heard(&mut shell, SHELVED, "from the song");
     assert_relaunch_plays(&mut shell, SHELVED, "found by the scan");
 }
 
 #[test]
-fn a_wave_found_nowhere_ends_missing_with_its_path_kept_and_a_notice_shown() {
+fn a_wave_found_nowhere_ends_missing_with_its_path_and_print_kept_and_a_notice_shown() {
     let mut shell = Shell::new(Disk { files: Vec::new(), shelves: vec![(EMPTY, Vec::new())] });
     shell.browse(EMPTY);
-    shell.open(SONG, &song(GONE));
+    shell.open(SONG, &lost_song(GONE, SHELVED));
     asked_in_turn(&mut shell, &[(read(GONE), "the open"), (scan(EMPTY), "the saved path failed to read")]);
     assert!(notice_shown(&mut shell.app), "wanted a notice that the wave is missing once the scan came back empty, but the next key press left the screen as it was");
+    let print = heard_as(named(NAME), SHELVED);
     let file = shell.saved();
     let entries = file.get("waves").and_then(Json::as_array).unwrap_or(&[]);
-    let kept: Vec<(Option<&str>, Option<&str>, bool)> = entries.iter().map(|entry| (entry.get("name").and_then(Json::as_str), entry.get("sourcePath").and_then(Json::as_str), entry.get("pcm16Base64").is_some())).collect();
-    assert_eq!(kept, vec![(Some(NAME), Some(GONE), false)], "wanted the missing wave saved as a link to its path, no samples, got {kept:?}");
+    let kept: Vec<(Option<&str>, Option<&str>, Option<&str>, bool)> = entries.iter().map(|entry| (entry.get("name").and_then(Json::as_str), entry.get("sourcePath").and_then(Json::as_str), entry.get("hash").and_then(Json::as_str), entry.get("pcm16Base64").is_some())).collect();
+    assert_eq!(kept, vec![(Some(NAME), Some(GONE), print.get("hash").and_then(Json::as_str), false)], "wanted the missing wave saved as a link to its path with the hash of its recording, no samples, got {kept:?}");
     let session = shell.quit();
     let mut relaunched = shell.resumed(&session);
     let asked = relaunched.asked();
@@ -500,10 +524,34 @@ fn a_wave_found_nowhere_ends_missing_with_its_path_kept_and_a_notice_shown() {
 }
 
 #[test]
+fn a_file_named_for_the_wave_holding_another_recording_is_passed_over_and_never_takes_its_place() {
+    for (files, library, found) in [(vec![SHELVED, DROPPED], vec![SHELVED], Some(SHELVED)), (vec![DROPPED], Vec::new(), None)] {
+        let mut shell = Shell::new(Disk { files, shelves: vec![(LIBRARY, library), (DESK, vec![DROPPED])] });
+        shell.browse(LIBRARY);
+        shell.browse(DESK);
+        shell.open(SONG, &lost_song(GONE, SHELVED));
+        shell.settle(Order::ReadsFirst);
+        match found {
+            Some(path) => {
+                assert_heard(&mut shell, path, "from the song, the later folder's file of its name holding another recording");
+                assert_relaunch_plays(&mut shell, path, "the later folder's file of its name passed over");
+            }
+            None => {
+                assert!(notice_shown(&mut shell.app), "wanted a notice that the wave is missing once the only file of its name held another recording, but the next key press left the screen as it was");
+                assert_silent(&mut shell, &format!("from the song, rather than {DROPPED}'s tone, the only file of its name"));
+                let file = shell.saved();
+                let embedded = file.get("waves").and_then(Json::as_array).unwrap_or(&[]).iter().any(|entry| entry.get("pcm16Base64").is_some());
+                assert!(!embedded, "wanted the song saved without audio for its missing wave, got {DROPPED}'s samples saved in its place");
+            }
+        }
+    }
+}
+
+#[test]
 fn a_path_already_tried_is_not_read_again_when_a_scan_lists_it() {
     let mut shell = Shell::new(Disk { files: vec![SHELVED], shelves: vec![(LIBRARY, vec![BROKEN, SHELVED])] });
     shell.browse(LIBRARY);
-    shell.open(SONG, &song(BROKEN));
+    shell.open(SONG, &lost_song(BROKEN, SHELVED));
     asked_in_turn(&mut shell, &[(read(BROKEN), "the open"), (scan(LIBRARY), "the saved path failed to read"), (read(SHELVED), "the scan listed the failed path first")]);
     assert_heard(&mut shell, SHELVED, "from the song");
 }
@@ -582,7 +630,7 @@ fn a_loaded_wave_is_not_asked_for_again_when_its_song_is_undone_and_redone() {
 fn a_wave_known_missing_is_not_looked_for_again_when_its_song_is_undone_and_redone() {
     let mut shell = Shell::new(no_kick_anywhere());
     shell.browse(EMPTY);
-    shell.open(SONG, &song(GONE));
+    shell.open(SONG, &lost_song(GONE, SHELVED));
     shell.settle(Order::ReadsFirst);
     assert!(notice_shown(&mut shell.app), "wanted a notice that the wave is missing once the scan came back empty, but the next key press left the screen as it was");
     shell.undo();
@@ -592,12 +640,12 @@ fn a_wave_known_missing_is_not_looked_for_again_when_its_song_is_undone_and_redo
 }
 
 #[test]
-fn a_wave_saved_by_name_alone_and_found_nowhere_is_told_once_when_its_song_is_undone_and_redone_mid_search() {
+fn a_wave_saved_without_its_path_and_found_nowhere_is_told_once_when_its_song_is_undone_and_redone_mid_search() {
     let mut shell = Shell::new(no_kick_anywhere());
     shell.browse(EMPTY);
-    shell.open(SONG, &song_of(vec![named(NAME)]));
+    shell.open(SONG, &song_of(vec![heard_as(named(NAME), SHELVED)]));
     let asked = shell.asked();
-    assert_eq!(asked, vec![scan(EMPTY)], "wanted the browser's folder scanned for the wave saved by name alone, got {asked:?}");
+    assert_eq!(asked, vec![scan(EMPTY)], "wanted the browser's folder scanned for the wave saved with its print and no path, got {asked:?}");
     shell.undo();
     shell.redo();
     shell.settle(Order::ReadsFirst);
@@ -630,19 +678,20 @@ fn a_wave_embedded_in_its_song_still_loads_when_the_song_is_undone_and_redone_wh
 }
 
 #[test]
-fn a_wave_saved_by_name_alone_is_found_under_a_browser_folder() {
+fn a_wave_saved_by_name_alone_is_never_taken_from_a_file_of_its_name_under_a_browser_folder() {
     let mut shell = Shell::new(another_without_the_original());
     shell.browse(LIBRARY);
     shell.open(SONG, &song_of(vec![named(NAME)]));
-    asked_in_turn(&mut shell, &[(scan(LIBRARY), "the open, the browser holding the folder its wave lies under"), (read(SHELVED), "the scan listed the name")]);
-    assert_heard(&mut shell, SHELVED, "from the song");
-    assert_relaunch_plays(&mut shell, SHELVED, "found under the browser's folder");
+    let asked = shell.asked();
+    assert!(asked.is_empty(), "wanted nothing read or scanned for a wave saved by name alone, with no print to know its recording by, got {asked:?}");
+    assert!(notice_shown(&mut shell.app), "wanted a notice that the wave saved by name alone is missing, but the next key press left the screen as it was");
+    assert_silent(&mut shell, "from the song, though the browser's folder holds a file of the wave's name");
 }
 
 #[test]
-fn a_wave_saved_by_name_alone_is_not_looked_for_under_a_folder_only_its_song_lists() {
+fn a_wave_saved_without_its_path_is_not_looked_for_under_a_folder_only_its_song_lists() {
     let mut shell = Shell::new(another_without_the_original());
-    shell.open(SONG, &listing(&song_of(vec![named(NAME)]), &[LIBRARY]));
+    shell.open(SONG, &listing(&song_of(vec![heard_as(named(NAME), SHELVED)]), &[LIBRARY]));
     let asked = shell.asked();
     assert!(asked.is_empty(), "wanted nothing read or scanned for a wave whose folder the song lists and the browser lacks, got {asked:?}");
     assert!(notice_shown(&mut shell.app), "wanted a notice that the wave is missing, no browser folder holding it, but the next key press left the screen as it was");
@@ -650,11 +699,11 @@ fn a_wave_saved_by_name_alone_is_not_looked_for_under_a_folder_only_its_song_lis
 
 #[test]
 fn a_linked_wave_whose_read_fails_asks_no_second_scan_of_a_folder_already_waited_on() {
-    let mut shell = Shell::new(Disk { files: vec![SHELVED], shelves: vec![(LIBRARY, vec![SHELVED, SHELVED_SNARE])] });
+    let mut shell = Shell::new(Disk { files: vec![SHELVED, SHELVED_SNARE], shelves: vec![(LIBRARY, vec![SHELVED, SHELVED_SNARE])] });
     shell.browse(LIBRARY);
-    shell.open(SONG, &song_of(vec![named(NAME), linked(SNARE, GONE_SNARE)]));
+    shell.open(SONG, &song_of(vec![heard_as(named(NAME), SHELVED), heard_as(linked(SNARE, GONE_SNARE), SHELVED_SNARE)]));
     let asked = shell.asked();
-    assert_eq!(asked, vec![scan(LIBRARY), read(GONE_SNARE)], "wanted the browser's folder scanned for the wave saved by name alone and the linked wave read from its path, got {asked:?}");
+    assert_eq!(asked, vec![scan(LIBRARY), read(GONE_SNARE)], "wanted the browser's folder scanned for the wave saved without its path and the linked wave read from its path, got {asked:?}");
     let failed = shell.waiting.remove(1);
     shell.answer(failed);
     let asked = shell.asked();
@@ -667,10 +716,10 @@ fn a_linked_wave_whose_read_fails_asks_no_second_scan_of_a_folder_already_waited
 #[test]
 fn a_wave_two_folders_hold_is_taken_from_the_later_folder_whichever_scan_answers_first() {
     for later_first in [false, true] {
-        let mut shell = Shell::new(Disk { files: vec![SHELVED, DROPPED], shelves: vec![(LIBRARY, vec![SHELVED]), (DESK, vec![DROPPED])] });
+        let mut shell = Shell::new(Disk { files: vec![SHELVED, COPY], shelves: vec![(LIBRARY, vec![SHELVED]), (DESK, vec![COPY])] });
         shell.browse(LIBRARY);
         shell.browse(DESK);
-        shell.open(SONG, &song(GONE));
+        shell.open(SONG, &lost_song(GONE, SHELVED));
         shell.settle_reads();
         assert_eq!(shell.waiting, vec![scan(LIBRARY), scan(DESK)], "wanted both of the browser's folders scanned once the song's saved path failed to read, got {:?}", shell.waiting);
         if later_first {
@@ -679,8 +728,8 @@ fn a_wave_two_folders_hold_is_taken_from_the_later_folder_whichever_scan_answers
         let when = format!("the later folder's scan answered {}", if later_first { "first" } else { "last" });
         shell.answer_waiting();
         shell.settle(Order::ReadsFirst);
-        assert_heard(&mut shell, DROPPED, &format!("from the song, {when}"));
-        assert_relaunch_plays(&mut shell, DROPPED, &when);
+        assert_heard(&mut shell, COPY, &format!("from the song, {when}"));
+        assert_relaunch_plays(&mut shell, COPY, &when);
     }
 }
 
@@ -690,7 +739,7 @@ fn a_wave_only_the_earlier_folder_holds_is_found_whichever_scan_answers_first() 
         let mut shell = Shell::new(Disk { files: vec![SHELVED], shelves: vec![(LIBRARY, vec![SHELVED]), (EMPTY, Vec::new())] });
         shell.browse(LIBRARY);
         shell.browse(EMPTY);
-        shell.open(SONG, &song(GONE));
+        shell.open(SONG, &lost_song(GONE, SHELVED));
         shell.settle_reads();
         assert_eq!(shell.waiting, vec![scan(LIBRARY), scan(EMPTY)], "wanted both of the browser's folders scanned once the song's saved path failed to read, got {:?}", shell.waiting);
         if later_first {
@@ -710,7 +759,7 @@ fn a_wave_no_folder_holds_is_told_missing_only_once_every_scan_has_answered() {
         let mut shell = Shell::new(Disk { files: Vec::new(), shelves: vec![(LIBRARY, Vec::new()), (EMPTY, Vec::new())] });
         shell.browse(LIBRARY);
         shell.browse(EMPTY);
-        shell.open(SONG, &song(GONE));
+        shell.open(SONG, &lost_song(GONE, SHELVED));
         shell.settle_reads();
         if later_first {
             shell.waiting.reverse();
@@ -750,14 +799,14 @@ fn a_wave_embedded_in_its_song_keeps_its_own_audio_when_the_song_is_undone_and_r
 }
 
 #[test]
-fn a_wave_its_song_does_not_list_is_looked_for_again_when_the_song_is_opened_again() {
-    let unlisted = song_of(Vec::new());
+fn a_wave_saved_without_its_path_is_looked_for_again_when_the_song_is_opened_again() {
+    let pathless = song_of(vec![heard_as(named(NAME), SHELVED)]);
     let mut shell = Shell::new(another_without_the_original());
-    shell.open(SONG, &unlisted);
+    shell.open(SONG, &pathless);
     shell.settle(Order::ReadsFirst);
     assert!(notice_shown(&mut shell.app), "wanted a notice that the wave is missing on the first open, no browser folder holding it, but the next key press left the screen as it was");
     shell.browse(LIBRARY);
-    shell.open(SONG, &unlisted);
+    shell.open(SONG, &pathless);
     asked_in_turn(&mut shell, &[(scan(LIBRARY), "the second open, the wave's folder now in the browser"), (read(SHELVED), "the scan listed the name")]);
     assert_heard(&mut shell, SHELVED, "from the song opened again");
 }

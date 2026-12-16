@@ -5,7 +5,7 @@ use bp::keyboard::Key;
 use bp::project::{Clip, Project, TICKS_PER_BEAT, Track};
 use bp::wav::Wave;
 use std::f64::consts::TAU;
-use support::{AUDIBLE, BLOCK, HEIGHT, SAMPLE_RATE, WIDTH, amplitude, frames, pcm16, wav};
+use support::{AUDIBLE, BLOCK, HEIGHT, SAMPLE_RATE, WIDTH, amplitude, frames, pcm16, printed, wav};
 
 const NAME: &str = "kick";
 const PASTED: &str = "kick 2";
@@ -331,7 +331,7 @@ fn a_paste_leaves_a_kick_the_open_song_is_still_finding_to_that_song() {
     shell.open_file(SONGS[LOW]);
     shell.settle();
     shell.copy();
-    shell.open(SONGS[HIGH], &song(HIGH, named()));
+    shell.open(SONGS[HIGH], &song(HIGH, printed(named(), &tone(KICKS[HIGH].1))));
     let asked = shell.gather();
     assert_eq!(asked, vec![Request::Scan { path: String::from(LIBRARY) }], "wanted the second song's kick held on a scan of the browser's folder at the paste, got {asked:?}");
     shell.paste();
@@ -376,7 +376,7 @@ fn a_track_copied_and_pasted_before_its_wave_was_read_still_gets_it() {
 fn a_track_whose_wave_a_folder_holds_pasted_before_the_scan_answered_still_finds_it() {
     let mut shell = Shell::new(vec![(LIBRARY, vec![KICKS[HIGH].0])]);
     shell.browse(LIBRARY);
-    shell.open(SONGS[HIGH], &song(HIGH, named()));
+    shell.open(SONGS[HIGH], &song(HIGH, printed(named(), &tone(KICKS[HIGH].1))));
     shell.gather();
     shell.copy();
     shell.new_project();
