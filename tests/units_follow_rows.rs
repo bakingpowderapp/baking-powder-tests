@@ -1,4 +1,4 @@
-use bp::arp::{Arp, Articulation};
+use bp::arp::{Arp, Articulation, MidiRow};
 use bp::audio::{Audio, Renderer};
 use bp::fx::params::{Delay, DelayMode};
 use bp::fx::{Kind, Params, Slot};
@@ -19,6 +19,8 @@ const HEARD_UNTIL: usize = 10;
 const LAGGED_ROW: usize = 2;
 const SWAY_HZ: f64 = 3.0;
 const LAG_MS: f64 = 120.0;
+const CORE_ROW: usize = 1;
+const FIFTH: i8 = 7;
 
 fn echo() -> Row {
     Row::Effect(Slot { wet: 1.0, params: Params::Delay(Delay { mode: DelayMode::Clean, time_l_ms: ECHO_MS, time_r_ms: ECHO_MS, feedback: 0.0, dry: 0.0, ..Delay::DEFAULT }), ..Slot::new(Kind::Delay) })
@@ -129,5 +131,36 @@ fn a_lagged_lfo_keeps_its_own_smoothing_when_its_row_moves() {
         let edited = played(&before, &[(CHANGED_AT, moved)]);
         let [left, right] = channels_apart(&edited, &untouched);
         assert!(left.is_none() && right.is_none(), "wanted the Utility's lagged LFO to sway on as it does untouched when its row moves {said} at beat {CHANGED_AT}, but the output first differs at beat {:?} on the left and {:?} on the right", beat_of(left), beat_of(right));
+    }
+}
+
+fn pasted_under(before: &Project, row: usize, like: bool) -> Project {
+    let mut pasted = before.clone();
+    let mut copy = pasted.tracks[0].rack[row];
+    match &mut copy {
+        Row::Midi(midi) if !like => midi.transpose = -FIFTH,
+        Row::Core(layer) if !like => layer.level = LEVEL / 2.0,
+        _ => {}
+    }
+    pasted.insert_rows(Host::Track(0), row + 1, vec![copy]);
+    assert!(!pasted.tracks[0].rack[row + 1].id().same(pasted.tracks[0].rack[row].id()), "wanted the pasted row given an id of its own");
+    pasted
+}
+
+#[test]
+fn only_a_times_copy_continues_the_row_above_and_a_row_pasted_under_its_like_is_a_new_row() {
+    let rows = [(vec![midi(Arp::DEFAULT), core(LEVEL)], CORE_ROW, "Core"), (vec![Row::Midi(MidiRow { transpose: FIFTH, ..MidiRow::DEFAULT }), core(LEVEL)], 0, "MIDI row")];
+    for (rack, row, kind) in rows {
+        let before = song(rack, HELD_BEATS);
+        let untouched = played(&before, &[]);
+        let mut stepped = before.clone();
+        stepped.tracks[0].rack[row].set_times(2);
+        let copied = played(&before, &[(CHANGED_AT, stepped)]);
+        let [left, right] = channels_apart(&copied, &untouched);
+        assert!(left.is_none() && right.is_none(), "wanted the held note to sound on as untouched when the {kind}'s times is stepped to 2 at beat {CHANGED_AT}, its copy continuing the row above, but the output first differs at beat {:?} on the left and {:?} on the right", beat_of(left), beat_of(right));
+        let like = played(&before, &[(CHANGED_AT, pasted_under(&before, row, true))]);
+        let unlike = played(&before, &[(CHANGED_AT, pasted_under(&before, row, false))]);
+        let [left, right] = channels_apart(&like, &unlike);
+        assert!(left.is_none() && right.is_none(), "wanted a {kind} pasted under its like at beat {CHANGED_AT} taken as the new row it is, as one pasted with other settings is, but the output first differs at beat {:?} on the left and {:?} on the right", beat_of(left), beat_of(right));
     }
 }
