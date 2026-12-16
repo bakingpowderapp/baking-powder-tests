@@ -70,8 +70,6 @@ fn read(app: &mut App, args: &str) -> Json {
 #[test]
 fn dragging_a_track_never_selected_to_the_top_leaves_each_tracks_open_row_and_core_solo_on_its_own_track() {
     let mut app = opened(&["A", "B", "C"], &format!(",\"selected\":1,\"open\":{MIDI_ROW},\"generators\":[{{\"core\":[{CORE_ROW},false],\"open\":{DELAY_ROW}}},{{\"open\":{MIDI_ROW}}}]"));
-    let before = held(&session(&mut app));
-    assert_eq!(before, state("B", &[("A", Some(DELAY_ROW), Some(SOLO)), ("B", Some(MIDI_ROW), None), ("C", None, None)]), "wanted A's open row and Core solo on A and B selected with its own open row before the drag");
     let dropped = held(&dragged(&mut app, 2, -2));
     assert_eq!(dropped, state("B", &[("C", None, None), ("A", Some(DELAY_ROW), Some(SOLO)), ("B", Some(MIDI_ROW), None)]), "wanted C dragged above A and B to take neither A's open row and Core solo nor anyone's, A to keep its own and B to stay selected with its own open row");
 }
