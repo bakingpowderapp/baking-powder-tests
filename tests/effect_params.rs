@@ -112,7 +112,7 @@ fn a_bare_kind_opens_at_every_default() {
     for kind in Kind::ALL {
         let bare = Json::Object(vec![(String::from("kind"), Json::String(String::from(kind.name())))]);
         let opened = Slot::from_json(&bare).expect("a bare kind opens");
-        let wanted = Slot { wet: 1.0, bypass: false, times: 1, params: Params::default_for(kind) };
+        let wanted = Slot { wet: 1.0, bypass: false, times: 1, ..Slot::new(kind) };
         assert!(opened == wanted, "{}: a row with nothing but its kind is not the row at every default of the manual at the full wet a saved row left without wet holds\n  opened {opened:?}", kind.label());
     }
 }

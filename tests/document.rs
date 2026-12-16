@@ -51,7 +51,7 @@ fn midi_row() -> Row {
 }
 
 fn passing_midi_row() -> Row {
-    Row::Midi(MidiRow { bypass: true, times: 2, velocity: 64, transpose: -5, force_key: true, ties: Ties::Smart, arp: Arp { on: true, steps: 2, ..Arp::DEFAULT } })
+    Row::Midi(MidiRow { bypass: true, times: 2, velocity: 64, transpose: -5, force_key: true, ties: Ties::Smart, arp: Arp { on: true, steps: 2, ..Arp::DEFAULT }, ..MidiRow::DEFAULT })
 }
 
 fn slot(kind: Kind, tweak: impl FnOnce(&mut fx::Params)) -> Row {

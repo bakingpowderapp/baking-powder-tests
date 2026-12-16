@@ -221,7 +221,7 @@ pub fn arp_print(song: &[SongNote], arp: Arp, bpm: f64) -> Vec<SongNote> {
 }
 
 pub fn core_layer(level: f64, patch: Params) -> Layer {
-    Layer { level, patch, seed: 0, times: 1 }
+    Layer { level, patch, ..Layer::DEFAULT }
 }
 
 pub fn core(level: f64) -> Row {
