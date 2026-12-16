@@ -191,3 +191,58 @@ fn an_undo_follows_a_returns_rows_by_id_and_refuses_naming_a_row_removed_since()
     assert!(refused.failed && refused.text.starts_with(&named), "wanted the undo of the reverb's wet refused as {named:?}, the reverb removed since, got {}", refused.text);
     assert_eq!(rows(&mut app, "tracks/0"), before, "wanted the refused undo to leave the rack as it stood");
 }
+
+fn reference(app: &mut App, path: &str, key: &str) -> Option<f64> {
+    read(app, path).get(key).and_then(Json::as_f64)
+}
+
+#[test]
+fn an_undo_that_would_bring_back_a_follows_or_source_track_naming_a_track_removed_since_is_refused_naming_it() {
+    let mut app = opened(RACK);
+    written(&mut app, r#"{"path":"tracks/end","value":{"kind":"midi"}}"#);
+    written(&mut app, r#"{"path":"tracks/2/follows","value":1}"#);
+    written(&mut app, r#"{"path":"tracks/2/follows","value":null}"#);
+    let cleared = revision(&mut app);
+    let gone = String::from(read(&mut app, "tracks/1").get("id").and_then(Json::as_str).unwrap_or_default());
+    written(&mut app, r#"{"path":"tracks/1","value":null}"#);
+    let before = read(&mut app, "");
+    let refused = undo(&mut app, cleared);
+    let named = format!("Revision {cleared} stays: tracks/{gone} (removed) changed since");
+    assert!(refused.failed && refused.text.starts_with(&named), "wanted the undo bringing back a follows on the track removed since refused as {named:?}, got {}", refused.text);
+    assert_eq!(read(&mut app, "").write(), before.write(), "wanted the refused undo to change nothing");
+
+    let mut app = opened(RACK);
+    written(&mut app, r#"{"path":"tracks/end","value":{"kind":"midi"}}"#);
+    written(&mut app, r#"{"path":"tracks/0/rack/end","value":{"kind":"gate","sourceTrack":2}}"#);
+    assert_eq!(reference(&mut app, "tracks/0/rack/5", "sourceTrack"), Some(2.0), "wanted the gate keyed from tracks/2");
+    written(&mut app, r#"{"path":"tracks/0/rack/5","value":null}"#);
+    let removed = revision(&mut app);
+    let gone = String::from(read(&mut app, "tracks/2").get("id").and_then(Json::as_str).unwrap_or_default());
+    written(&mut app, r#"{"path":"tracks/2","value":null}"#);
+    let before = read(&mut app, "");
+    let refused = undo(&mut app, removed);
+    let named = format!("Revision {removed} stays: tracks/{gone} (removed) changed since");
+    assert!(refused.failed && refused.text.starts_with(&named), "wanted the undo bringing back a gate keyed from the track removed since refused as {named:?}, got {}", refused.text);
+    assert_eq!(read(&mut app, "").write(), before.write(), "wanted the refused undo to change nothing");
+}
+
+#[test]
+fn an_undo_that_would_remove_a_track_a_follows_or_source_track_written_since_names_is_refused_naming_it_where_it_sits_now() {
+    let mut app = opened(RACK);
+    written(&mut app, r#"{"path":"tracks/1","insert":{"kind":"midi"}}"#);
+    let added = revision(&mut app);
+    written(&mut app, r#"{"edits":[{"path":"tracks/2/follows","value":1},{"path":"tracks/0/rack/end","value":{"kind":"gate","sourceTrack":1}}]}"#);
+    let before = read(&mut app, "");
+    let refused = undo(&mut app, added);
+    let named = format!("Revision {added} stays: tracks/0/rack/5/sourceTrack, tracks/2/follows changed since");
+    assert!(refused.failed && refused.text.starts_with(&named), "wanted the undo removing the track followed and keyed from since refused as {named:?}, got {}", refused.text);
+    assert_eq!(read(&mut app, "").write(), before.write(), "wanted the refused undo to change nothing");
+
+    let mut app = opened(RACK);
+    written(&mut app, r#"{"edits":[{"path":"tracks/0","insert":{"kind":"midi"}},{"path":"tracks/1/rack/2","insert":{"kind":"delay","wet":0.2}}]}"#);
+    let added = revision(&mut app);
+    written(&mut app, &format!(r#"{{"path":"tracks/1/curves","value":[{}]}}"#, CURVE.replacen('{', r#"{"row":2,"#, 1)));
+    let refused = undo(&mut app, added);
+    let named = format!("Revision {added} stays: tracks/1/curves/0 changed since");
+    assert!(refused.failed && refused.text.starts_with(&named), "wanted the undo removing the delay a curve was laid on since refused as {named:?}, naming the curve where it sits now, got {}", refused.text);
+}
