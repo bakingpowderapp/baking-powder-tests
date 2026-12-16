@@ -66,8 +66,9 @@ fn first_track_removed(app: &mut App) {
 }
 
 fn two_tracks_written(app: &mut App) {
-    let tracks = Project::new().to_json().get("tracks").expect("wanted a new project to hold tracks").write();
-    let reply = call(app, "write", &format!(r#"{{"path":"tracks","value":{tracks}}}"#));
+    let read = call(app, "read", r#"{"path":"tracks"}"#);
+    let kept = json::parse(&read.text).and_then(|tracks| tracks.as_array().map(|tracks| Json::Array(tracks[..2].to_vec()))).unwrap_or_else(|| panic!("wanted the tracks read back as a list, got {}", read.text));
+    let reply = call(app, "write", &format!(r#"{{"path":"tracks","value":{}}}"#, kept.write()));
     assert!(!reply.failed, "wanted an agent's write of two tracks taken, got {}", reply.text);
 }
 
