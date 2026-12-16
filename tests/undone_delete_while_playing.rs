@@ -6,6 +6,7 @@ use support::{AUDIBLE, BLOCK, FRAMES_PER_BEAT, LEVEL, SAMPLE_RATE, beat_frame, c
 
 const NAMES: [&str; 4] = ["A", "B", "C", "D"];
 const PITCHES: [Option<u8>; 4] = [Some(57), None, Some(64), Some(71)];
+const GAINS: [f32; 4] = [0.9, 0.8, 0.6, 0.4];
 const DELETED: usize = 1;
 const NOTE_BEATS: f32 = 6.0;
 const CLIP_BEATS: i32 = 8;
@@ -16,10 +17,10 @@ const HEARD_UNTIL: usize = 4;
 fn song() -> Project {
     let mut project = Project::new();
     project.tracks.clear();
-    for (at, (name, pitch)) in NAMES.iter().zip(PITCHES).enumerate() {
+    for (at, ((name, pitch), gain)) in NAMES.iter().zip(PITCHES).zip(GAINS).enumerate() {
         let notes = pitch.map(|pitch| Note { pitch, start: 0.0, length: NOTE_BEATS, velocity: VELOCITY, articulation: Articulation::PLAIN });
         let clips = notes.map(|note| Clip { start: 0, length: CLIP_BEATS * TICKS_PER_BEAT, label: String::new(), notes: vec![note], file: None }).into_iter().collect();
-        project.add_track_outside(at, Track { name: String::from(*name), rack: vec![midi(Arp::DEFAULT), core(LEVEL), effect(Kind::Delay)], clips, ..Track::blank() });
+        project.add_track_outside(at, Track { name: String::from(*name), rack: vec![midi(Arp::DEFAULT), core(LEVEL), effect(Kind::Delay)], clips, gain, ..Track::blank() });
     }
     project.seed();
     project
