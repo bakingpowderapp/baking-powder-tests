@@ -216,6 +216,7 @@ fn project() -> Project {
     pad.clips.push(Clip::chord(TICKS_PER_BAR, String::from("V"), &[55, 59, 62]));
     let mut project = Project::new();
     project.tracks = vec![group, lead, take, pad];
+    project.seed();
     project.root = Root::Eb;
     project.scale = ScaleName::Dorian;
     project.bpm = 97.5;
