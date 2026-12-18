@@ -8,7 +8,7 @@ use support::{BLOCK, SAMPLE_RATE, one_stage, peak_of};
 
 const BPM: f64 = 120.0;
 const SECONDS: f64 = 2.0;
-const MOST_DBFS: f32 = 18.0;
+const LINEAR_WITHIN: f32 = 1e-20;
 const BURST_SECONDS: f64 = 0.25;
 const TAIL_SECONDS: usize = 6;
 const GROWTH_DB: f32 = 1.0;
@@ -140,17 +140,24 @@ fn written(slot: &Slot) -> String {
     slot.to_json().write_at(0).split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-fn too_loud(slots: &[Slot]) -> (Vec<String>, f32, String) {
+fn halved(input: &Stereo) -> Stereo {
+    input.clone().map(|side| side.into_iter().map(|x| 0.5 * x).collect())
+}
+
+fn not_linear(slots: &[Slot]) -> Vec<String> {
     let inputs: Vec<Stereo> = INPUTS.iter().map(|&input| full_scale(input)).collect();
     let jobs: Vec<(Slot, Input)> = slots.iter().flat_map(|&slot| INPUTS.map(|input| (slot, input))).collect();
     let heard = side_by_side(&jobs, |&(slot, input)| {
-        let out = played(&slot, &inputs[input as usize]);
-        let peak = if out.iter().flatten().any(|x| !x.is_finite()) { f32::INFINITY } else { peak_of(&out[0]).max(peak_of(&out[1])) };
-        (peak, format!("{input:?} through {}", written(&slot)))
+        let full = played(&slot, &inputs[input as usize]);
+        let half = played(&slot, &halved(&inputs[input as usize]));
+        if full.iter().chain(&half).flatten().any(|x| !x.is_finite()) {
+            return Some(format!("a non-finite sample from {input:?} through {}", written(&slot)));
+        }
+        let peak = peak_of(&full[0]).max(peak_of(&full[1]));
+        let apart = full.iter().zip(&half).flat_map(|(full, half)| full.iter().zip(half).map(|(a, b)| (a - 2.0 * b).abs())).fold(0.0f32, f32::max);
+        (apart > LINEAR_WITHIN * peak).then(|| format!("{apart:e} apart at a {:+.1} dBFS peak from {input:?} through {}", db(peak), written(&slot)))
     });
-    let (worst, at) = heard.iter().max_by(|a, b| a.0.total_cmp(&b.0)).cloned().unwrap_or_default();
-    let over = heard.into_iter().filter(|(peak, _)| *peak > gain(MOST_DBFS)).map(|(peak, at)| format!("{:+.1} dBFS from {at}", db(peak))).collect();
-    (over, worst, at)
+    heard.into_iter().flatten().collect()
 }
 
 fn tails_that_grow(slots: &[Slot]) -> Vec<String> {
@@ -169,15 +176,15 @@ fn tails_that_grow(slots: &[Slot]) -> Vec<String> {
 }
 
 #[test]
-fn flanger_n_at_full_feedback_holds_a_full_scale_input_under_plus_18_dbfs() {
-    let (over, worst, at) = too_loud(&flangers());
-    assert!(over.is_empty(), "wanted Flanger N at feedback 1 or -1, at every corner of its other settings, to play a full-scale sine, square or noise with no NaN and no peak past {MOST_DBFS:+} dBFS, got {} over, the worst {:+.1} dBFS from {at}:\n{}", over.len(), db(worst), over.join("\n"));
+fn flanger_n_at_full_feedback_plays_a_full_scale_input_raw_and_linear() {
+    let bent = not_linear(&flangers());
+    assert!(bent.is_empty(), "wanted Flanger N at feedback 1 or -1, at every corner of its other settings, to run raw with no guard or tanh, playing a full-scale sine, square or noise finite and exactly twice what the same input at half scale gives, got {}:\n{}", bent.len(), bent.join("\n"));
 }
 
 #[test]
-fn phaser_n_at_full_feedback_holds_a_full_scale_input_under_plus_18_dbfs() {
-    let (over, worst, at) = too_loud(&phasers());
-    assert!(over.is_empty(), "wanted Phaser N at feedback 1 or -1, at every corner of its other settings, to play a full-scale sine, square or noise with no NaN and no peak past {MOST_DBFS:+} dBFS, got {} over, the worst {:+.1} dBFS from {at}:\n{}", over.len(), db(worst), over.join("\n"));
+fn phaser_n_at_full_feedback_plays_a_full_scale_input_raw_and_linear() {
+    let bent = not_linear(&phasers());
+    assert!(bent.is_empty(), "wanted Phaser N at feedback 1 or -1, at every corner of its other settings, to run raw with no soft cap or tanh, playing a full-scale sine, square or noise finite and twice what the same input at half scale gives, to within {LINEAR_WITHIN:e} of its peak for the 1e-25 it adds against denormals, got {}:\n{}", bent.len(), bent.join("\n"));
 }
 
 #[test]
