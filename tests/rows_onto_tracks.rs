@@ -664,6 +664,7 @@ fn a_copied_sidechain_keyed_from_its_new_track_is_unwired_and_its_source_keeps_i
 fn copy_and_paste_onto_an_audio_track_gives_what_a_grip_dragged_onto_it_gives() {
     let mut project = automated(false);
     project.tracks[TWO] = Track { name: String::from("two"), ..Track::audio() };
+    project.identify();
     let mut pasted = open(&project, CORE_ROW);
     let rack = rack_rect(&mut pasted);
     pick_only(&mut pasted, rack, &UNPICKED);
