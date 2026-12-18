@@ -117,7 +117,7 @@ fn auto_button(app: &mut App) -> Rect {
     let mut found: Vec<Rect> = Vec::new();
     for x in (0..WIDTH).step_by(STEP) {
         app.event(Event::Move { x, y: RAIL / 2 });
-        if let Some(rect) = app.draw(WIDTH, TALL).iter().find(|fill| fill.tone == Tone::Ink25 && fill.rect.y < RAIL && fill.rect.h >= 30).map(|fill| fill.rect)
+        if let Some(rect) = app.draw(WIDTH, TALL).iter().find(|fill| fill.tone == Tone::Ink375 && fill.rect.y < RAIL && fill.rect.h >= 30).map(|fill| fill.rect)
             && found.last() != Some(&rect)
         {
             found.push(rect);

@@ -169,7 +169,7 @@ impl Shell {
         let mut found: Vec<Rect> = Vec::new();
         for x in (0..WIDTH).step_by(STEP) {
             self.app.event(Event::Move { x, y: RAIL_Y });
-            if let Some(rect) = painted(&mut self.app).iter().find(|fill| fill.tone == Tone::Ink25 && fill.rect.y < RAIL && fill.rect.h >= 30).map(|fill| fill.rect)
+            if let Some(rect) = painted(&mut self.app).iter().find(|fill| fill.tone == Tone::Ink375 && fill.rect.y < RAIL && fill.rect.h >= 30).map(|fill| fill.rect)
                 && found.last() != Some(&rect)
             {
                 found.push(rect);

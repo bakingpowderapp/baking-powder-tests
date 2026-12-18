@@ -62,7 +62,7 @@ fn chord_button(app: &mut App) -> Rect {
     let mut washes: Vec<Rect> = Vec::new();
     for x in (0..WIDTH).step_by(STEP) {
         app.event(Event::Move { x, y: RAIL / 2 });
-        if let Some(wash) = painted(app).iter().find(|fill| fill.tone == Tone::Ink25 && fill.rect.y < RAIL && fill.rect.h >= WASH_H).map(|fill| fill.rect)
+        if let Some(wash) = painted(app).iter().find(|fill| fill.tone == Tone::Ink375 && fill.rect.y < RAIL && fill.rect.h >= WASH_H).map(|fill| fill.rect)
             && washes.last() != Some(&wash)
         {
             washes.push(wash);

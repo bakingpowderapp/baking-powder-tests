@@ -24,7 +24,7 @@ fn click(app: &mut App, (x, y): (i32, i32)) {
 }
 
 fn rail_wash(fills: &[Fill]) -> Option<Rect> {
-    fills.iter().find(|fill| fill.tone == Tone::Ink25 && fill.rect.y < RAIL && fill.rect.h >= 30).map(|fill| fill.rect)
+    fills.iter().find(|fill| fill.tone == Tone::Ink375 && fill.rect.y < RAIL && fill.rect.h >= 30).map(|fill| fill.rect)
 }
 
 fn file_button(app: &mut App) -> Rect {
@@ -55,7 +55,7 @@ fn column(app: &mut App) -> Vec<Rect> {
     let mut washes: Vec<Rect> = Vec::new();
     for y in (RAIL..HEIGHT).step_by(STEP) {
         app.event(Event::Move { x: COLUMN_X, y });
-        if let Some(rect) = painted(app).iter().find(|fill| fill.tone == Tone::Ink25 && fill.rect.y >= RAIL && fill.rect.contains(COLUMN_X, y)).map(|fill| fill.rect)
+        if let Some(rect) = painted(app).iter().find(|fill| fill.tone == Tone::Ink375 && fill.rect.y >= RAIL && fill.rect.contains(COLUMN_X, y)).map(|fill| fill.rect)
             && washes.last() != Some(&rect)
         {
             washes.push(rect);

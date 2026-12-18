@@ -99,7 +99,7 @@ fn tempo_button(app: &mut App) -> Rect {
     let mut found: Vec<Rect> = Vec::new();
     for x in (0..WIDTH).step_by(RAIL_STEP) {
         app.event(Event::Move { x, y: RAIL / 2 });
-        if let Some(rect) = painted(app).iter().find(|fill| fill.tone == Tone::Ink25 && fill.rect.y < RAIL && fill.rect.h >= 30).map(|fill| fill.rect)
+        if let Some(rect) = painted(app).iter().find(|fill| fill.tone == Tone::Ink375 && fill.rect.y < RAIL && fill.rect.h >= 30).map(|fill| fill.rect)
             && found.last() != Some(&rect)
         {
             found.push(rect);
@@ -118,19 +118,19 @@ fn fader_handle(fills: &[Fill], within: Rect, wide: bool) -> Rect {
         .unwrap_or_else(|| panic!("wanted a {HANDLE_H} px fader handle painted within {}x{} at {},{}", within.w, within.h, within.x, within.y))
 }
 
-fn ink25(fills: &[Fill], region: Rect) -> Vec<Rect> {
-    fills.iter().filter(|fill| fill.tone == Tone::Ink25 && region.contains(fill.rect.x, fill.rect.y)).map(|fill| fill.rect).collect()
+fn ink375(fills: &[Fill], region: Rect) -> Vec<Rect> {
+    fills.iter().filter(|fill| fill.tone == Tone::Ink375 && region.contains(fill.rect.x, fill.rect.y)).map(|fill| fill.rect).collect()
 }
 
 fn first_send_cell(app: &mut App) -> Rect {
     app.event(Event::Leave);
     let region = tile();
-    let quiet = ink25(&painted(app), region);
+    let quiet = ink375(&painted(app), region);
     let mut cells: Vec<Rect> = Vec::new();
     for y in (region.y..region.y + region.h).step_by(SWEEP) {
         for x in (region.x..region.x + region.w).step_by(SWEEP) {
             app.event(Event::Move { x, y });
-            for rect in ink25(&painted(app), region) {
+            for rect in ink375(&painted(app), region) {
                 if rect.h == CELL_INNER_H && !quiet.contains(&rect) && !cells.contains(&rect) {
                     cells.push(rect);
                 }
