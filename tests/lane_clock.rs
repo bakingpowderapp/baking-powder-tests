@@ -14,6 +14,7 @@ const STEP_SECONDS: f64 = 0.125;
 const GRID: usize = 64;
 const BETWEEN_LINES: usize = 24_060;
 const NEAR: f64 = 0.01;
+const LEVEL_GLIDE: usize = 960;
 
 fn lfo(rate_hz: f64, phase: f64, retrigger: bool) -> LaneLfo {
     LaneLfo { amount: 1.0, sync: false, rate_hz, phase, retrigger, ..LaneLfo::blank(Aim::knob(CORE_ROW, "OSC 1", "LEVEL")) }
@@ -77,11 +78,43 @@ fn envelope(samples: &[f32]) -> Vec<f32> {
     peaks.iter().map(|peak| peak / loudest).collect()
 }
 
-fn expect_sine(envelope: &[f32], from: usize, to: usize, shape: impl Fn(f64) -> f64) {
-    for (index, got) in envelope.iter().enumerate().take(to / WINDOW).skip(from / WINDOW) {
+fn chased(frames: usize, struck: usize, target: impl Fn(f64) -> f64) -> Vec<f64> {
+    let mut levels = vec![0.0; struck.min(frames)];
+    let first = target(struck as f64 / SAMPLE_RATE);
+    let (mut from, mut to, mut done) = (first, first, LEVEL_GLIDE);
+    let mut step = struck;
+    while step < frames {
+        let aim = target(step as f64 / SAMPLE_RATE);
+        if aim != to {
+            from += (to - from) * done as f64 / LEVEL_GLIDE as f64;
+            (to, done) = (aim, 0);
+        }
+        let next = ((step / GRID + 1) * GRID).min(frames);
+        for i in 0..next - step {
+            let share = (done + i + 1).min(LEVEL_GLIDE);
+            levels.push(from + (to - from) * share as f64 / LEVEL_GLIDE as f64);
+        }
+        done = (done + next - step).min(LEVEL_GLIDE);
+        step = next;
+    }
+    levels
+}
+
+fn crests(samples: &[f32], from: usize, to: usize) -> Vec<usize> {
+    (from.max(1)..to.min(samples.len() - 1)).filter(|&at| samples[at].abs() >= samples[at - 1].abs() && samples[at].abs() > samples[at + 1].abs() && samples[at].abs() > AUDIBLE).collect()
+}
+
+fn heard(levels: &[f64]) -> Vec<f32> {
+    let peaks: Vec<f64> = levels.chunks_exact(WINDOW).map(|window| window.iter().fold(0.0, |peak, level| level.abs().max(peak))).collect();
+    let loudest = peaks.iter().copied().fold(0.0, f64::max);
+    peaks.iter().map(|peak| (peak / loudest) as f32).collect()
+}
+
+fn expect_chased(envelope: &[f32], struck: usize, from: usize, to: usize, shape: impl Fn(f64) -> f64) {
+    let wanted = heard(&chased(envelope.len() * WINDOW, struck, shape));
+    for (index, (got, wanted)) in envelope.iter().zip(&wanted).enumerate().take(to / WINDOW).skip(from / WINDOW) {
         let frame = index * WINDOW + WINDOW / 2;
-        let wanted = shape(frame as f64 / SAMPLE_RATE) as f32;
-        assert!((got - wanted).abs() <= TOLERANCE, "wanted level {wanted:.3} at frame {frame}, got {got:.3}");
+        assert!((got - wanted).abs() <= TOLERANCE, "wanted level {wanted:.3} at frame {frame}, the lane chased over 20 ms each lane step from the strike at frame {struck}, got {got:.3}");
     }
 }
 
@@ -102,9 +135,8 @@ fn a_key_restarts_a_retriggered_lfo_with_the_transport_stopped() {
     session.audio.note_on(0, KEY, VELOCITY);
     session.render(1.2);
     let envelope = envelope(&session.out);
-    expect_sine(&envelope, SETTLE, again, from_trough);
     let pressed = again as f64 / SAMPLE_RATE;
-    expect_sine(&envelope, again + SETTLE, session.frame(), |t| from_trough(t - pressed));
+    expect_chased(&envelope, 0, SETTLE, session.frame(), |t| if t < pressed { from_trough(t) } else { from_trough(t - pressed) });
 }
 
 #[test]
@@ -117,7 +149,7 @@ fn a_synced_lfo_restarts_on_a_key_and_counts_its_division_while_stopped() {
     session.render(1.0);
     let envelope = envelope(&session.out);
     let key = pressed as f64 / SAMPLE_RATE;
-    expect_sine(&envelope, pressed + SETTLE, session.frame(), |t| 0.5 + 0.5 * (TAU * (2.0 * (t - key) + 0.75)).sin());
+    expect_chased(&envelope, pressed, pressed + SETTLE, session.frame(), |t| 0.5 + 0.5 * (TAU * (2.0 * (t - key) + 0.75)).sin());
 }
 
 #[test]
@@ -130,11 +162,18 @@ fn a_clip_note_between_grid_lines_restarts_the_lfo_from_the_grid_line_holding_it
     let line = BETWEEN_LINES / GRID * GRID;
     let before = peak_of(&session.out[line - GRID..line]);
     assert!(before > 0.9 * loudest, "wanted the held note still at full level through the lane step before the grid line at frame {line}, got {before:.4} against {loudest:.4}");
-    let restarted = peak_of(&session.out[line..BETWEEN_LINES]);
-    assert!(restarted < 0.1 * loudest, "wanted the lfo restarted at its trough from the grid line at frame {line}, ahead of the onset at frame {BETWEEN_LINES}, got {restarted:.4} against {loudest:.4}");
-    let envelope = envelope(&session.out);
     let onset = line as f64 / SAMPLE_RATE;
-    expect_sine(&envelope, line + SETTLE, session.frame(), |t| from_trough(t - onset));
+    let restarted = |t: f64| if t < onset { from_trough(t) } else { from_trough(t - onset) };
+    let levels = chased(session.frame(), 0, restarted);
+    let full = levels.iter().copied().fold(0.0, f64::max);
+    let landed = line + LEVEL_GLIDE;
+    let crests = crests(&session.out, line, landed);
+    assert!(crests.first().is_some_and(|&crest| crest < BETWEEN_LINES), "wanted a wave crest between the grid line at frame {line} and the onset at frame {BETWEEN_LINES}, got crests at {crests:?}");
+    for crest in crests {
+        let (got, wanted) = (session.out[crest].abs() / loudest, (levels[crest] / full) as f32);
+        assert!((got - wanted).abs() <= TOLERANCE, "wanted the lfo restarted at its trough from the grid line at frame {line}, ahead of the onset at frame {BETWEEN_LINES}, the level chasing it over 20 ms each lane step from there, so {wanted:.3} at the crest at frame {crest}, got {got:.3}");
+    }
+    expect_chased(&envelope(&session.out), 0, line + SETTLE, session.frame(), restarted);
 }
 
 #[test]
@@ -152,7 +191,7 @@ fn editing_another_track_leaves_a_held_keys_lfo_alone() {
     session.render(0.9);
     let envelope = envelope(&session.out);
     let key = pressed as f64 / SAMPLE_RATE;
-    expect_sine(&envelope, pressed + SETTLE, session.frame(), |t| from_trough(t - key));
+    expect_chased(&envelope, pressed, pressed + SETTLE, session.frame(), |t| from_trough(t - key));
 }
 
 #[test]
@@ -165,7 +204,7 @@ fn a_tempo_change_while_stopped_leaves_a_hertz_lfos_phase_alone() {
     session.audio.sync(&project, None, &[], &[]);
     session.render(1.0);
     let envelope = envelope(&session.out);
-    expect_sine(&envelope, SETTLE, session.frame(), from_centre);
+    expect_chased(&envelope, 0, SETTLE, session.frame(), from_centre);
 }
 
 #[test]
@@ -179,7 +218,7 @@ fn play_realigns_a_retriggered_lfo_to_the_song() {
     session.audio.play(0.0);
     session.render(1.0);
     let envelope = envelope(&session.out[played..]);
-    expect_sine(&envelope, SETTLE, session.frame() - played, from_trough);
+    expect_chased(&envelope, 0, SETTLE, session.frame() - played, from_trough);
 }
 
 #[test]
@@ -219,7 +258,7 @@ fn the_stop_button_returns_the_playhead_without_a_jump() {
     session.audio.place(1.0);
     session.render(1.0);
     let envelope = envelope(&session.out);
-    expect_sine(&envelope, SETTLE, session.frame(), from_centre);
+    expect_chased(&envelope, 0, SETTLE, session.frame(), from_centre);
 }
 
 #[test]
@@ -236,7 +275,7 @@ fn a_tempo_change_while_stopped_away_from_the_top_leaves_a_hertz_lfo_alone() {
     session.audio.sync(&project, None, &[], &[]);
     session.render(1.0);
     let envelope = envelope(&session.out);
-    expect_sine(&envelope, SETTLE, session.frame(), from_centre);
+    expect_chased(&envelope, 0, SETTLE, session.frame(), from_centre);
 }
 
 #[test]
@@ -252,5 +291,5 @@ fn a_synced_lfo_changes_speed_and_keeps_its_phase_when_the_tempo_changes_while_s
     session.render(1.0);
     let envelope = envelope(&session.out);
     let cycles = |t: f64| if t < changed { 2.0 * t } else { 2.0 * changed + (t - changed) };
-    expect_sine(&envelope, SETTLE, session.frame(), |t| 0.5 + 0.5 * (TAU * (cycles(t) + 0.75)).sin());
+    expect_chased(&envelope, 0, SETTLE, session.frame(), |t| 0.5 + 0.5 * (TAU * (cycles(t) + 0.75)).sin());
 }
