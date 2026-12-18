@@ -14,15 +14,15 @@ const ALIKE: f32 = 0.02;
 const LEVEL: f64 = 0.25;
 const GAIN_ROW: usize = 3;
 
-fn limiter(bypass: bool) -> Row {
+fn limiter(latent: bool) -> Row {
     let mut slot = Slot::new(Kind::Utility);
     if let fx::Params::Utility(p) = &mut slot.params {
-        p.limit = true;
+        p.limit = latent;
         p.hard = false;
         p.ceiling_db = 0.0;
         p.lookahead_ms = 1.5;
     }
-    Row::Effect(Slot { bypass, ..slot })
+    Row::Effect(slot)
 }
 
 fn ramp_restarting_on_each_note() -> LaneLfo {
@@ -36,7 +36,7 @@ fn project(latent: bool) -> Project {
     let mut project = Project::new();
     project.tracks.truncate(1);
     let track = &mut project.tracks[0];
-    track.rack = vec![midi(Arp::DEFAULT), Row::Core(core_layer(LEVEL, patch)), limiter(!latent), Row::Effect(Slot::new(Kind::Utility))];
+    track.rack = vec![midi(Arp::DEFAULT), Row::Core(core_layer(LEVEL, patch)), limiter(latent), Row::Effect(Slot::new(Kind::Utility))];
     track.automation.lfos = vec![ramp_restarting_on_each_note()];
     track.clips = vec![Clip::midi(0, String::new(), vec![Note { pitch: 60, start: 1.0, length: 2.0, velocity: 127, articulation: Articulation::PLAIN }], NO_END)];
     project
@@ -61,7 +61,7 @@ fn render(project: &Project) -> (Vec<f32>, usize) {
 fn a_retriggered_lane_behind_a_latent_row_restarts_on_its_own_note() {
     let (dry, dry_output) = render(&project(false));
     let (late, late_output) = render(&project(true));
-    assert_eq!(dry_output, 0, "wanted no latency with the limiter bypassed, got {dry_output}");
+    assert_eq!(dry_output, 0, "wanted no latency with the limiter off, got {dry_output}");
     assert_eq!(late_output, LIMITER, "wanted the limiter's {LIMITER} samples as the output latency, got {late_output}");
     let note = beat_frame(1);
     let loudest = dry[note..note + WATCHED].iter().fold(0.0f32, |most, sample| most.max(sample.abs()));
