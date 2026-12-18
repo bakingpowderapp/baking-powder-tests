@@ -1,5 +1,5 @@
 use bp::arp::{Arp, Articulation};
-use bp::audio::{Audio, Renderer};
+use bp::audio::{Audio, CoreSolo, Renderer};
 use bp::core::Params;
 use bp::core::params::Envelope;
 use bp::fx::params::Utility;
@@ -58,6 +58,21 @@ fn heard(first: &Project, edits: &[(usize, &Project)]) -> [Vec<f32>; 2] {
     for (at, project) in edits {
         session.to(*at);
         session.audio.sync(project, None, &[], &[]);
+    }
+    session.to(HEARD);
+    session.out
+}
+
+fn soloed(project: &Project, first: Option<CoreSolo>, edits: &[(usize, Option<CoreSolo>)]) -> [Vec<f32>; 2] {
+    let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
+    renderer.patient();
+    renderer.start_workers(0, || None);
+    audio.sync(project, None, &[first], &[]);
+    audio.play(0.0);
+    let mut session = Session { audio, renderer, out: [Vec::new(), Vec::new()] };
+    for (at, solo) in edits {
+        session.to(*at);
+        session.audio.sync(project, None, &[*solo], &[]);
     }
     session.to(HEARD);
     session.out
@@ -296,4 +311,38 @@ fn a_core_moved_above_another_while_playing_keeps_its_notes_and_crossfades_to_it
         assert_same_from(&moved[channel], &placed[channel], CHANGE + FADE, "after the move's crossfade, the Core sounding its same note in its new place");
     }
     assert_no_click(&moved[0], CHANGE, CHANGE + FADE, "a Core moved above the other Core and a +6 dB Utility");
+}
+
+fn solo_song() -> Project {
+    one(vec![utility(BOOST_DB), Row::Core(core_layer(LEVEL, sine(FIFTH)))])
+}
+
+const ALONE: CoreSolo = CoreSolo { row: CORE, effects: false };
+
+#[test]
+fn a_core_solo_with_effects_off_set_before_play_holds_from_the_first_sample() {
+    let project = solo_song();
+    let bare = edited(&project, |rack| rack.truncate(EFFECT));
+    assert_untouched(&soloed(&project, Some(ALONE), &[]), &heard(&bare, &[]), "the first Core soloed with effects off from before play, against a rack of that Core alone");
+}
+
+#[test]
+fn a_core_solo_with_effects_off_set_while_playing_fades_over_960_frames_and_settles_as_one_set_before_play() {
+    let project = solo_song();
+    let (steady, changed) = (soloed(&project, Some(ALONE), &[]), soloed(&project, None, &[(CHANGE, Some(ALONE))]));
+    for channel in 0..2 {
+        assert_until(&changed[channel], &heard(&project, &[])[channel], CHANGE, "before the solo");
+        assert_same_from(&changed[channel], &steady[channel], CHANGE + FADE + BLOCK, "after the solo's fade, the solo as set before play");
+    }
+    assert_no_click(&changed[0], CHANGE, CHANGE + FADE + BLOCK, "the first Core soloed with effects off");
+}
+
+#[test]
+fn a_core_solo_with_effects_off_lifted_while_playing_fades_back_and_settles_as_one_never_soloed() {
+    let project = solo_song();
+    let (unsoloed, changed) = (heard(&project, &[]), soloed(&project, Some(ALONE), &[(CHANGE, None)]));
+    for channel in 0..2 {
+        assert_same_from(&changed[channel], &unsoloed[channel], CHANGE + FADE + BLOCK, "after the solo is lifted and its fade is done, the rack as never soloed");
+    }
+    assert_no_click(&changed[0], CHANGE, CHANGE + FADE + BLOCK, "the first Core's solo with effects off lifted");
 }
