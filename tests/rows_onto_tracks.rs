@@ -352,7 +352,8 @@ fn an_agents_move_undoes_to_the_exact_earlier_document_and_redoes() {
 
 #[test]
 fn a_handed_rows_curve_and_lfo_land_on_it_and_the_rows_below_renumber() {
-    let mut project = automated(false);
+    let built = automated(false);
+    let mut project = built.clone();
     let was = project.tracks[TWO].rack.len();
     let handed = project.hand_row(Host::Track(ONE), DELAY, Host::Track(TWO)).expect("wanted the delay handed to track two");
     assert!(handed.carried, "wanted the lanes carried with automationLock off");
@@ -362,27 +363,25 @@ fn a_handed_rows_curve_and_lfo_land_on_it_and_the_rows_below_renumber() {
     assert_eq!(target.curves[0].nodes, curve(DELAY, knob(Kind::Delay, 0)).nodes, "wanted the curve's nodes kept");
     assert_eq!(target.lfos[0].amount, SWAYED, "wanted the LFO's amount kept");
     assert_eq!((handed.lanes.curves.len(), handed.lanes.lfos.len()), (1, 1), "wanted Handed to name the one curve and one LFO moved");
-    let mut app = open(&automated(false), CORE_ROW);
+    let mut app = open(&built, CORE_ROW);
     let reply = moved(&mut app, "tracks/0/rack/2", "tracks/1/rack");
-    let mut expected = open(&handed_with_lock(false), CORE_ROW);
+    assert!(reply.contains("1 curve, 1 LFO lane on it moved with it"), "wanted the reply to name the curve and LFO moved with the delay, got {reply}");
+    let mut expected = open(&project, CORE_ROW);
     assert_eq!(tracks_read(&mut app), tracks_read(&mut expected), "wanted the write to carry the lanes as hand_row does, got {reply}");
-}
-
-fn handed_with_lock(lock: bool) -> Project {
-    handed(&automated(lock), DELAY, TWO)
 }
 
 #[test]
 fn automation_lock_drops_a_handed_rows_lanes() {
-    let mut project = automated(true);
+    let built = automated(true);
+    let mut project = built.clone();
     let handed = project.hand_row(Host::Track(ONE), DELAY, Host::Track(TWO)).expect("wanted the delay handed to track two");
     assert!(!handed.carried, "wanted carried false with automationLock on");
     assert_eq!(lanes_on(&project, TWO), (vec![], vec![]), "wanted no lane on track two with automationLock on");
     assert_eq!(lanes_on(&project, ONE), (vec![Some(EQ - 1)], vec![]), "wanted the delay's lanes gone from track one and the EQ's curve renumbered");
-    let mut app = open(&automated(true), CORE_ROW);
+    let mut app = open(&built, CORE_ROW);
     let reply = moved(&mut app, "tracks/0/rack/2", "tracks/1/rack");
-    assert!(reply.contains("automationLock"), "wanted the reply to say the lanes were dropped for automationLock, got {reply}");
-    let mut expected = open(&handed_with_lock(true), CORE_ROW);
+    assert!(reply.contains("dropped, as automationLock is on"), "wanted the reply to say the lanes were dropped for automationLock, got {reply}");
+    let mut expected = open(&project, CORE_ROW);
     assert_eq!(tracks_read(&mut app), tracks_read(&mut expected), "wanted the write to drop the lanes as hand_row does");
 }
 
