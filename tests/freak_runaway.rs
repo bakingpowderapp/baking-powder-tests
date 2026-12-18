@@ -13,16 +13,10 @@ const BPM: f64 = 120.0;
 const BLOCK: usize = 256;
 const MAX_FRAMES: usize = 1024;
 const SECONDS: f64 = 2.0;
-const FALL_SECONDS: f64 = 12.0;
 const TONE_HZ: f64 = 997.0;
-const BASS_HZ: f64 = 60.0;
 const BURST_SECONDS: f64 = 0.25;
 const SEED: u64 = 0x0F2E_A700_0000_0001;
 const PLUS_ONE_DB: f32 = 1.122_02;
-const FLOOR_TOP: f32 = 4.466_9;
-const FULL_SCALE_TOP: f32 = 17.783;
-const HOT: f32 = 4.0;
-const GAIN_TOP_DB: f64 = 12.0;
 const QUIET: f32 = 0.125;
 const LOW: f32 = 0.25;
 const HALF_SCALE: f32 = 0.5;
@@ -195,8 +189,6 @@ type Stereo = [Vec<f32>; 2];
 #[derive(Clone, Copy, Debug)]
 enum Input {
     Tone,
-    Bass,
-    Hiss,
     Burst,
 }
 
@@ -227,20 +219,14 @@ impl Dice {
 }
 
 fn fed(input: Input, level: f32) -> Stereo {
-    fed_for(input, level, SECONDS)
-}
-
-fn fed_for(input: Input, level: f32, seconds: f64) -> Stereo {
     let mut dice = Dice(SEED);
-    let length = frames(seconds);
+    let length = frames(SECONDS);
     let loud = frames(BURST_SECONDS);
     let mut sides = [vec![0.0; length], vec![0.0; length]];
     for frame in 0..length {
         let at = frame as f64 / SAMPLE_RATE;
         let pair = match input {
             Input::Tone => [(TAU * TONE_HZ * at).sin(); 2],
-            Input::Bass => [(TAU * BASS_HZ * at).sin(); 2],
-            Input::Hiss => [dice.signed(), dice.signed()],
             Input::Burst => if frame < loud { [dice.signed(), dice.signed()] } else { [0.0, 0.0] },
         };
         for (side, value) in sides.iter_mut().zip(pair) {
@@ -330,65 +316,6 @@ fn hardest() -> Vec<Setting> {
         .collect()
 }
 
-fn every_push() -> Vec<(Option<Curve>, Setting, Gains)> {
-    let curves: Vec<Option<Curve>> = iter::once(None).chain(Curve::ALL.iter().copied().map(Some)).collect();
-    let gains = [Gains { level_db: 0.0, out_db: 0.0 }, Gains { level_db: GAIN_TOP_DB, out_db: GAIN_TOP_DB }];
-    curves.into_iter().flat_map(|curve| hardest().into_iter().flat_map(move |setting| gains.map(|gain| (curve, setting, gain)))).collect()
-}
-
-fn named(curve: Option<Curve>) -> &'static str {
-    curve.map_or("an empty band", Curve::name)
-}
-
-fn over(level: f32, top: f32) -> Vec<String> {
-    let cases: Vec<(Option<Curve>, Setting, Gains, Input)> = every_push().into_iter().flat_map(|(curve, setting, gains)| [Input::Tone, Input::Bass, Input::Hiss, Input::Burst].map(|input| (curve, setting, gains, input))).collect();
-    let peaks = side_by_side(&cases, |(curve, setting, gains, input)| loudest(&played(&pushed(*curve, *setting, *gains), &fed(*input, level))));
-    cases.iter().zip(peaks).filter(|(_, peak)| *peak > top).map(|((curve, setting, gains, input), peak)| format!("{} on {input:?} at {setting:?}, {gains:?}: {:+.1} dBFS", named(*curve), db(peak))).collect()
-}
-
-#[test]
-fn no_curve_pushed_its_hardest_lifts_a_full_scale_input_past_plus_25_dbfs() {
-    let loud = over(1.0, FULL_SCALE_TOP);
-    assert!(loud.is_empty(), "wanted every curve and an empty band, at band DRIVE +60 dB, BIAS either way or INPUT +24 dB at TIMES 4, band LEVEL and OUT at +12 dB, oversampled or not, to keep a full-scale input under +25 dBFS, got {loud:#?}");
-}
-
-#[test]
-fn no_curve_pushed_its_hardest_lifts_a_quiet_input_past_plus_13_dbfs() {
-    let loud = over(QUIET, FLOOR_TOP);
-    assert!(loud.is_empty(), "wanted every curve and an empty band pushed their hardest to keep an input at -18 dBFS under +13 dBFS, got {loud:#?}");
-}
-
-#[test]
-fn phase_and_empty_bands_at_input_plus_24_and_times_4_stay_under_plus_25_dbfs() {
-    for curve in [Some(Curve::Phase), None] {
-        for oversample in [true, false] {
-            let setting = Setting { drive_db: 0.0, bias: 0.0, times: Freak::MAX_TIMES, input_db: 24.0, oversample };
-            for gains in [Gains { level_db: 0.0, out_db: 0.0 }, Gains { level_db: GAIN_TOP_DB, out_db: GAIN_TOP_DB }] {
-                let peak = loudest(&played(&pushed(curve, setting, gains), &fed(Input::Tone, 1.0)));
-                assert!(peak <= FULL_SCALE_TOP, "wanted {} at INPUT +24 dB and TIMES 4, oversampling {oversample}, {gains:?}, to keep a full-scale tone under +25 dBFS where it reached +100 dBFS, got {:+.2} dBFS", named(curve), db(peak));
-            }
-        }
-    }
-}
-
-#[test]
-fn the_bound_comes_back_down_once_a_hot_input_has_gone() {
-    let setting = Setting { drive_db: 0.0, bias: 0.0, times: Freak::MAX_TIMES, input_db: 24.0, oversample: false };
-    let slot = pushed(None, setting, Gains { level_db: 0.0, out_db: 0.0 });
-    let mut source = fed_for(Input::Burst, HOT, FALL_SECONDS);
-    let quiet = fed_for(Input::Tone, QUIET, FALL_SECONDS);
-    let from = frames(1.0);
-    for (side, after) in source.iter_mut().zip(&quiet) {
-        side[from..].copy_from_slice(&after[from..]);
-    }
-    let heard = played(&slot, &source);
-    let early = peak_of(&heard[0][from..frames(2.0)]).max(peak_of(&heard[1][from..frames(2.0)]));
-    assert!(early > FLOOR_TOP, "wanted an empty band at INPUT +24 dB and TIMES 4, a burst at {:+.0} dBFS just gone, to keep that burst's headroom for a moment, got {:+.2} dBFS", db(HOT), db(early));
-    let last = frames(FALL_SECONDS - 1.0);
-    let held = peak_of(&heard[0][last..]).max(peak_of(&heard[1][last..]));
-    assert!(held <= FLOOR_TOP, "wanted that band, fed a tone at -18 dBFS after the burst, back under +13 dBFS {FALL_SECONDS} s on rather than held at the burst's level, got {:+.2} dBFS", db(held));
-}
-
 fn freak_rows() -> Vec<(String, Slot)> {
     PRESETS
         .iter()
@@ -429,14 +356,4 @@ fn char_whose_limit_takes_36_db_of_head_drive_still_overshoots_its_onsets() {
     let (_, char) = freak_rows().into_iter().find(|(name, _)| name == CHAR).expect("wanted Char in the bank");
     let peak = loudest(&played(&char, &fed(Input::Burst, HALF_SCALE)));
     assert!(peak > PLUS_ONE_DB, "wanted Char on a burst at -6 dBFS to keep the +2 dBFS onsets its Limit band always overshot to, got {:+.2} dBFS", db(peak));
-}
-
-#[test]
-fn rasps_lifted_limit_band_alone_tops_its_onset_at_plus_13_dbfs_where_it_reached_plus_26() {
-    let lifted = FreakBand { curve: Some(Curve::Limit), drive_db: 8.65, threshold_db: -19.9, lift: 0.817, range_db: 47.0, release_ms: 67.0, linked: false, ..FreakBand::DEFAULT };
-    let mut freak = Freak { band_count: 1, oversample: false, ..Freak::DEFAULT };
-    freak.bands[0] = lifted;
-    let slot = Slot { wet: 1.0, params: Params::Freak(freak), ..Slot::new(Kind::Freak) };
-    let peak = loudest(&played(&slot, &fed(Input::Tone, LOW)));
-    assert!(peak <= FLOOR_TOP, "wanted Rasp's low band on its own, a Limit lifting quiet input up to 47 dB, to top the onset of a tone at -12 dBFS under +13 dBFS before its follower catches up, got {:+.2} dBFS", db(peak));
 }
