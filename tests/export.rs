@@ -1,4 +1,4 @@
-use bp::app::{App, Event, Request};
+use bp::app::{App, Event, Extent, Request};
 use bp::arp::{Arp, Articulation};
 use bp::audio::{Analyses, Export, Tail};
 use bp::core::Params;
@@ -31,6 +31,7 @@ const PATH: &str = "/x/exported.wav";
 const DECAY_TRAVEL: f64 = 0.828;
 const FILE_CELL_CENTRE: (i32, i32) = (60, 26);
 const EXPORT_AUDIO_ITEM_CENTRE: (i32, i32) = (60, 357);
+const EXPORT_LOOP_ITEM_CENTRE: (i32, i32) = (60, 389);
 
 fn held(length: f32) -> Clip {
     Clip { start: 0, length: length.ceil() as i32 * TICKS_PER_BEAT, label: String::new(), notes: vec![Note { pitch: 60, start: 0.0, length, velocity: VELOCITY, articulation: Articulation::PLAIN }], file: None }
@@ -202,7 +203,7 @@ fn one_song_exports_the_same_bytes_every_time_with_several_exports_running_at_on
 fn the_app_shows_the_export_bar_and_hands_the_loop_to_the_shell() {
     let project = looped();
     let mut app = resumed(&project, Some(LOOP));
-    app.export_to(String::from(PATH));
+    app.export_to(String::from(PATH), Extent::Loop);
     assert!(panel_shown(&mut app), "wanted the export bar painted centred while the export runs");
     let (path, wav) = delivered(&mut app);
     assert_eq!(path, PATH, "wanted the file handed over at the chosen path");
@@ -214,7 +215,7 @@ fn the_app_shows_the_export_bar_and_hands_the_loop_to_the_shell() {
 #[test]
 fn escape_cancels_the_export_and_nothing_is_handed_over() {
     let mut app = resumed(&looped(), Some(TWO_MINUTES));
-    app.export_to(String::from(PATH));
+    app.export_to(String::from(PATH), Extent::Loop);
     assert!(panel_shown(&mut app), "wanted the export bar painted before the cancel");
     app.event(Event::Key { key: Key::Escape, shift: false, command: false, repeat: false });
     assert!(!panel_shown(&mut app), "wanted the export bar gone on Escape");
@@ -225,16 +226,40 @@ fn escape_cancels_the_export_and_nothing_is_handed_over() {
     assert_eq!(handed, 0, "wanted nothing handed over after the cancel, got {handed} files");
 }
 
-#[test]
-fn export_audio_asks_the_shell_where_the_loop_goes() {
-    let mut app = resumed(&looped(), Some(LOOP));
-    click(&mut app, FILE_CELL_CENTRE);
-    click(&mut app, EXPORT_AUDIO_ITEM_CENTRE);
-    let asked: Vec<(String, String)> = app.take_requests().into_iter().filter_map(|request| match request {
-        Request::Export { name, message } => Some((name, message)),
+fn asked(app: &mut App, item: (i32, i32)) -> Vec<(String, String, Extent)> {
+    click(app, FILE_CELL_CENTRE);
+    click(app, item);
+    app.take_requests().into_iter().filter_map(|request| match request {
+        Request::Export { name, message, extent } => Some((name, message, extent)),
         _ => None,
-    }).collect();
+    }).collect()
+}
+
+#[test]
+fn export_audio_asks_the_shell_where_the_whole_song_goes_with_a_loop_set() {
+    let mut app = resumed(&looped(), Some(LOOP));
+    let asked = asked(&mut app, EXPORT_AUDIO_ITEM_CENTRE);
     assert_eq!(asked.len(), 1, "wanted one place asked for after File then Export Audio, got {}", asked.len());
-    assert_eq!(asked[0].1, "Export Loop · 2 Bars", "wanted the panel told the span, got {:?}", asked[0].1);
-    assert!(asked[0].0.ends_with(".wav"), "wanted a WAV name offered, got {:?}", asked[0].0);
+    let (name, message, extent) = &asked[0];
+    assert_eq!(*extent, Extent::Song, "wanted Export Audio to ask for the whole song though a loop is set, got {extent:?}");
+    assert_eq!(message, "Export Audio · 17 Bars", "wanted the panel told the song's span from beat 0 to the stray clip's end, got {message:?}");
+    assert_eq!(name, "Baking Powder Export.wav", "wanted the whole-song name offered, got {name:?}");
+}
+
+#[test]
+fn export_loop_sits_under_export_audio_and_asks_the_shell_where_the_loop_goes() {
+    let mut app = resumed(&looped(), Some(LOOP));
+    let asked = asked(&mut app, EXPORT_LOOP_ITEM_CENTRE);
+    assert_eq!(asked.len(), 1, "wanted one place asked for after File then Export Loop, got {}", asked.len());
+    let (name, message, extent) = &asked[0];
+    assert_eq!(*extent, Extent::Loop, "wanted Export Loop to ask for the loop, got {extent:?}");
+    assert_eq!(message, "Export Loop · 2 Bars", "wanted the panel told the loop's span, got {message:?}");
+    assert_eq!(name, "Baking Powder Export Loop.wav", "wanted the loop's own name, ending Loop, offered, got {name:?}");
+}
+
+#[test]
+fn export_loop_is_not_listed_without_a_loop() {
+    let mut app = resumed(&looped(), None);
+    let asked = asked(&mut app, EXPORT_LOOP_ITEM_CENTRE);
+    assert!(asked.is_empty(), "wanted no export asked for from the row under Export Audio while no loop is set, got {asked:?}");
 }
