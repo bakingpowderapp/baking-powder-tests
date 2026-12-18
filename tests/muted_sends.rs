@@ -7,7 +7,6 @@ use bp::fx::{self, Kind, Params, Slot};
 use bp::json::{self, Json};
 use bp::mcp::{Call, Pulse, Reply};
 use bp::project::{Clip, Project, Row, TICKS_PER_BAR, Track, VELOCITY};
-use std::f64::consts::PI;
 use std::time::Duration;
 use support::{AUDIBLE, BLOCK, HEIGHT, LEVEL, SAMPLE_RATE, SEND, WIDTH, bounce, core, first_difference, midi, peak};
 
@@ -29,7 +28,6 @@ const PATIENCE: Duration = Duration::from_secs(120);
 const TICK: f32 = 0.01;
 const PAUSE: Duration = Duration::from_millis(2);
 const LIVE_PITCH: u8 = 60;
-const FADE: usize = 960;
 
 fn playing(pitch: u8) -> Track {
     Track { rack: vec![midi(Arp::DEFAULT), core(LEVEL)], clips: vec![Clip::chord(0, String::new(), &[pitch])], ..Track::blank() }
@@ -149,34 +147,6 @@ fn restarted(first: &Project, then: &Project, alone: Option<usize>) -> Vec<Vec<f
                 audio.play(0.0);
             }
             block(&mut renderer)
-        })
-        .collect()
-}
-
-fn raised(step: usize) -> f32 {
-    match step {
-        0 => 0.0,
-        step if step >= FADE => 1.0,
-        step => (0.5 - 0.5 * (PI * step as f64 / FADE as f64).cos()) as f32,
-    }
-}
-
-fn falling(frame: usize) -> f32 {
-    raised(FADE.saturating_sub(frame + 1))
-}
-
-fn rising(frame: usize) -> f32 {
-    raised(frame + 1)
-}
-
-fn gated(sent: &[Vec<f32>], from: usize, gate: fn(usize) -> f32) -> Vec<Vec<f32>> {
-    sent.iter()
-        .enumerate()
-        .map(|(index, samples)| {
-            if index < from {
-                return samples.clone();
-            }
-            samples.iter().enumerate().map(|(i, sample)| 0.0 + sample * 2.0 * (SEND * gate((index - from) * BLOCK + i % BLOCK))).collect()
         })
         .collect()
 }
@@ -329,67 +299,56 @@ fn a_muted_track_played_live_while_stopped_sends_nothing() {
     assert_eq!(peak(&render(&silent)), 0.0, "a live note on a muted track reached return A");
 }
 
-fn moved_at(from: &Project, to: &Project) -> Option<usize> {
-    first_difference(&changed(from, CHANGE_AT, to, Some(SEND_A)), &live(from, Some(SEND_A)))
-}
-
-fn moves_with_the_send(switch: (&Project, &Project), pull: (&Project, &Project), what: &str) {
-    let switched = moved_at(switch.0, switch.1);
-    assert!(switched.is_some_and(|block| block >= CHANGE_AT), "{what}: wanted return A untouched until the change at block {CHANGE_AT} and moved after it, first moved at block {switched:?}");
-    assert_eq!(switched, moved_at(pull.0, pull.1), "{what}: the fade does not reach return A at the block the send's own glide does, block");
-}
-
 #[test]
-fn muting_mid_playback_fades_the_send_out_over_20_ms() {
+fn muting_mid_playback_stops_the_send_at_once() {
     let sending = two(Vec::new());
-    let never_muted = live(&sending, Some(SEND_A));
     let heard = changed(&sending, CHANGE_AT, &muted(&sending, SENDER), Some(SEND_A));
     assert!(peak(&heard[..CHANGE_AT]) > AUDIBLE, "return A was silent before the mute, so the test proves nothing");
-    assert_eq!(first_difference(&heard, &gated(&never_muted, CHANGE_AT, falling)), None, "return A, with nothing on it to ring, is not its only sender's send falling over {FADE} frames of raised cosine from the block of the mute, block");
-    assert_eq!(peak(&heard[CHANGE_AT + FADE.div_ceil(BLOCK)..]), 0.0, "return A still sounded {FADE} frames after its only sender was muted");
+    assert_eq!(peak(&heard[CHANGE_AT..]), 0.0, "return A, with nothing on it to ring, still sounded after its only sender was muted");
 }
 
 #[test]
-fn muting_mid_playback_fades_the_sends_from_the_block_pulling_them_down_starts() {
+fn muting_mid_playback_is_pulling_the_sends_down_at_the_same_block() {
     let sending = two(vec![echoing()]);
-    moves_with_the_send((&sending, &muted(&sending, SENDER)), (&sending, &unsent(&sending, &[SENDER])), "muting mid-playback");
     let muting = changed(&sending, CHANGE_AT, &muted(&sending, SENDER), Some(SEND_A));
+    let pulling = changed(&sending, CHANGE_AT, &unsent(&sending, &[SENDER]), Some(SEND_A));
+    assert_eq!(first_difference(&muting, &pulling), None, "muting mid-playback is not pulling the send to zero at the same block, block");
     assert!(peak(&muting[CHANGE_AT..]) > AUDIBLE, "the return's delay did not ring out after the mute");
 }
 
 #[test]
-fn muting_a_latent_track_mid_playback_fades_its_send_from_the_block_pulling_it_down_starts() {
+fn muting_a_latent_track_mid_playback_stops_its_send_at_once() {
     let mut sending = two(vec![limiter(), echoing()]);
     sending.tracks[SENDER].rack.push(limiter());
-    moves_with_the_send((&sending, &muted(&sending, SENDER)), (&sending, &unsent(&sending, &[SENDER])), "muting a latent track mid-playback");
+    let muting = changed(&sending, CHANGE_AT, &muted(&sending, SENDER), Some(SEND_A));
+    let pulling = changed(&sending, CHANGE_AT, &unsent(&sending, &[SENDER]), Some(SEND_A));
+    assert_eq!(first_difference(&muting, &pulling), None, "muting a latent track mid-playback is not pulling its send to zero at the same block, block");
 }
 
 #[test]
-fn muting_a_group_mid_playback_fades_its_and_its_members_sends_from_the_block_pulling_them_down_starts() {
+fn muting_a_group_mid_playback_stops_its_members_sends_at_once() {
     let mut sending = grouped(vec![echoing()]);
     sending.tracks[GROUP].sends[SEND_A] = SEND;
     sending.tracks[KICK].sends[SEND_A] = SEND;
-    moves_with_the_send((&sending, &muted(&sending, GROUP)), (&sending, &unsent(&sending, &[GROUP, KICK])), "muting a group mid-playback");
+    let muting = changed(&sending, CHANGE_AT, &muted(&sending, GROUP), Some(SEND_A));
+    let pulling = changed(&sending, CHANGE_AT, &unsent(&sending, &[GROUP, KICK]), Some(SEND_A));
+    assert_eq!(first_difference(&muting, &pulling), None, "muting a group mid-playback is not pulling its and its member's sends to zero at the same block, block");
 }
 
 #[test]
-fn soloing_another_track_mid_playback_fades_the_send_as_muting_it_does() {
+fn soloing_another_track_mid_playback_stops_the_send_at_once() {
     let sending = two(vec![echoing()]);
     let soloing = changed(&sending, CHANGE_AT, &soloed(&sending, OTHER), Some(SEND_A));
-    let muting = changed(&sending, CHANGE_AT, &muted(&sending, SENDER), Some(SEND_A));
-    assert!(first_difference(&soloing, &live(&sending, Some(SEND_A))).is_some(), "soloing another track mid-playback left return A as it was, so the test proves nothing");
-    assert_eq!(first_difference(&soloing, &muting), None, "soloing another track mid-playback is not fading the send as muting it at the same block does, block");
+    let pulling = changed(&sending, CHANGE_AT, &unsent(&sending, &[SENDER]), Some(SEND_A));
+    assert_eq!(first_difference(&soloing, &pulling), None, "soloing another track mid-playback is not pulling the send to zero at the same block, block");
 }
 
 #[test]
 fn muting_while_stopped_holds_when_playback_starts_again() {
     let sending = two(vec![echoing()]);
-    let silent = muted(&sending, SENDER);
-    let muting = restarted(&sending, &silent, Some(SEND_A));
-    let unplaying = restarted(&sending, &unplayed(&silent, &[SENDER]), Some(SEND_A));
-    let played = first_difference(&restarted(&sending, &sending, Some(SEND_A)), &restarted(&sending, &unplayed(&sending, &[SENDER]), Some(SEND_A)));
-    assert!(played.is_some_and(|block| block >= REPLAY_AT), "an unmuted sender put nothing of its notes into return A once playback started again, so the test proves nothing, first apart at block {played:?}");
-    assert_eq!(first_difference(&muting, &unplaying), None, "a sender muted while stopped put its notes into return A when playback started again, block");
+    let muting = restarted(&sending, &muted(&sending, SENDER), Some(SEND_A));
+    let pulling = restarted(&sending, &unsent(&sending, &[SENDER]), Some(SEND_A));
+    assert_eq!(first_difference(&muting, &pulling), None, "muting while stopped is not pulling the send to zero while stopped, block");
     let dry = two(Vec::new());
     let bare = restarted(&dry, &muted(&dry, SENDER), Some(SEND_A));
     assert!(peak(&bare[..STOP_AT]) > AUDIBLE, "return A was silent before the stop, so the test proves nothing");
@@ -397,17 +356,18 @@ fn muting_while_stopped_holds_when_playback_starts_again() {
 }
 
 #[test]
-fn unmuting_fades_the_send_back_in_over_20_ms() {
+fn unmuting_restores_the_send() {
     let sending = two(vec![echoing()]);
     let silent = muted(&sending, SENDER);
-    moves_with_the_send((&silent, &sending), (&unsent(&sending, &[SENDER]), &sending), "unmuting mid-playback");
     let unmuting = changed(&silent, CHANGE_AT, &sending, Some(SEND_A));
+    let raising = changed(&unsent(&sending, &[SENDER]), CHANGE_AT, &sending, Some(SEND_A));
+    assert_eq!(first_difference(&unmuting, &raising), None, "unmuting mid-playback is not raising the send from zero at the same block, block");
     assert!(peak(&unmuting[CHANGE_AT..]) > AUDIBLE, "return A stayed silent after its sender was unmuted");
     let dry = two(Vec::new());
     let bare = changed(&muted(&dry, SENDER), CHANGE_AT, &dry, Some(SEND_A));
     let never_muted = live(&dry, Some(SEND_A));
     assert_eq!(peak(&bare[..CHANGE_AT]), 0.0, "return A sounded while its only sender was muted");
-    assert_eq!(first_difference(&bare[CHANGE_AT..], &gated(&never_muted, CHANGE_AT, rising)[CHANGE_AT..]), None, "return A after the unmute is not its only sender's send rising over {FADE} frames of raised cosine to what it is when never muted, block after the unmute");
+    assert_eq!(first_difference(&bare[CHANGE_AT..], &never_muted[CHANGE_AT..]), None, "return A after the unmute is not what it is when never muted, block after the unmute");
 }
 
 #[test]

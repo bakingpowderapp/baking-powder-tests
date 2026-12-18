@@ -24,7 +24,6 @@ const STEPS: f32 = 4.0;
 const ALIGNED: f32 = 1e-3;
 const UTILITY: usize = 71;
 const LIN: usize = 431;
-const CROSSING: usize = 1;
 
 fn utility() -> Row {
     let mut slot = Slot::new(Kind::Utility);
@@ -135,7 +134,7 @@ fn own_step(samples: &[f32]) -> f32 {
     samples.windows(2).map(|pair| (pair[1] - pair[0]).abs()).fold(0.0f32, f32::max)
 }
 
-fn judge(name: &str, before: &[Vec<Row>], after: &[Vec<Row>], expected: (usize, usize), quiet_allowed: usize) {
+fn judge(name: &str, before: &[Vec<Row>], after: &[Vec<Row>], expected: (usize, usize), cold: usize) {
     let wave = sine();
     let waves = [Arc::clone(&wave)];
     let (first, second) = (project(before), project(after));
@@ -150,7 +149,7 @@ fn judge(name: &str, before: &[Vec<Row>], after: &[Vec<Row>], expected: (usize, 
         let before_peak = peak(&out[SETTLED_IN..change]);
         assert!((before_peak - DOUBLED).abs() <= ALIGNED, "{name}: wanted the two sines summing to {DOUBLED} before the change, got a peak of {before_peak}");
         let (hole_at, hole) = longest_quiet_run(out, change, change + WATCH);
-        assert!(hole <= quiet_allowed, "{name}: wanted no run over {quiet_allowed} quiet frames after the change at frame {change}, got {hole} quiet frames from frame {hole_at}");
+        assert!(hole <= SPLICE + cold, "{name}: wanted no silence beyond the {SPLICE} frame splice and the cold row's {cold} after the change at frame {change}, got {hole} quiet frames from frame {hole_at}");
         let settled = change + WATCH;
         let (quiet_at, quiet) = longest_quiet_run(out, settled, settled + SETTLED);
         assert!(quiet <= SPLICE, "{name}: wanted no run over {SPLICE} quiet frames once settled, got {quiet} from frame {quiet_at}");
@@ -165,25 +164,25 @@ fn judge(name: &str, before: &[Vec<Row>], after: &[Vec<Row>], expected: (usize, 
 
 #[test]
 fn switching_a_71_sample_utility_to_a_431_sample_lin_freak_leaves_one_splice() {
-    judge("utility to freak", &[Vec::new(), vec![utility()]], &[Vec::new(), vec![linear_crossover()]], (UTILITY, LIN), SPLICE + LIN);
+    judge("utility to freak", &[Vec::new(), vec![utility()]], &[Vec::new(), vec![linear_crossover()]], (UTILITY, LIN), LIN);
 }
 
 #[test]
 fn inserting_a_latent_row_onto_a_dry_track_leaves_one_splice() {
-    judge("insert", &[Vec::new(), Vec::new()], &[Vec::new(), vec![utility()]], (0, UTILITY), SPLICE + UTILITY);
+    judge("insert", &[Vec::new(), Vec::new()], &[Vec::new(), vec![utility()]], (0, UTILITY), UTILITY);
 }
 
 #[test]
 fn removing_the_latent_row_leaves_one_splice() {
-    judge("remove", &[Vec::new(), vec![utility()]], &[Vec::new(), Vec::new()], (UTILITY, 0), SPLICE);
+    judge("remove", &[Vec::new(), vec![utility()]], &[Vec::new(), Vec::new()], (UTILITY, 0), 0);
 }
 
 #[test]
-fn bypassing_the_latent_row_keeps_its_latency_with_no_splice() {
-    judge("bypass", &[Vec::new(), vec![utility()]], &[Vec::new(), vec![bypassed()]], (UTILITY, UTILITY), CROSSING);
+fn bypassing_the_latent_row_leaves_one_splice() {
+    judge("bypass", &[Vec::new(), vec![utility()]], &[Vec::new(), vec![bypassed()]], (UTILITY, 0), 0);
 }
 
 #[test]
-fn unbypassing_the_latent_row_keeps_its_latency_with_no_splice() {
-    judge("unbypass", &[Vec::new(), vec![bypassed()]], &[Vec::new(), vec![utility()]], (UTILITY, UTILITY), CROSSING);
+fn unbypassing_the_latent_row_leaves_one_splice() {
+    judge("unbypass", &[Vec::new(), vec![bypassed()]], &[Vec::new(), vec![utility()]], (0, UTILITY), UTILITY);
 }

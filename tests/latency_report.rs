@@ -350,12 +350,12 @@ fn every_row_reports_the_delay_a_click_measures() {
 }
 
 #[test]
-fn bypass_and_wet_zero_both_report_the_full_figure() {
+fn bypass_reports_zero_and_wet_zero_the_full_figure() {
     for rate in RATES {
         let armed = limiter(USUAL_MS);
         let bypassed = Slot { bypass: true, ..armed };
         let silent = Slot { wet: 0.0, ..armed };
-        assert_eq!(bypassed.latency(rate), armed.latency(rate), "wanted a bypassed limiter to keep its full figure at {rate} Hz, got {} against {}", bypassed.latency(rate), armed.latency(rate));
+        assert_eq!(bypassed.latency(rate), 0, "wanted a bypassed limiter to report nothing at {rate} Hz, got {}", bypassed.latency(rate));
         assert_eq!(silent.latency(rate), armed.latency(rate), "wanted a limiter at wet zero to report its full figure at {rate} Hz, got {} against {}", silent.latency(rate), armed.latency(rate));
         let (input, output, _) = through(&silent, rate);
         let mismatch = first_mismatch(&input, &output, armed.latency(rate));

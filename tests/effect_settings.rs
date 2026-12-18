@@ -294,15 +294,8 @@ fn bad_input_is_contained_at_any_setting() {
     assert!(failures.is_empty(), "{failures:#?}");
 }
 
-fn stopped(effect: &mut Effect, slot: &Slot) {
-    let quiet = silence(UNIFORM[0] as f64 / SAMPLE_RATE);
-    let [mut l, mut r] = quiet.clone();
-    effect.feed(&quiet[0], &quiet[1]);
-    effect.process(&mut l, &mut r, slot, &Clock { sample_rate: SAMPLE_RATE, bpm: BPM, beat: None });
-}
-
 #[test]
-fn once_silent_and_stopped_a_second_play_starts_as_the_first_did_at_any_setting() {
+fn once_silent_a_second_play_starts_as_the_first_did_at_any_setting() {
     let input = then(passage(SOUND_SECONDS), &silence(QUIET_SECONDS));
     let key = then(kicks(SOUND_SECONDS), &silence(QUIET_SECONDS));
     let (heard_on, keyed_on) = (then(input.clone(), &silence(ECHO_SECONDS)), then(key.clone(), &silence(ECHO_SECONDS)));
@@ -312,7 +305,6 @@ fn once_silent_and_stopped_a_second_play_starts_as_the_first_did_at_any_setting(
         if loudest(&first, first[0].len() - frames(TAIL_SECONDS)) > RINGING {
             return None;
         }
-        stopped(&mut effect, slot);
         effect.restart();
         let second = run(&mut effect, slot, &input, &key, &UNIFORM);
         let worst = worst_delta(&first[0], &second[0]).max(worst_delta(&first[1], &second[1]));

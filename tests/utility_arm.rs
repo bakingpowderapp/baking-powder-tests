@@ -1,6 +1,6 @@
 use bp::fx::params::Utility;
 use bp::fx::{Clock, Effect, Kind, Params, Slot};
-use std::f64::consts::{PI, TAU};
+use std::f64::consts::TAU;
 use support::{BLOCK, SAMPLE_RATE, SILENT};
 
 const BPM: f64 = 120.0;
@@ -12,7 +12,6 @@ const LOOK_AHEAD: usize = 71;
 const HOLE: usize = 2;
 const ALIKE: f32 = 1e-6;
 const OPEN_DB: f64 = 0.0;
-const RETIME_FADE: usize = 240;
 
 fn sine(frames: usize) -> Vec<f32> {
     (0..frames).map(|n| (TAU * HZ * n as f64 / SAMPLE_RATE).sin() as f32 * LEVEL).collect()
@@ -58,10 +57,6 @@ fn first_stray(input: &[f32], output: &[f32], from: usize, by: usize) -> Option<
     (from..output.len()).find_map(|n| ((output[n] - input[n - by]).abs() >= ALIKE).then_some((n, input[n - by], output[n])))
 }
 
-fn raised_cosine(at: usize) -> f32 {
-    (0.5 - 0.5 * (PI * at as f64 / RETIME_FADE as f64).cos()) as f32
-}
-
 #[test]
 fn arming_the_limiter_leaves_no_hole() {
     let reported = armed().latency(SAMPLE_RATE);
@@ -74,12 +69,7 @@ fn arming_the_limiter_leaves_no_hole() {
     }
     let (start, run) = longest_silence(&output[arm..arm + LOOK_AHEAD]);
     assert!(run <= HOLE, "wanted no more than {HOLE} silent frames in the {LOOK_AHEAD} after arming at frame {arm}, got {run} from frame {}", arm + start);
-    for n in arm..arm + RETIME_FADE {
-        let (plain, late) = (input[n], input[n - LOOK_AHEAD]);
-        let wanted = plain + raised_cosine(n - arm + 1) * (late - plain);
-        assert!((output[n] - wanted).abs() < ALIKE, "wanted the plain sine crossfaded into the sine delayed by {LOOK_AHEAD} over {RETIME_FADE} frames of raised cosine from the arming at frame {arm}, frame {n} wanted {wanted}, got {}", output[n]);
-    }
-    if let Some((frame, wanted, got)) = first_stray(&input, &output, arm + RETIME_FADE, LOOK_AHEAD) {
-        panic!("wanted the sine delayed by {LOOK_AHEAD} once the {RETIME_FADE}-frame crossfade from the arming at frame {arm} ends, frame {frame} wanted {wanted}, got {got}");
+    if let Some((frame, wanted, got)) = first_stray(&input, &output, arm, LOOK_AHEAD) {
+        panic!("wanted the sine delayed by {LOOK_AHEAD} from the arming at frame {arm} on, frame {frame} wanted {wanted}, got {got}");
     }
 }
