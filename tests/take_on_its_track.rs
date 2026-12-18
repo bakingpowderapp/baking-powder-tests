@@ -54,7 +54,7 @@ fn two() -> (App, Renderer) {
 }
 
 fn rail_wash(fills: &[Fill]) -> Option<Rect> {
-    fills.iter().find(|fill| fill.tone == Tone::Ink25 && fill.rect.y < RAIL && fill.rect.h >= 30).map(|fill| fill.rect)
+    fills.iter().find(|fill| fill.tone == Tone::Ink375 && fill.rect.y < RAIL && fill.rect.h >= 30).map(|fill| fill.rect)
 }
 
 fn button(app: &mut App, index: usize) -> Rect {
