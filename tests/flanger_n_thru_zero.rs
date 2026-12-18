@@ -23,7 +23,7 @@ const SETTLE_PAD: usize = 4;
 const NOTCH_DEPTHS: [(f64, f64); 2] = [(1000.0, -49.0), (10_000.0, -31.0)];
 const NOTCH_WITHIN_DB: f64 = 3.0;
 const NOTCH_WINDOW_SECONDS: f64 = 0.001;
-const NOTCH_HOP: usize = 4;
+const CANCELLING_FEEDBACKS: [f64; 4] = [-0.9, -0.45, 0.45, 0.9];
 const NOTCH_SECONDS: f64 = 6.0;
 const SINE_LEVEL: f64 = 0.25;
 const AVERAGE_FEEDBACKS: [f64; 4] = [-0.45, 0.0, 0.45, 0.8];
@@ -91,6 +91,21 @@ fn click(seconds: f64) -> Stereo {
     let mut side = vec![0.0; frames(seconds)];
     side[0] = 1.0;
     [side.clone(), side]
+}
+
+fn sine(hz: f64) -> Stereo {
+    let side: Vec<f32> = (0..frames(NOTCH_SECONDS)).map(|frame| (SINE_LEVEL * (TAU * hz * frame as f64 / SAMPLE_RATE).sin()) as f32).collect();
+    [side.clone(), side]
+}
+
+fn crossings() -> Vec<usize> {
+    let half_cycle = 0.5 / FlangerN::DEFAULT.rate_hz;
+    (1..).map(|turn| frames(f64::from(turn) * half_cycle) + HELD_BACK).take_while(|&frame| frame + frames(NOTCH_WINDOW_SECONDS) < frames(NOTCH_SECONDS)).collect()
+}
+
+fn across(samples: &[f32], crossing: usize) -> &[f32] {
+    let half = frames(NOTCH_WINDOW_SECONDS) / 2;
+    &samples[crossing - half..crossing + half]
 }
 
 fn power(samples: &[f32]) -> f64 {
@@ -205,14 +220,32 @@ fn notch_at_depth_zero_with_the_low_cut_off_is_silence_at_any_feedback_center_or
 
 #[test]
 fn notch_cancels_where_the_sweep_crosses_the_dry_about_49_db_at_1_khz_and_31_db_at_10_khz() {
-    let window = frames(NOTCH_WINDOW_SECONDS);
-    let from = frames(SWITCH_SECONDS);
     for (hz, wanted) in NOTCH_DEPTHS {
-        let side: Vec<f32> = (0..frames(NOTCH_SECONDS)).map(|frame| (SINE_LEVEL * (TAU * hz * frame as f64 / SAMPLE_RATE).sin()) as f32).collect();
-        let out = played(slot(FlangerN { thru_zero: ThruZero::Notch, ..FlangerN::DEFAULT }), &[side.clone(), side]);
+        let input = sine(hz);
+        let notch = played(slot(FlangerN { thru_zero: ThruZero::Notch, feedback: 0.0, ..FlangerN::DEFAULT }), &input);
         let sent = SINE_LEVEL * SINE_LEVEL / 2.0;
-        let deepest = (from..out[0].len() - window).step_by(NOTCH_HOP).map(|at| db(power(&out[0][at..at + window]) / sent)).fold(f64::INFINITY, f64::min);
-        assert!((deepest - wanted).abs() < NOTCH_WITHIN_DB, "wanted NOTCH at the default sweep to cancel a {hz} Hz tone to about {wanted} dB over 1 ms where the copy crosses the dry, got {deepest:.1} dB");
+        for crossing in crossings() {
+            let got = db(power(across(&notch[0], crossing)) / sent);
+            assert!((got - wanted).abs() < NOTCH_WITHIN_DB, "wanted NOTCH at the default 0.4 Hz sweep to cancel a {hz} Hz tone to about {wanted} dB over the 1 ms where the copy crosses the dry at frame {crossing}, got {got:.1} dB");
+        }
+    }
+}
+
+#[test]
+fn notch_cancels_its_dry_half_as_deep_at_every_feedback() {
+    let depth = |hz: f64, feedback: f64| {
+        let input = sine(hz);
+        let notch = played(slot(FlangerN { thru_zero: ThruZero::Notch, feedback, ..FlangerN::DEFAULT }), &input);
+        let peak = played(slot(FlangerN { thru_zero: ThruZero::Peak, feedback, ..FlangerN::DEFAULT }), &input);
+        let dry_half: Vec<f32> = notch[0].iter().zip(&peak[0]).map(|(notch, peak)| 0.5 * (notch + peak)).collect();
+        crossings().into_iter().map(|crossing| db(power(across(&notch[0], crossing)) / power(across(&dry_half, crossing)))).fold(f64::NEG_INFINITY, f64::max)
+    };
+    for (hz, _) in NOTCH_DEPTHS {
+        let plain = depth(hz, 0.0);
+        for feedback in CANCELLING_FEEDBACKS {
+            let got = depth(hz, feedback);
+            assert!(got < plain + NOTCH_WITHIN_DB, "wanted NOTCH at FEEDBACK {feedback} to cancel the dry half of a {hz} Hz tone at the crossing as deep as at FEEDBACK 0, {plain:.1} dB, got {got:.1} dB");
+        }
     }
 }
 
@@ -275,5 +308,7 @@ fn the_thru_zero_cell_takes_no_lane() {
     let mut app = opened();
     let reply = taken(&mut app, "tracks/0/curves/end", r#"{"row":1,"param":"thruZero","nodes":[{"beat":0,"value":1},{"beat":4,"value":2}]}"#);
     assert!(reply.contains("dropped, thruZero takes no lane"), "wanted a lane written on thruZero dropped as taking no lane, got {reply}");
-    assert_eq!(value(&mut app, "tracks/0/curves").as_array().map(<[Json]>::len), Some(0), "wanted no lane kept on thruZero");
+    let track = value(&mut app, "tracks/0");
+    assert!(track.get("curves").and_then(Json::as_array).is_none_or(<[Json]>::is_empty), "wanted no lane kept on thruZero, got {}", track.write());
 }
+
