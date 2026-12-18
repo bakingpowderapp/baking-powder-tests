@@ -5,8 +5,9 @@ use bp::face::{CELL, H, PITCH};
 use bp::fx::{self, Kind, Slot};
 use bp::json::{self, Json};
 use bp::keyboard::Key;
-use bp::project::{Aim, Bus, CHAINS, Curve, Host, LaneLfo, Node, Project, RACK_ROWS, Row, Track, group};
-use support::{CORE_ROW, HEIGHT, LEVEL, WIDTH, call, core, effect, face_rect, midi, painted};
+use bp::mcp::Reply;
+use bp::project::{Aim, Bus, CHAINS, CopiedRows, Curve, Host, LaneLfo, Node, Project, RACK_ROWS, Row, Track, chained, group, room};
+use support::{CORE_ROW, HEIGHT, LEVEL, WIDTH, call, core, effect, face_rect, midi, painted, session, without_row_ids};
 
 const ONE: usize = 0;
 const TWO: usize = 1;
@@ -31,6 +32,14 @@ const BORDER: i32 = 8;
 const BELOW_THE_LAST_TRACK: i32 = 40;
 const TRACKS: &str = "tracks";
 const NOTHING_MOVED: &str = "nothing moved";
+const UNPICKED: [usize; 3] = [MIDI_ROW, CORE_ROW, REVERB];
+const PICKED: [usize; 2] = [DELAY, EQ];
+const COPIED: &str = "Copied";
+const LEFT_OUT: &str = "left out, as only effect rows copy to another rack";
+const NO_EFFECT: &str = "only effect rows copy to another rack";
+const OWN_RACK: &str = "is the rack those rows sit in";
+const ONE_RACK: &str = "copy takes rows of one rack";
+const SOURCE_UNCHANGED: &str = "tracks/0/rack unchanged";
 const NO_ROOM: &str = "has no room";
 const EFFECTS_ONLY: &str = "only an effect row";
 
@@ -196,10 +205,67 @@ fn drag(app: &mut App, (x, y): (i32, i32), (to_x, to_y): (i32, i32)) {
     app.draw(WIDTH, HEIGHT);
 }
 
-fn undo(app: &mut App) {
-    app.event(Event::Key { key: Key::Char('z'), shift: false, command: true, repeat: false });
-    app.event(Event::KeyUp { key: Key::Char('z') });
+fn command(app: &mut App, letter: char, shift: bool) {
+    app.event(Event::Key { key: Key::Char(letter), shift, command: true, repeat: false });
+    app.event(Event::KeyUp { key: Key::Char(letter) });
     app.draw(WIDTH, HEIGHT);
+}
+
+fn undo(app: &mut App) {
+    command(app, 'z', false);
+}
+
+fn redo(app: &mut App) {
+    command(app, 'z', true);
+}
+
+fn three_tracks() -> Project {
+    song(vec![with(vec![delay(), effect(Kind::Reverb), effect(Kind::Eq)]), with(vec![effect(Kind::Chorus)]), plain()])
+}
+
+fn copied(project: &Project, rows: &[usize], to: usize) -> (Project, CopiedRows) {
+    let mut after = project.clone();
+    let copy = after.copy_rows(Host::Track(ONE), rows, Host::Track(to)).unwrap_or_else(|| panic!("wanted rows {rows:?} of track one copied to track {to}"));
+    (after, copy)
+}
+
+fn tracks_unnamed(app: &mut App) -> String {
+    without_row_ids(&read(app, TRACKS)).write()
+}
+
+fn track_read(app: &mut App, track: usize) -> String {
+    read(app, &format!("tracks/{track}")).write()
+}
+
+fn shift_click(app: &mut App, (x, y): (i32, i32)) {
+    app.event(Event::Modifiers { shift: true, command: false });
+    app.event(Event::Move { x, y });
+    app.event(Event::Down { x, y, clicks: 1 });
+    app.event(Event::Up { x, y });
+    app.event(Event::Modifiers { shift: false, command: false });
+    app.draw(WIDTH, HEIGHT);
+}
+
+fn pick_only(app: &mut App, rack: Rect, unpicked: &[usize]) {
+    command(app, 'a', false);
+    for &row in unpicked {
+        shift_click(app, grip(rack, row));
+    }
+}
+
+fn tile(slot: usize) -> (i32, i32) {
+    (TILE / 2, RAIL + slot as i32 * (TILE - BORDER) + 2 * BORDER)
+}
+
+fn click(app: &mut App, (x, y): (i32, i32)) {
+    app.event(Event::Move { x, y });
+    app.event(Event::Down { x, y, clicks: 1 });
+    app.event(Event::Up { x, y });
+    app.draw(WIDTH, HEIGHT);
+}
+
+fn copy_write(app: &mut App, to: &str, rows: &str) -> Reply {
+    call(app, "write", &format!(r#"{{"path":"{to}","copy":{rows}}}"#))
 }
 
 #[test]
@@ -429,19 +495,6 @@ fn a_row_lands_above_a_target_bus_row_and_a_source_loses_an_empty_default_bus_ro
 }
 
 #[test]
-fn a_grip_dropped_on_another_track_hands_it_the_row_in_one_undo_step() {
-    let project = two_tracks();
-    let mut app = open(&project, CORE_ROW);
-    let before = tracks_read(&mut app);
-    let rack = rack_rect(&mut app);
-    drag(&mut app, grip(rack, DELAY), track_row(TWO));
-    let mut expected = open(&handed(&project, DELAY, TWO), CORE_ROW);
-    assert_eq!(tracks_read(&mut app), tracks_read(&mut expected), "wanted the delay's grip dropped on track two to leave the tracks as hand_row does");
-    undo(&mut app);
-    assert_eq!(tracks_read(&mut app), before, "wanted one undo to give the tracks back as they were");
-}
-
-#[test]
 fn a_grip_dropped_on_its_own_track_or_empty_track_view_changes_nothing() {
     let project = two_tracks();
     let mut app = open(&project, CORE_ROW);
@@ -464,4 +517,284 @@ fn a_grip_dropped_outside_the_rack_and_the_track_view_still_removes_its_row() {
     let wanted: Vec<String> = [0, 1, REVERB, EQ].iter().map(|&at| id(&project.tracks[ONE].rack[at])).collect();
     assert_eq!(left, wanted, "wanted the delay removed when its grip is dropped on the face");
     assert_eq!(rows(&mut app, TWO).len(), project.tracks[TWO].rack.len(), "wanted track two left as it was");
+}
+
+#[test]
+fn a_copied_row_lands_last_on_the_target_with_a_fresh_id_and_leaves_its_source_untouched() {
+    let before = automated(false);
+    let (after, copy) = copied(&before, &[DELAY], TWO);
+    let was = before.tracks[TWO].rack.len();
+    assert_eq!(ids(&after.tracks[ONE].rack), ids(&before.tracks[ONE].rack), "wanted the source's ids untouched");
+    assert!(after.tracks[ONE].rack == before.tracks[ONE].rack, "wanted the source's rows untouched");
+    assert_eq!(after.tracks[ONE].automation, before.tracks[ONE].automation, "wanted the source's lanes untouched");
+    let target = &after.tracks[TWO].rack;
+    assert_eq!(target.len(), was + 1, "wanted track two one row longer");
+    assert!(target[was] == before.tracks[ONE].rack[DELAY], "wanted the copy last on track two with the delay's settings, got {:?}", target[was]);
+    let Row::Effect(slot) = target[was] else { panic!("wanted an effect copied, got {:?}", target[was]) };
+    assert_eq!((slot.wet, slot.bypass, slot.times), (WET, true, TIMES), "wanted wet, bypass and times copied");
+    let every: Vec<String> = before.tracks.iter().flat_map(|track| ids(&track.rack)).collect();
+    assert!(!every.contains(&id(&target[was])), "wanted the copy given an id no row had, got {}", id(&target[was]));
+    assert_eq!(ids(&target[..was]), ids(&before.tracks[TWO].rack), "wanted track two's own rows left where they were, ids and all");
+    assert_eq!(copy.rows, vec![DELAY], "wanted CopiedRows to name the delay");
+    assert_eq!(copy.landed, was..was + 1, "wanted the copy landed at track two's old length {was}");
+    assert_eq!(copy.joined, (0..was).map(Some).collect::<Vec<_>>(), "wanted joined to keep track two's rows where they were");
+    assert!(copy.carried && copy.unwired == 0, "wanted lanes carried and nothing unwired, got carried {} and unwired {}", copy.carried, copy.unwired);
+}
+
+#[test]
+fn copies_land_above_a_target_bus_row_and_joined_moves_it_down_by_their_count() {
+    let before = song(vec![with(vec![delay(), effect(Kind::Reverb), effect(Kind::Eq)]), with(vec![bus([HALF, 1.0])])]);
+    let (after, copy) = copied(&before, &[DELAY, REVERB], TWO);
+    assert_eq!(copy.landed, 2..4, "wanted the delay and reverb landed above track two's bus row");
+    assert_eq!(copy.joined, vec![Some(0), Some(1), Some(4)], "wanted joined to move the bus row down two");
+    let target = &after.tracks[TWO].rack;
+    assert!(target[4] == before.tracks[TWO].rack[2] && id(&target[4]) == id(&before.tracks[TWO].rack[2]), "wanted track two's bus row still last, id and all");
+    assert!(target[2..4] == before.tracks[ONE].rack[DELAY..=REVERB], "wanted the delay then the reverb above it");
+    assert!(after.tracks[ONE].rack == before.tracks[ONE].rack && ids(&after.tracks[ONE].rack) == ids(&before.tracks[ONE].rack), "wanted track one untouched, ids and all");
+    assert_eq!(after.tracks[ONE].automation, before.tracks[ONE].automation, "wanted track one's lanes untouched");
+}
+
+#[test]
+fn a_copied_parallel_row_takes_its_chain_and_a_copied_band_row_lands_in_no_band() {
+    let source = with(vec![parallel([1, 1]), delay(), effect(Kind::Reverb), effect(Kind::Eq)]);
+    let before = song(vec![source, with(vec![parallel([1, 0]), effect(Kind::Chorus)])]);
+    let was = before.tracks[TWO].rack.len();
+    let (whole, copy) = copied(&before, &[PARALLEL], TWO);
+    assert_eq!(copy.landed, was..was + 3, "wanted the parallel row and its two chained rows landed last as one block");
+    let target = &whole.tracks[TWO].rack;
+    assert!(target[was..] == before.tracks[ONE].rack[PARALLEL..PARALLEL + 3], "wanted the parallel row, delay and reverb copied in order");
+    assert_eq!(group(target, was), was..was + 3, "wanted the copied parallel row to run its chain");
+    assert_eq!(group(target, PARALLEL), PARALLEL..PARALLEL + 2, "wanted track two's own parallel row to keep only its own chain");
+    assert!(whole.tracks[ONE].rack == before.tracks[ONE].rack && ids(&whole.tracks[ONE].rack) == ids(&before.tracks[ONE].rack), "wanted the source untouched");
+    let (banded, copy) = copied(&before, &[IN_BAND], TWO);
+    assert_eq!(copy.landed, was..was + 1, "wanted the band's delay alone landed last");
+    assert_eq!(chained(&banded.tracks[TWO].rack, was), None, "wanted the copy in no band of track two");
+    assert_eq!(banded.tracks[ONE].rack[PARALLEL].chains().map(|chains| chains[..2].to_vec()), Some(vec![1, 1]), "wanted the source's bands untouched");
+}
+
+#[test]
+fn rows_named_in_any_order_copy_in_rack_order_as_one_block() {
+    let before = two_tracks();
+    let was = before.tracks[TWO].rack.len();
+    let (forward, along) = copied(&before, &[DELAY, EQ], TWO);
+    let (backward, against) = copied(&before, &[EQ, DELAY], TWO);
+    assert!(forward.tracks[TWO].rack == backward.tracks[TWO].rack, "wanted the same rows landed whatever order they were named in");
+    assert_eq!((along.rows.clone(), along.landed.clone()), (against.rows, against.landed), "wanted the same rows named and landed");
+    assert_eq!(along.rows, vec![DELAY, EQ], "wanted the rows held in rack order");
+    assert_eq!(along.landed, was..was + 2, "wanted the two copies together, last");
+    let target = &forward.tracks[TWO].rack;
+    assert!(target[was] == before.tracks[ONE].rack[DELAY] && target[was + 1] == before.tracks[ONE].rack[EQ], "wanted the delay above the EQ, as in the source");
+}
+
+#[test]
+fn only_effect_rows_copy_and_rows_with_none_copy_nothing() {
+    let before = two_tracks();
+    let (after, copy) = copied(&before, &[CORE_ROW, EQ], TWO);
+    assert_eq!(copy.rows, vec![EQ], "wanted only the EQ held of the Core and the EQ");
+    let was = before.tracks[TWO].rack.len();
+    assert_eq!(after.tracks[TWO].rack.len(), was + 1, "wanted only the EQ copied");
+    assert!(after.tracks[TWO].rack[was] == before.tracks[ONE].rack[EQ], "wanted the EQ landed last");
+    let mut project = two_tracks();
+    let text_before = text(&project);
+    assert!(!project.copyable(Host::Track(ONE), &[MIDI_ROW, CORE_ROW], Host::Track(TWO)), "wanted a MIDI row and a Core never copyable");
+    assert!(project.copy_rows(Host::Track(ONE), &[MIDI_ROW, CORE_ROW], Host::Track(TWO)).is_none(), "wanted copy_rows to refuse rows with no effect among them");
+    assert_eq!(text(&project), text_before, "wanted the project unchanged");
+}
+
+#[test]
+fn a_rack_one_row_short_takes_no_copy_and_rows_count_once_for_each_time() {
+    let short_by_one = with((2..RACK_ROWS - 1).map(|_| effect(Kind::Utility)).collect());
+    let mut project = song(vec![with(vec![delay(), effect(Kind::Reverb)]), short_by_one]);
+    assert_eq!(room(&project.tracks[TWO].rack), 1, "wanted track two one row from full");
+    let text_before = text(&project);
+    assert!(!project.copyable(Host::Track(ONE), &[DELAY], Host::Track(TWO)), "wanted a delay counted {TIMES} times refused where one row is free");
+    assert!(project.copy_rows(Host::Track(ONE), &[DELAY], Host::Track(TWO)).is_none(), "wanted copy_rows to refuse it");
+    assert_eq!(text(&project), text_before, "wanted the project unchanged");
+    assert!(project.copyable(Host::Track(ONE), &[REVERB], Host::Track(TWO)), "wanted a reverb counted once to fit the one free row");
+    let roomy = with((2..RACK_ROWS - 2).map(|_| effect(Kind::Utility)).collect());
+    let project = song(vec![with(vec![delay(), effect(Kind::Reverb)]), roomy]);
+    assert!(project.copyable(Host::Track(ONE), &[DELAY], Host::Track(TWO)), "wanted the delay counted {TIMES} times to fit two free rows");
+    assert!(!project.copyable(Host::Track(ONE), &[DELAY, REVERB], Host::Track(TWO)), "wanted the delay and reverb, three rows counted, refused where two are free");
+}
+
+#[test]
+fn no_row_copies_to_its_own_rack() {
+    let mut project = two_tracks();
+    let text_before = text(&project);
+    assert!(!project.copyable(Host::Track(ONE), &[DELAY], Host::Track(ONE)), "wanted no rack offered its own row");
+    assert!(project.copy_rows(Host::Track(ONE), &[DELAY, EQ], Host::Track(ONE)).is_none(), "wanted copy_rows to refuse a row's own rack");
+    assert_eq!(text(&project), text_before, "wanted the project unchanged");
+}
+
+#[test]
+fn copied_rows_lanes_land_on_the_copies_unless_automation_lock_is_on() {
+    let before = automated(false);
+    let was = before.tracks[TWO].rack.len();
+    let (after, copy) = copied(&before, &[DELAY, EQ], TWO);
+    assert!(copy.carried, "wanted the lanes carried with automationLock off");
+    let (mut curves, lfos) = lanes_on(&after, TWO);
+    curves.sort_unstable();
+    assert_eq!((curves, lfos), (vec![Some(was), Some(was + 1)], vec![Some(was)]), "wanted the delay's curve and LFO on its copy at row {was} and the EQ's curve on its copy at row {}", was + 1);
+    assert_eq!((copy.lanes.curves.len(), copy.lanes.lfos.len()), (2, 1), "wanted CopiedRows to name the two curves and the LFO copied");
+    let target = &after.tracks[TWO].automation;
+    assert!(target.curves.iter().all(|curve| curve.nodes == before.tracks[ONE].automation.curves[0].nodes), "wanted the curves' nodes copied");
+    assert_eq!(target.lfos[0].amount, SWAYED, "wanted the LFO's amount copied");
+    assert_eq!(after.tracks[ONE].automation, before.tracks[ONE].automation, "wanted the source's lanes untouched");
+    let locked = automated(true);
+    let (after, copy) = copied(&locked, &[DELAY, EQ], TWO);
+    assert!(!copy.carried, "wanted carried false with automationLock on");
+    assert_eq!(lanes_on(&after, TWO), (vec![], vec![]), "wanted no lane added to track two with automationLock on");
+    assert_eq!(after.tracks[ONE].automation, locked.tracks[ONE].automation, "wanted the source's lanes untouched under the lock");
+}
+
+#[test]
+fn a_copied_sidechain_keyed_from_its_new_track_is_unwired_and_its_source_keeps_its_key() {
+    let before = song(vec![with(vec![keyed(TWO)]), plain()]);
+    let (after, copy) = copied(&before, &[DELAY], TWO);
+    assert_eq!(copy.unwired, 1, "wanted the copy unwired, as track two would key itself");
+    assert_eq!(source_of(&after.tracks[TWO].rack[copy.landed.start]), None, "wanted the copy keyed from nothing");
+    assert_eq!(source_of(&after.tracks[ONE].rack[DELAY]), Some(TWO), "wanted the source still keyed from track two");
+    let kept = song(vec![with(vec![keyed(THREE)]), plain(), plain()]);
+    let (after, copy) = copied(&kept, &[DELAY], TWO);
+    assert_eq!(copy.unwired, 0, "wanted nothing unwired when the key is another track");
+    assert_eq!(source_of(&after.tracks[TWO].rack[copy.landed.start]), Some(THREE), "wanted the copy still keyed from track three");
+}
+
+#[test]
+fn copy_and_paste_onto_an_audio_track_gives_what_a_grip_dragged_onto_it_gives() {
+    let mut project = automated(false);
+    project.tracks[TWO] = Track { name: String::from("two"), ..Track::audio() };
+    let mut pasted = open(&project, CORE_ROW);
+    let rack = rack_rect(&mut pasted);
+    pick_only(&mut pasted, rack, &UNPICKED);
+    command(&mut pasted, 'c', false);
+    click(&mut pasted, tile(TWO));
+    command(&mut pasted, 'v', false);
+    let mut dragged = open(&project, CORE_ROW);
+    pick_only(&mut dragged, rack, &UNPICKED);
+    drag(&mut dragged, grip(rack, DELAY), track_row(TWO));
+    let (expected, _) = copied(&project, &PICKED, TWO);
+    let mut wanted = open(&expected, CORE_ROW);
+    assert_eq!(tracks_unnamed(&mut dragged), tracks_unnamed(&mut wanted), "wanted the drag to copy the delay and EQ with their lanes onto the audio track");
+    assert_eq!(tracks_unnamed(&mut pasted), tracks_unnamed(&mut dragged), "wanted copy and paste onto the audio track to give the same rows and lanes as the drag");
+}
+
+#[test]
+fn a_grip_dropped_on_another_track_copies_every_picked_row_there_in_one_undo_step() {
+    let project = three_tracks();
+    let mut app = open(&project, CORE_ROW);
+    let rack = rack_rect(&mut app);
+    pick_only(&mut app, rack, &UNPICKED);
+    let before = tracks_read(&mut app);
+    let source = track_read(&mut app, ONE);
+    drag(&mut app, grip(rack, DELAY), track_row(TWO));
+    let (once, _) = copied(&project, &PICKED, TWO);
+    assert_eq!(tracks_unnamed(&mut app), tracks_unnamed(&mut open(&once, CORE_ROW)), "wanted the delay's grip, the delay and EQ picked, to copy both to track two");
+    assert_eq!(track_read(&mut app, ONE), source, "wanted track one untouched, ids and lanes included");
+    assert_eq!(session(&mut app).get("open").and_then(Json::as_i64), Some(CORE_ROW as i64), "wanted the open face left on the Core");
+    let first = tracks_read(&mut app);
+    drag(&mut app, grip(rack, DELAY), track_row(THREE));
+    let (twice, _) = copied(&once, &PICKED, THREE);
+    assert_eq!(tracks_unnamed(&mut app), tracks_unnamed(&mut open(&twice, CORE_ROW)), "wanted the picks kept through the first drag, so a second copies the delay and EQ to track three");
+    let second = tracks_read(&mut app);
+    undo(&mut app);
+    assert_eq!(tracks_read(&mut app), first, "wanted one undo to take back only the second copy");
+    undo(&mut app);
+    assert_eq!(tracks_read(&mut app), before, "wanted a second undo to give the tracks back as they were before any copy");
+    redo(&mut app);
+    assert_eq!(tracks_read(&mut app), first, "wanted a redo to repeat the first copy exactly, ids included");
+    redo(&mut app);
+    assert_eq!(tracks_read(&mut app), second, "wanted a second redo to repeat the second copy exactly");
+}
+
+#[test]
+fn a_grip_of_an_unpicked_row_copies_that_row_alone_while_others_are_picked() {
+    let project = three_tracks();
+    let mut app = open(&project, CORE_ROW);
+    let rack = rack_rect(&mut app);
+    pick_only(&mut app, rack, &[MIDI_ROW, CORE_ROW, DELAY]);
+    let source = track_read(&mut app, ONE);
+    drag(&mut app, grip(rack, DELAY), track_row(TWO));
+    let (alone, _) = copied(&project, &[DELAY], TWO);
+    assert_eq!(tracks_unnamed(&mut app), tracks_unnamed(&mut open(&alone, CORE_ROW)), "wanted the unpicked delay's grip to copy the delay alone, the reverb and EQ picked left where they were");
+    assert_eq!(track_read(&mut app, ONE), source, "wanted track one untouched");
+}
+
+#[test]
+fn copyable_matches_the_add_menu_offering_the_kind_with_room_for_its_times() {
+    let source = with(vec![delay(), effect(Kind::Reverb), parallel([1, 1]), effect(Kind::Eq), effect(Kind::Utility)]);
+    let needs: Vec<(usize, usize)> = vec![(DELAY, TIMES), (REVERB, 1), (4, 3), (5, 1), (6, 1)];
+    for filler in [0, 1, 2, 3] {
+        let full = |rack: Vec<Row>| -> Vec<Row> {
+            let free = room(&rack);
+            let fill = free.saturating_sub(filler);
+            rack.into_iter().chain((0..fill).map(|_| effect(Kind::Utility))).collect()
+        };
+        let mut project = song(vec![source.clone(), full(with(vec![effect(Kind::Chorus)])), full(Vec::new())]);
+        project.tracks[THREE].audio = true;
+        project.master.rack = full(project.master.rack.clone());
+        project.sends[0].rack = full(project.sends[0].rack.clone());
+        let hosts = [Host::Track(ONE), Host::Track(TWO), Host::Track(THREE), Host::Send(0), Host::Master];
+        for to in hosts {
+            for &(row, need) in &needs {
+                let kind = project.tracks[ONE].rack[row].row_kind().expect("wanted an effect row");
+                let offered = to != Host::Track(ONE) && project.cores(to).holds(kind, false) && room(project.rack(to)) >= need;
+                assert_eq!(project.copyable(Host::Track(ONE), &[row], to), offered, "wanted row {row}, needing {need} rows, copyable to {to:?} with {} rows free exactly when the add menu offers its kind there with room for it", room(project.rack(to)));
+            }
+        }
+    }
+}
+
+#[test]
+fn a_write_copies_rows_to_another_rack_as_copy_rows_does_and_undoes_and_redoes() {
+    let project = automated(false);
+    let mut app = open(&project, CORE_ROW);
+    let before = tracks_read(&mut app);
+    let source = track_read(&mut app, ONE);
+    let one = copy_write(&mut app, "tracks/1/rack", r#""tracks/0/rack/2""#);
+    assert!(!one.failed && one.text.contains(COPIED) && one.text.contains("tracks/1/rack/3") && one.text.contains(SOURCE_UNCHANGED), "wanted the delay copied to tracks/1/rack/3 with the source unchanged, got {}", one.text);
+    let (expected, _) = copied(&project, &[DELAY], TWO);
+    assert_eq!(tracks_unnamed(&mut app), tracks_unnamed(&mut open(&expected, CORE_ROW)), "wanted the write to copy the delay as copy_rows does, lanes included");
+    assert_eq!(track_read(&mut app, ONE), source, "wanted track one untouched");
+    let after = tracks_read(&mut app);
+    let undone = call(&mut app, "undo", "{}");
+    assert!(!undone.failed, "wanted the copy undone, got {}", undone.text);
+    assert_eq!(tracks_read(&mut app), before, "wanted one undo to give the target back exactly");
+    let redone = call(&mut app, "redo", "{}");
+    assert!(!redone.failed, "wanted the copy redone, got {}", redone.text);
+    assert_eq!(tracks_read(&mut app), after, "wanted the redo to repeat the copy exactly, ids included");
+    let mut app = open(&project, CORE_ROW);
+    let listed = copy_write(&mut app, "tracks/1/rack", r#"["tracks/0/rack/4","tracks/0/rack/2"]"#);
+    assert!(!listed.failed && listed.text.contains("tracks/1/rack/3 to tracks/1/rack/4"), "wanted the delay and EQ copied together to tracks/1/rack/3 and 4, got {}", listed.text);
+    let (expected, _) = copied(&project, &PICKED, TWO);
+    assert_eq!(tracks_unnamed(&mut app), tracks_unnamed(&mut open(&expected, CORE_ROW)), "wanted a list copied as copy_rows copies it");
+    let mut app = open(&project, CORE_ROW);
+    let mixed = copy_write(&mut app, "tracks/1/rack", r#"["tracks/0/rack/1","tracks/0/rack/4"]"#);
+    assert!(!mixed.failed && mixed.text.contains(LEFT_OUT), "wanted the Core left out and the EQ copied, got {}", mixed.text);
+    let (expected, _) = copied(&project, &[EQ], TWO);
+    assert_eq!(tracks_unnamed(&mut app), tracks_unnamed(&mut open(&expected, CORE_ROW)), "wanted only the EQ copied of a mixed list");
+}
+
+#[test]
+fn a_write_copy_is_refused_for_its_own_rack_two_racks_no_effect_or_no_room() {
+    let mut app = open(&two_tracks(), CORE_ROW);
+    let tracks = tracks_read(&mut app);
+    let refusals = [
+        ("tracks/0/rack", r#""tracks/0/rack/2""#, OWN_RACK),
+        ("tracks/0/rack", r#"["tracks/0/rack/2","tracks/0/rack/4"]"#, OWN_RACK),
+        ("tracks/1/rack", r#"["tracks/0/rack/2","tracks/1/rack/2"]"#, ONE_RACK),
+        ("tracks/1/rack", r#"["tracks/0/rack/0","tracks/0/rack/1"]"#, NO_EFFECT),
+        ("tracks/1/rack", r#""tracks/0/rack/1""#, NO_EFFECT),
+    ];
+    for (to, rows, says) in refusals {
+        let reply = copy_write(&mut app, to, rows);
+        assert!(reply.failed && reply.text.contains(says), "wanted copy {rows} to {to} refused, saying {says}, got {}", reply.text);
+    }
+    assert_eq!(tracks_read(&mut app), tracks, "wanted the tracks unchanged by every refused copy");
+    let short_by_one = with((2..RACK_ROWS - 1).map(|_| effect(Kind::Utility)).collect());
+    let mut app = open(&song(vec![with(vec![delay()]), short_by_one]), CORE_ROW);
+    let tracks = tracks_read(&mut app);
+    let reply = copy_write(&mut app, "tracks/1/rack", r#""tracks/0/rack/2""#);
+    assert!(reply.failed && reply.text.contains(NO_ROOM), "wanted a delay counted {TIMES} times refused where one row is free, saying {NO_ROOM}, got {}", reply.text);
+    assert_eq!(tracks_read(&mut app), tracks, "wanted the tracks unchanged by the refused copy");
 }
