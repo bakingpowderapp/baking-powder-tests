@@ -1,4 +1,4 @@
-use bp::app::{App, Dropped, Event, Opened, Request};
+use bp::app::{App, Dropped, Event, Extent, Opened, Request};
 use bp::browser::Kind;
 use bp::draw::{Rect, Tone};
 use bp::fx;
@@ -160,7 +160,7 @@ impl Shell {
         match self.render {
             Render::Flatten => self.press_before_feedback(FLATTEN_BEFORE_FEEDBACK),
             Render::Bounce => self.press_before_feedback(BOUNCE_BEFORE_FEEDBACK),
-            Render::Export => self.app.export_to(String::from(EXPORT)),
+            Render::Export => self.app.export_to(String::from(EXPORT), Extent::Song),
         }
         assert!(self.bar_shown(), "wanted the bar of {} painted once it began", self.render.named());
     }
