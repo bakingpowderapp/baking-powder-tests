@@ -6,7 +6,7 @@ use bp::division::Division;
 use bp::face::{CELL, PITCH, READOUT_ROWS};
 use bp::flatten;
 use bp::project::{Clip, Note, Project, Row, TICKS_PER_BEAT};
-use support::{AUDIBLE, FRAMES_PER_BEAT, arp_print, channels_apart, core_layer, face_rect, frames, midi, painted, peak_of, remembered, sent_notes, song_render, struck, unseeded};
+use support::{AUDIBLE, FRAMES_PER_BEAT, call, channels_apart, core_layer, face_rect, frames, midi, painted, peak_of, remembered, sent_notes, song_render, struck, unseeded};
 
 const FLAT: (i32, i32) = (5, 12);
 const SECOND_MIDI: usize = 2;
@@ -69,7 +69,7 @@ fn sounds_as_before(flat: &Project, before: &Project, what: &str) {
 #[test]
 fn flat_prints_the_rows_notes_into_the_clip_and_turns_its_arp_off() {
     let project = playing(vec![midi(below()), layer(0.0, 90.0)]);
-    let printed = flatten::print(&project.tracks[0].clips, &sent_notes(&project, 0, 0));
+    let printed = flatten::print(&project.tracks[0].clips, &sent_notes(&project, 0, 0), project.limit());
     let mut app = open(&project, 0);
     press_flat(&mut app);
     let flat = remembered(&mut app);
@@ -80,20 +80,12 @@ fn flat_prints_the_rows_notes_into_the_clip_and_turns_its_arp_off() {
 }
 
 #[test]
-fn flat_on_a_chained_row_beside_another_prints_the_chain_onto_a_track_of_its_own() {
+fn flat_on_a_chained_row_beside_another_core_is_refused_and_changes_nothing() {
     let rack = vec![midi(above()), layer(1.0, 200.0), Row::Midi(MidiRow { arp: below(), ..MidiRow::DEFAULT }), layer(0.0, 90.0)];
-    let project = playing(rack.clone());
-    let song = project.tracks[0].song_notes();
-    let printed = flatten::print(&project.tracks[0].clips, &sent_notes(&project, 0, SECOND_MIDI));
-    let unchained = flatten::print(&project.tracks[0].clips, &arp_print(&song, below(), project.bpm));
-    assert_ne!(printed, unchained, "wanted the chain's notes apart from the second arp over the track's own notes");
+    let project = playing(rack);
+    assert_eq!(flatten::refusal(&project, 0, SECOND_MIDI), Some("Track has more than one Core"), "wanted the chained row's FLATTEN asleep on a track holding two Cores, with the words it shows");
     let mut app = open(&project, SECOND_MIDI);
+    let before = call(&mut app, "read", "{}").text;
     press_flat(&mut app);
-    let flat = remembered(&mut app);
-    assert_eq!(flat.tracks.len(), 2, "wanted the flattened row's segment split onto a track of its own, got {} tracks", flat.tracks.len());
-    assert_eq!(unseeded(&flat.tracks[0].rack), rack[..SECOND_MIDI].to_vec(), "wanted the first MIDI row and its Core left on the first track");
-    assert_eq!(flat.tracks[0].clips, project.tracks[0].clips, "wanted the first track to keep its own clip");
-    assert_eq!(unseeded(&flat.tracks[1].rack), vec![struck(Arp { on: false, ..below() }), layer(0.0, 90.0)], "wanted the flattened row, its arp off and its VEL at 127, and its Core on the new track");
-    assert_eq!(flat.tracks[1].clips, printed, "wanted the new track's clip to carry the chain's notes as the second row played them");
-    sounds_as_before(&flat, &project, "the two tracks");
+    assert_eq!(call(&mut app, "read", "{}").text, before, "wanted FLATTEN on the chained row to leave the song as it was, nothing printed and no track made");
 }
