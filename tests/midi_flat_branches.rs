@@ -6,15 +6,14 @@ use bp::division::Division;
 use bp::face::{CELL, PITCH, READOUT_ROWS};
 use bp::flatten;
 use bp::project::{Clip, Note, Project, Row, TICKS_PER_BEAT};
-use support::{AUDIBLE, FRAMES_PER_BEAT, channels_apart, core_layer, face_rect, frames, midi, painted, peak_of, remembered, sent_notes, song_render, struck, unseeded, worst_delta};
+use support::{AUDIBLE, FRAMES_PER_BEAT, channels_apart, core_layer, face_rect, frames, midi, painted, peak_of, remembered, sent_notes, song_render, struck, unseeded};
 
 const FLAT: (i32, i32) = (5, 12);
-const MIDDLE: usize = 2;
+const MIDDLE: usize = 1;
 const BEATS: f64 = 4.0;
 const TAIL_SECONDS: f64 = 0.5;
 const KEYS: [(u8, f32, f32, u8); 3] = [(60, 0.0, 4.0, 100), (64, 0.0, 4.0, 90), (67, 1.0, 3.0, 110)];
 const LEVEL: f64 = 0.3;
-const ALIKE: f32 = 1e-5;
 
 fn above() -> Arp {
     Arp { on: true, style: Style::Up, rate: Division::Eighth, gate: 0.75, ..Arp::DEFAULT }
@@ -76,28 +75,25 @@ fn heard(project: &Project, what: &str) -> [Vec<f32>; 2] {
 }
 
 #[test]
-fn flat_on_a_middle_row_takes_the_rows_below_it_and_leaves_the_row_above_its_notes() {
-    let rack = vec![midi(above()), layer(0.0, 1.0, 200.0), midi(below()), layer(1.0, 0.0, 90.0), midi(third()), layer(0.5, 0.5, 150.0)];
+fn flat_on_a_middle_row_prints_the_row_above_with_it_in_place_and_leaves_the_row_below_arping() {
+    let rack = vec![midi(above()), midi(below()), midi(third()), layer(1.0, 0.0, 90.0)];
     let project = playing(rack.clone());
-    let printed = flatten::print(&project.tracks[0].clips, &sent_notes(&project, 0, MIDDLE));
+    let printed = flatten::print(&project.tracks[0].clips, &sent_notes(&project, 0, MIDDLE), project.limit());
     let mut app = open(&project, MIDDLE);
     press_flat(&mut app);
     let flat = remembered(&mut app);
-    assert_eq!(flat.tracks.len(), 2, "wanted the flattened row and the rows below it split onto a track of their own, got {} tracks", flat.tracks.len());
-    assert_eq!(unseeded(&flat.tracks[0].rack), rack[..MIDDLE].to_vec(), "wanted the first arp and its Core left on the first track");
-    assert_eq!(flat.tracks[0].clips, project.tracks[0].clips, "wanted the first track to keep the notes its own arp reads");
-    assert_eq!(unseeded(&flat.tracks[1].rack), vec![flattened(below()), layer(1.0, 0.0, 90.0), midi(third()), layer(0.5, 0.5, 150.0)], "wanted the flattened row with its arp off and its VEL at 127, its Core, and the MIDI row that heard it with its own Core on the new track");
-    assert_eq!(flat.tracks[1].clips, printed, "wanted the new track's clips to carry the flattened row's output");
-    let (got, wanted) = (heard(&flat, "the two tracks"), song_render(&project, end()));
-    let worst = worst_delta(&got[0], &wanted[0]).max(worst_delta(&got[1], &wanted[1]));
-    assert!(worst < ALIKE, "wanted the two tracks to sound as the rack did before FLAT within {ALIKE}, the Cores now summed across two tracks, got a worst delta of {worst}");
+    assert_eq!(flat.tracks.len(), 1, "wanted FLAT on a middle row to print in place on its own track, got {} tracks", flat.tracks.len());
+    let kept: Vec<Row> = [flattened(above()), flattened(below())].into_iter().chain(rack[MIDDLE + 1..].iter().copied()).collect();
+    assert_eq!(unseeded(&flat.tracks[0].rack), kept, "wanted the row and the row above feeding it each with its arp off and its VEL at 127, and the row below and the Core left as they were");
+    assert_eq!(flat.tracks[0].clips, printed, "wanted the track's clips to carry the middle row's output, the row above's arp printed with it");
+    assert_eq!(channels_apart(&heard(&flat, "the track"), &song_render(&project, end())), [None, None], "wanted the track to sound bit for bit as the rack did before FLAT, the row below arping the printed notes, got the left and right channels apart from these frames");
 }
 
 #[test]
 fn flat_on_row_zero_prints_in_place_and_keeps_every_row_below_it_on_the_track() {
-    let rack = vec![midi(above()), layer(0.0, 1.0, 200.0), midi(third()), layer(0.5, 0.5, 150.0), midi(below()), layer(1.0, 0.0, 90.0)];
+    let rack = vec![midi(above()), midi(third()), midi(below()), layer(1.0, 0.0, 90.0)];
     let project = playing(rack.clone());
-    let printed = flatten::print(&project.tracks[0].clips, &sent_notes(&project, 0, 0));
+    let printed = flatten::print(&project.tracks[0].clips, &sent_notes(&project, 0, 0), project.limit());
     let mut app = open(&project, 0);
     press_flat(&mut app);
     let flat = remembered(&mut app);
