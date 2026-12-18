@@ -240,7 +240,7 @@ fn the_view_buttons_turn_the_face_to_b_and_c_and_back_and_the_arp_waits_on_the_m
     let mut face = Face::new();
     let mut patch = Params::DEFAULT;
     let (x, y) = centre(0, 1);
-    assert!(patch.down(&mut face, x, y, BPM), "wanted the B button on the tab row to take the press");
+    assert!(patch.down(&mut face, x, y, BPM, &patch.clone()), "wanted the B button on the tab row to take the press");
     assert_eq!(face.page(), VIEW_B, "wanted the B button to turn the face to view B");
     assert_eq!(setting_at(&patch, &face, 1, 0), Some(("LFO 1", "TARGET")), "wanted LFO 1's target at the top of view B under the tab row");
     assert_eq!(setting_at(&patch, &face, 4, 5), Some(("ENV 2", "ATTACK")), "wanted ENV 2's attack at row 4, column 5, right of its delay");
@@ -248,14 +248,14 @@ fn the_view_buttons_turn_the_face_to_b_and_c_and_back_and_the_arp_waits_on_the_m
         assert_eq!(setting_at(&patch, &face, 7, column), Some((band, "STEP SHARE")), "wanted {band}'s step share at row 7, column {column} of view B");
     }
     let (cx, cy) = centre(0, 2);
-    assert!(patch.down(&mut face, cx, cy, BPM), "wanted the C button on the tab row to take the press");
+    assert!(patch.down(&mut face, cx, cy, BPM, &patch.clone()), "wanted the C button on the tab row to take the press");
     assert_eq!(face.page(), VIEW_C, "wanted the C button to turn the face to view C");
     assert_eq!(setting_at(&patch, &face, 2, 0), Some(("ANALOG", "DRIFT")), "wanted drift at the top of view C under its title");
     assert_eq!(setting_at(&patch, &face, 7, 14), Some(("ANALOG", "BYPASS")), "wanted view C's bypass switch at row 7, column 14");
     assert_eq!(setting_at(&MidiRow::DEFAULT, &Face::new(), 0, 0), None, "wanted the ARP title, no setting, first on the MIDI row's face");
     assert_eq!(setting_at(&MidiRow::DEFAULT, &Face::new(), 1, 0), Some(("ARP", "MODE")), "wanted the arp's mode under the ARP title on the MIDI row's face");
     let (ax, ay) = centre(0, 0);
-    assert!(patch.down(&mut face, ax, ay, BPM), "wanted the A button on the tab row to take the press");
+    assert!(patch.down(&mut face, ax, ay, BPM, &patch.clone()), "wanted the A button on the tab row to take the press");
     assert_eq!(face.page(), 0, "wanted the A button to turn the face back to view A");
     assert_eq!(setting_at(&patch, &face, 1, 0), Some(("OSC 1", "LEVEL")), "wanted osc 1's level back at the top of view A under the tab row");
 }

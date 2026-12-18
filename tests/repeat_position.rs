@@ -214,7 +214,7 @@ fn a_nudge_steps_one_slot_and_stops_at_either_end() {
     face.pick(cell(&slot));
     let mut steps = Vec::new();
     for direction in [1, 1, 1, -1, -1, -1, -1] {
-        slot.nudge(&mut face, direction, false, DEFAULT_BPM);
+        slot.nudge(&mut face, direction, false, DEFAULT_BPM, &slot.clone());
         steps.push((stored(&slot), shown(&slot)));
     }
     assert_eq!(steps, [(3, 3.0), (0, 4.0), (0, 4.0), (3, 3.0), (2, 2.0), (1, 1.0), (1, 1.0)], "wanted each nudge to move one slot, the top stored as the last slot, and neither end passed");
@@ -225,7 +225,7 @@ fn a_nudge_down_from_a_held_slot_steps_from_the_slot_shown() {
     let mut slot = row(set(Division::Bar, Division::Quarter, 6));
     let mut face = Face::new();
     face.pick(cell(&slot));
-    slot.nudge(&mut face, -1, false, DEFAULT_BPM);
+    slot.nudge(&mut face, -1, false, DEFAULT_BPM, &slot.clone());
     assert_eq!((stored(&slot), shown(&slot)), (3, 3.0), "wanted a nudge down from slot 6 of four, shown as 4, to land on slot 3");
 }
 
@@ -234,7 +234,7 @@ fn a_drag_lands_on_whole_slots_between_the_first_and_the_last() {
     let mut slot = row(set(Division::Bar, Division::Sixteenth, 5));
     let mut face = Face::new();
     let (x, y) = centre(slot.automated_rect(BAND, POSITION, View::default()).expect("wanted the POSITION cell on the face"));
-    slot.down(&mut face, x, y, DEFAULT_BPM);
+    slot.down(&mut face, x, y, DEFAULT_BPM, &slot.clone());
     let mut seen = Vec::new();
     for lift in 0..SPAN as i32 {
         slot.moved(&mut face, x, y - lift);

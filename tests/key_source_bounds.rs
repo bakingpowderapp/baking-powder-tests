@@ -128,10 +128,10 @@ fn a_saved_number_past_the_tracks_reopens_as_off_and_steps_into_its_list() {
     let mut face = picker_over(&NAMES, &slot);
     let reopened = source_of(&slot);
     assert_eq!(reopened, OFF, "wanted a saved number past the tracks to reopen as off, got {reopened}");
-    assert!(slot.nudge(&mut face, 1, false, DEFAULT_BPM), "wanted the picker to step on");
+    assert!(slot.nudge(&mut face, 1, false, DEFAULT_BPM, &slot.clone()), "wanted the picker to step on");
     let stepped = source_of(&slot);
     assert_eq!(stepped, FIRST_TRACK, "wanted a step on from off to land on the first track, got {stepped}");
-    assert!(slot.nudge(&mut face, -1, false, DEFAULT_BPM), "wanted the picker to step back");
+    assert!(slot.nudge(&mut face, -1, false, DEFAULT_BPM, &slot.clone()), "wanted the picker to step back");
     let back = source_of(&slot);
     assert_eq!(back, OFF, "wanted a step back from the first track to land on off, got {back}");
 }

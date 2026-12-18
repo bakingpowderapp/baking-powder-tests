@@ -77,7 +77,7 @@ fn third(slot: &Slot, named: (&str, &str), side: Third) -> (i32, i32) {
 }
 
 fn pressed(slot: &mut Slot, face: &mut Face, (x, y): (i32, i32)) -> bool {
-    let down = slot.down(face, x, y, DEFAULT_BPM);
+    let down = slot.down(face, x, y, DEFAULT_BPM, &slot.clone());
     slot.up(face, x, y);
     down
 }
@@ -94,7 +94,7 @@ fn a_press_on_a_dead_end_of_the_voice_strip_does_nothing_and_picks_nothing() {
         let mut slot = chorus(count);
         let mut face = Face::new();
         let at = third(&slot, VOICES, side);
-        assert!(!slot.down(&mut face, at.0, at.1, DEFAULT_BPM), "wanted a press on the {side:?} third of the voice strip at {count} voices refused");
+        assert!(!slot.down(&mut face, at.0, at.1, DEFAULT_BPM, &slot.clone()), "wanted a press on the {side:?} third of the voice strip at {count} voices refused");
         assert_eq!(voices(&slot), count, "wanted the voices left at {count}");
         assert_eq!(face.picked(), None, "wanted nothing picked by a refused press at {count} voices");
     }
@@ -120,7 +120,7 @@ fn a_press_past_the_last_division_with_sync_off_changes_neither_sync_nor_divisio
     let mut slot = free(last);
     let mut face = Face::new();
     let at = third(&slot, DIVISION, Third::Right);
-    assert!(!slot.down(&mut face, at.0, at.1, DEFAULT_BPM), "wanted a press past the last division refused");
+    assert!(!slot.down(&mut face, at.0, at.1, DEFAULT_BPM, &slot.clone()), "wanted a press past the last division refused");
     let after = chorus_of(&slot);
     assert_eq!((after.sync, after.division), (false, last), "wanted sync left off and the division left at {}", last.name());
     assert_eq!(face.picked(), None, "wanted nothing picked by the refused press");
@@ -135,13 +135,13 @@ fn a_press_past_the_last_division_with_sync_off_changes_neither_sync_nor_divisio
 fn a_nudge_past_eight_voices_leaves_eight_and_a_nudge_back_gives_seven() {
     let mut slot = chorus(EIGHT);
     let mut face = picked_on(&slot, VOICES);
-    slot.nudge(&mut face, 1, false, DEFAULT_BPM);
+    slot.nudge(&mut face, 1, false, DEFAULT_BPM, &slot.clone());
     assert_eq!(voices(&slot), EIGHT, "wanted a nudge up at {EIGHT} voices to leave {EIGHT}, never wrap to one");
-    assert!(slot.nudge(&mut face, -1, false, DEFAULT_BPM), "wanted a nudge down taken");
+    assert!(slot.nudge(&mut face, -1, false, DEFAULT_BPM, &slot.clone()), "wanted a nudge down taken");
     assert_eq!(voices(&slot), EIGHT - 1, "wanted a nudge down at {EIGHT} voices to give {}", EIGHT - 1);
     let mut slot = chorus(1);
     let mut face = picked_on(&slot, VOICES);
-    slot.nudge(&mut face, -1, false, DEFAULT_BPM);
+    slot.nudge(&mut face, -1, false, DEFAULT_BPM, &slot.clone());
     assert_eq!(voices(&slot), 1, "wanted a nudge down at one voice to leave one, never wrap to {EIGHT}");
 }
 
@@ -150,9 +150,9 @@ fn three_wheel_notches_up_from_six_voices_stop_at_eight() {
     let mut slot = chorus(6);
     let mut face = Face::new();
     let (x, y) = third(&slot, VOICES, Third::Right);
-    slot.wheel(&mut face, x, y, Turn::Notches(3), false, DEFAULT_BPM);
+    slot.wheel(&mut face, x, y, Turn::Notches(3), false, DEFAULT_BPM, &slot.clone());
     assert_eq!(voices(&slot), EIGHT, "wanted three notches up from 6 voices to stop at {EIGHT}");
-    slot.wheel(&mut face, x, y, Turn::Notches(-10), false, DEFAULT_BPM);
+    slot.wheel(&mut face, x, y, Turn::Notches(-10), false, DEFAULT_BPM, &slot.clone());
     assert_eq!(voices(&slot), 1, "wanted ten notches down from {EIGHT} voices to stop at one");
 }
 
@@ -178,9 +178,9 @@ fn a_nudge_up_from_the_last_offered_name_leaves_it_when_the_last_name_is_withhel
     face.name_list(NAMES.iter().map(|name| String::from(*name)).collect(), Some(WITHHELD));
     face.pick(source);
     let value = |slot: &Slot| slot.setting_of(source).map(|(_, _, value)| value);
-    slot.nudge(&mut face, 1, false, DEFAULT_BPM);
+    slot.nudge(&mut face, 1, false, DEFAULT_BPM, &slot.clone());
     assert_eq!(value(&slot), Some(LAST_OFFERED), "wanted a nudge up from {} to stay there, {} withheld and nothing wrapped", NAMES[2], NAMES[WITHHELD]);
-    assert!(slot.nudge(&mut face, -1, false, DEFAULT_BPM), "wanted a nudge down taken");
+    assert!(slot.nudge(&mut face, -1, false, DEFAULT_BPM, &slot.clone()), "wanted a nudge down taken");
     assert_eq!(value(&slot), Some(LAST_OFFERED - 1.0), "wanted a nudge down to step back to {}", NAMES[1]);
 }
 
@@ -189,10 +189,10 @@ fn a_nudge_up_on_a_synced_rate_at_its_top_speed_leaves_sync_on() {
     let fastest = *Division::ALL.last().expect("wanted divisions");
     let mut slot = synced(fastest);
     let mut face = picked_on(&slot, RATE);
-    slot.nudge(&mut face, 1, false, FAST_BPM);
+    slot.nudge(&mut face, 1, false, FAST_BPM, &slot.clone());
     let after = chorus_of(&slot);
     assert_eq!((after.sync, after.division), (true, fastest), "wanted a nudge up on a RATE synced past its top speed to leave sync on at {}", fastest.name());
-    assert!(slot.nudge(&mut face, -1, false, FAST_BPM), "wanted a nudge down taken");
+    assert!(slot.nudge(&mut face, -1, false, FAST_BPM, &slot.clone()), "wanted a nudge down taken");
     assert!(!chorus_of(&slot).sync, "wanted a nudge down to take RATE off sync, as any live turn of it does");
 }
 

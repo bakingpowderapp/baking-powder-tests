@@ -238,13 +238,13 @@ fn the_key_list_passes_over_the_gates_own_track_and_stops_at_its_ends() {
     face.pick(key_cell(&slot));
     let mut stepped = Vec::new();
     for _ in 0..NAMES.len() {
-        assert!(slot.nudge(&mut face, 1, false, DEFAULT_BPM), "wanted the key list to take a step on");
+        assert!(slot.nudge(&mut face, 1, false, DEFAULT_BPM, &slot.clone()), "wanted the key list to take a step on");
         stepped.push(shown_key(&slot));
     }
     assert_eq!(stepped, [(SOURCE + 1) as f64, (SPARE + 1) as f64, (SPARE + 1) as f64, (SPARE + 1) as f64], "wanted the steps to take the track above and the track below the gate's own, never its own, then stop at the last track rather than wrap round to off");
     let mut back = Vec::new();
     for _ in 0..NAMES.len() {
-        assert!(slot.nudge(&mut face, -1, false, DEFAULT_BPM), "wanted the key list to take a step back");
+        assert!(slot.nudge(&mut face, -1, false, DEFAULT_BPM, &slot.clone()), "wanted the key list to take a step back");
         back.push(shown_key(&slot));
     }
     assert_eq!(back, [(SOURCE + 1) as f64, 0.0, 0.0, 0.0], "wanted the steps back from the last track to pass over the gate's own to the first, then off, and stop there rather than wrap round to the last");
