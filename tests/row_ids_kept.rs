@@ -34,6 +34,7 @@ const REVERB: usize = 2;
 const DELAY: usize = 3;
 const FIRST_TWIN: usize = 2;
 const SECOND_TWIN: usize = 3;
+const SECOND_MIDI: usize = 1;
 const EQ: usize = 4;
 const WRITTEN_ID: &str = "zzzz";
 
@@ -609,19 +610,21 @@ fn rack_rows_keep_their_ids_through_bands_presets_and_flatten() {
 
     let mut project = song();
     project.tracks.truncate(1);
-    project.tracks[0].rack = vec![midi(Arp { on: true, ..Arp::DEFAULT }), seeded(0.21), midi(Arp { on: true, ..Arp::DEFAULT }), seeded(0.22), wet(Kind::Reverb, 0.31), wet(Kind::Delay, 0.32)];
+    project.tracks[0].rack = vec![midi(Arp { on: true, ..Arp::DEFAULT }), midi(Arp { on: true, ..Arp::DEFAULT }), seeded(0.21), wet(Kind::Reverb, 0.31), wet(Kind::Delay, 0.32)];
     project.identify();
-    let (mut app, _) = resumed(&project, None, 2);
+    let (mut app, _) = resumed(&project, None, SECOND_MIDI);
     let mut watch = Watch::new(&mut app);
-    let moved = vec![watch.id_at(0, 2), watch.id_at(0, 3)];
+    let printed = watch.host_ids(0);
     let face = face_rect(&painted(&mut app));
     let (x, y) = (face.x + FLAT_BUTTON.0 * PITCH + CELL / 2, face.y + (READOUT_ROWS + FLAT_BUTTON.1) * PITCH + CELL / 2);
     click(&mut app, (x, y));
     watch.after(&mut app, "FLATTEN on the second MIDI row");
-    if watch.hosts().iter().filter(|host| host.starts_with("track")).count() != 2 {
-        watch.fault(String::from("wanted FLATTEN to split the second MIDI row onto a track of its own"));
+    let arp_off = watch.last.iter().any(|seen| seen.at == SECOND_MIDI && matches!(seen.row, Row::Midi(row) if !row.arp.on));
+    if watch.hosts().iter().filter(|host| host.starts_with("track")).count() != 1 || !arp_off {
+        watch.fault(String::from("wanted FLATTEN to print the second MIDI row in place, its arp off, on its own track"));
     }
-    watch.holds("the MIDI row and Core FLATTEN moved", &moved);
+    let kept = watch.host_ids(0);
+    watch.kept("the rack FLATTEN printed in place", &printed.join(" "), &kept.join(" "));
     step(&mut app, false);
     watch.after(&mut app, "FLATTEN undone");
     step(&mut app, true);
