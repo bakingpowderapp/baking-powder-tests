@@ -305,13 +305,13 @@ fn a_midi_row_added_from_the_add_box_lands_first_in_the_bus_that_is_showing() {
     add(&mut app, "midi");
     assert_eq!(labels(&remembered(&mut app).tracks[0].rack), [MidiRow::LABEL, MidiRow::LABEL, "Core", Kind::Reverb.label()], "wanted the new MIDI row first in bus 1, above its Core");
     add(&mut app, "delay");
-    assert_eq!(labels(&remembered(&mut app).tracks[0].rack), [MidiRow::LABEL, MidiRow::LABEL, "Core", Kind::Reverb.label(), Kind::Delay.label()], "wanted a new effect at the foot of bus 1, where it always landed");
+    assert_eq!(labels(&remembered(&mut app).tracks[0].rack), [MidiRow::LABEL, MidiRow::LABEL, "Core", Kind::Reverb.label(), Kind::DelayN.label()], "wanted a new effect at the foot of bus 1, where it always landed");
     let at = second_tab(&mut app);
     click(&mut app, at);
     add(&mut app, "core");
     add(&mut app, "midi");
     let rack = remembered(&mut app).tracks[0].rack.clone();
-    assert_eq!(labels(&rack), [MidiRow::LABEL, MidiRow::LABEL, "Core", Kind::Reverb.label(), Kind::Delay.label(), "Bus", MidiRow::LABEL, "Core"], "wanted the Core added under tab 2 on bus 2 and the MIDI row added after it first in bus 2, above that Core");
+    assert_eq!(labels(&rack), [MidiRow::LABEL, MidiRow::LABEL, "Core", Kind::Reverb.label(), Kind::DelayN.label(), "Bus", MidiRow::LABEL, "Core"], "wanted the Core added under tab 2 on bus 2 and the MIDI row added after it first in bus 2, above that Core");
 }
 
 #[test]
