@@ -22,6 +22,7 @@ const SETTLED: usize = 12_000;
 const CREST: f32 = 0.5;
 const CLOSE: f32 = 1e-6;
 const WARMING: usize = 64;
+const MUTE: usize = 64;
 const EFFECT_ROW: usize = 2;
 
 struct Session {
@@ -113,6 +114,10 @@ fn raised(at: usize) -> f32 {
     } else {
         (0.5 - 0.5 * (PI * at as f64 / FADE as f64).cos()) as f32
     }
+}
+
+fn spliced(k: usize) -> f32 {
+    if k >= MUTE { 0.0 } else { (0.5 + 0.5 * (PI * k as f64 / MUTE as f64).cos()) as f32 }
 }
 
 fn steepest(samples: &[f32]) -> f32 {
@@ -245,10 +250,36 @@ fn a_bypassed_row_whose_latency_changes_settles_to_its_input_late_by_the_new_lat
 }
 
 #[test]
-fn a_bypassed_row_whose_latency_changes_moves_its_input_without_a_jump_steeper_than_the_sine() {
+fn a_bypassed_row_whose_latency_changes_falls_silent_over_the_hosts_64_frame_mute_rises_on_its_input_then_crossfades_it_late_by_the_new_latency() {
     let plain = bypassed(&song(vec![utility(false, false)]), true);
-    let changed = heard(&plain, &[(CHANGE, &limited(&plain))]);
-    assert_no_click(&changed[0], CHANGE, CHANGE + SETTLED, "a bypassed Utility given LIMIT");
+    let late = limited(&plain);
+    let latency = latency_of(&late);
+    assert!(latency > MUTE, "wanted the new latency longer than the mute's rise, got {latency}");
+    let (before, steady, changed) = (heard(&plain, &[]), heard(&late, &[]), heard(&plain, &[(CHANGE, &late)]));
+    let (filled, settled) = (CHANGE + MUTE + latency, CHANGE + MUTE + latency + FADE - 1);
+    for channel in 0..2 {
+        let (dry, got) = (&before[channel], &changed[channel]);
+        assert_until(got, dry, CHANGE, "before the bypassed row takes a latency");
+        let off = (0..MUTE).map(|k| (got[CHANGE + k] - dry[CHANGE + k] * spliced(k)).abs()).fold(0.0f32, f32::max);
+        assert!(off <= CLOSE, "wanted the input to fall over the mute's 64 frames of raised cosine, got {off} off");
+        assert!(got[CHANGE + MUTE] == 0.0, "wanted the mute's bottom, the new timing's first frame, silent, got {}", got[CHANGE + MUTE]);
+        let off = (0..MUTE).map(|k| (got[CHANGE + MUTE + k] - dry[CHANGE + MUTE + k] * (1.0 - spliced(k))).abs()).fold(0.0f32, f32::max);
+        assert!(off <= CLOSE, "wanted the input at its own time, never early, late or twice, to rise over the mute's 64 frames, got {off} off");
+        let early = (CHANGE + 2 * MUTE..filled).find(|&frame| got[frame] != dry[frame]);
+        assert!(early.is_none(), "wanted the input undelayed while the bypass line fills its {latency} frames, first apart at frame {early:?}");
+        let off = (filled..settled).map(|frame| (got[frame] - (dry[frame] + raised(frame - filled + 1) * (dry[frame - latency] - dry[frame]))).abs()).fold(0.0f32, f32::max);
+        assert!(off <= CLOSE, "wanted the undelayed input to crossfade to the input {latency} frames late over 960 frames of raised cosine, got {off} off");
+        assert_same_from(got, &steady[channel], settled, "after the crossfade, a row bypassed with the new latency from the start");
+    }
+    let out = &changed[0];
+    let crest = out[CHANGE].abs() / peak_of(&out[CHANGE - WINDOW..CHANGE]);
+    assert!(crest > CREST, "wanted the mute to begin near a crest of the sine, where a step would show, got {crest:.3} of its peak");
+    let peak = peak_of(&out[CHANGE - WINDOW..CHANGE]).max(peak_of(&out[settled..settled + WINDOW]));
+    let sine = steepest(&out[CHANGE - WINDOW..CHANGE]).max(steepest(&out[settled..settled + WINDOW]));
+    let turn = (0..MUTE).map(|k| spliced(k) - spliced(k + 1)).fold(0.0f32, f32::max);
+    let bound = sine + peak * turn;
+    let (across, at) = (CHANGE - 1..settled).map(|frame| ((out[frame + 1] - out[frame]).abs(), frame + 1)).fold((0.0f32, CHANGE), |most, next| if next.0 > most.0 { next } else { most });
+    assert!(across <= bound, "wanted no jump beyond what the mute's fade makes on the sine, its steepest {sine} plus its peak {peak} times the fade's steepest step {turn}, {bound}, got {across} at frame {at}");
 }
 
 #[test]
@@ -268,3 +299,4 @@ fn a_bypassed_keyed_row_keeps_its_key_track_first_and_the_songs_timing() {
     assert_eq!(order(&off), order(&project), "wanted the bypassed keyed row to keep its key's track first");
     assert_eq!(Timing::of(&off, SAMPLE_RATE), Timing::of(&project, SAMPLE_RATE), "wanted bypassing the keyed row to move no line of the song's timing");
 }
+
