@@ -2,7 +2,7 @@ use bp::app::App;
 use bp::division::Division;
 use bp::fx::params::{ChorusN, FlangerN, PhaserNStage};
 use bp::fx::{Beat, Clock, Effect, Kind, Params, Slot};
-use bp::json;
+use bp::json::{self, Json};
 use bp::project::{Project, Row, Track};
 use std::f64::consts::TAU;
 use support::{BLOCK, SAMPLE_RATE, call, fixed_ids, one_stage};
@@ -15,11 +15,15 @@ const SLOW_HZ: f64 = 0.1;
 const FAST_HZ: f64 = 5.0;
 const WRITTEN_HZ: f64 = 2.0;
 const UNHEARD: &str = "Kept, but not heard:";
-const SQUARES: [(&str, &str); 3] = [("chorus-n", "tracks/0/rack/2"), ("flanger-n", "tracks/0/rack/2"), ("phaser-n", "tracks/0/rack/2/bands/0")];
+const SQUARES: [(&str, &str, &str); 3] = [
+    ("chorus-n", r#"{"kind":"chorus-n"}"#, "tracks/0/rack/2"),
+    ("flanger-n", r#"{"kind":"flanger-n"}"#, "tracks/0/rack/2"),
+    ("phaser-n", r#"{"kind":"phaser-n","bands":[{"feedback":0.31}]}"#, "tracks/0/rack/2/bands/0"),
+];
 
 type Stereo = [Vec<f32>; 2];
 
-fn opened(kind: &str) -> App {
+fn opened(row: &str) -> App {
     let mut project = Project::new();
     project.tracks.clear();
     project.add_track_outside(0, Track { name: String::from("one"), ..Track::blank() });
@@ -27,7 +31,7 @@ fn opened(kind: &str) -> App {
     let mut app = App::new();
     assert!(app.resume(&text), "wanted the session to resume");
     app.take_requests();
-    written(&mut app, "tracks/0/rack/end", &format!(r#"{{"kind":"{kind}"}}"#));
+    written(&mut app, "tracks/0/rack/end", row);
     app
 }
 
@@ -41,7 +45,9 @@ fn written(app: &mut App, path: &str, value: &str) -> String {
 fn read(app: &mut App, path: &str) -> String {
     let reply = call(app, "read", &format!(r#"{{"path":"{path}"}}"#));
     assert!(!reply.failed, "wanted {path} read, got {}", reply.text);
-    json::parse(&reply.text).unwrap_or_else(|| panic!("wanted {path} read as JSON, got {}", reply.text)).write_at(0)
+    let read = json::parse(&reply.text).unwrap_or_else(|| panic!("wanted {path} read as JSON, got {}", reply.text));
+    let unstored = read.get("stored").and_then(Json::as_bool) == Some(false);
+    if unstored { read.get("default").unwrap_or_else(|| panic!("wanted {path}'s default named, got {}", reply.text)).write_at(0) } else { read.write_at(0) }
 }
 
 fn unheard(reply: &str) -> Vec<&str> {
@@ -80,8 +86,8 @@ fn same(a: &Stereo, b: &Stereo) -> bool {
 
 #[test]
 fn sync_and_division_round_trip_through_a_write_and_a_save() {
-    for (kind, at) in SQUARES {
-        let mut app = opened(kind);
+    for (kind, row, at) in SQUARES {
+        let mut app = opened(row);
         assert_eq!((read(&mut app, &format!("{at}/sync")), read(&mut app, &format!("{at}/division"))), (String::from("false"), String::from("\"1/4\"")), "wanted a fresh {kind} free running, its division 1/4");
         written(&mut app, &format!("{at}/sync"), "true");
         written(&mut app, &format!("{at}/division"), "\"1/8\"");
@@ -97,8 +103,8 @@ fn sync_and_division_round_trip_through_a_write_and_a_save() {
 
 #[test]
 fn rate_hz_written_while_synced_is_kept_but_not_heard() {
-    for (kind, at) in SQUARES {
-        let mut app = opened(kind);
+    for (kind, row, at) in SQUARES {
+        let mut app = opened(row);
         let free = written(&mut app, &format!("{at}/rateHz"), &WRITTEN_HZ.to_string());
         assert!(!names(&unheard(&free), &format!("{at}/rateHz"), ""), "wanted rateHz written to a free running {kind} heard, got {free}");
         let division = written(&mut app, &format!("{at}/division"), "\"1/8\"");
