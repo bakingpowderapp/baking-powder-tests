@@ -1,7 +1,7 @@
 use bp::division::Division;
 use bp::fx::params::Repeat;
 use support::FRAMES_PER_BEAT;
-use support::repeat::{Deck, SETTLED, at, dry_off, pass_off, ramp, steady};
+use support::repeat::{A_FRAME, CROSSFADE, Deck, SETTLED, at, dry_off, heard, pass_off, ramp, steady};
 
 const BEATS: f64 = 8.0;
 const SIXTEENTH: f64 = 0.25;
@@ -11,6 +11,7 @@ const SLOW_BPM: f64 = 90.0;
 const SLOW_BEAT: usize = 32_000;
 const NEAR: f32 = 0.01;
 const JUST_INSIDE: f64 = 100.0 / FRAMES_PER_BEAT;
+const ON_THE_LINE: f32 = 1e-6;
 
 #[test]
 fn stopped_the_input_passes_untouched() {
@@ -114,18 +115,20 @@ fn a_loop_that_wraps_at_a_rolls_end_comes_back_dry() {
 }
 
 #[test]
-fn a_restart_opens_the_dry_at_once() {
+fn a_restart_while_playing_ramps_the_muted_dry_back_over_the_crossfade() {
     let mut deck = Deck::new(Repeat::DEFAULT);
     deck.play(&steady(MID_ROLL, 0.0));
     deck.restart();
     deck.seek(0.0);
     let input = steady(1.0, LEVEL);
     let out = deck.play(&input);
-    assert!(out == input, "wanted a play begun while a roll of silence was still in flight to pass the input at full level from its first frame, got {:e} on frame 0 and {:e} on frame 72", out[0], out[72]);
+    let wrong = (0..CROSSFADE).find(|&frame| (out[frame] - LEVEL * frame as f32 / CROSSFADE as f32).abs() > ON_THE_LINE);
+    assert!(wrong.is_none(), "wanted a play begun while a roll of silence was still in flight to lift the dry it muted from silence in a straight line over the {CROSSFADE}-frame crossfade, got {:e} on frame {wrong:?}", wrong.map_or(0.0, |frame| out[frame]));
+    assert!(out[SETTLED..] == input[SETTLED..], "wanted the input at full level once the crossfade is over");
 }
 
 #[test]
-fn a_restart_fades_the_repeat_out_under_the_new_play() {
+fn a_restart_crossfades_the_repeat_out_into_the_new_play() {
     let input = ramp(BEATS);
     let mut deck = Deck::new(Repeat::DEFAULT);
     let split = at(MID_ROLL);
@@ -134,8 +137,14 @@ fn a_restart_fades_the_repeat_out_under_the_new_play() {
     deck.seek(0.0);
     let rest = &input[split..split + at(1.0)];
     let out = deck.play(rest);
-    assert!(out[1..SETTLED].iter().zip(&rest[1..SETTLED]).all(|(out, dry)| out >= dry), "wanted the dry whole from the first frame with the old repeat fading on top of it");
-    assert!(out[1] > rest[1], "wanted the old repeat still sounding on the frame after a restart, fading rather than cut");
+    let repeat = |frame: usize| (split + frame - at(3.5) + at(3.0)) as f64;
+    let wanted = |frame: usize| {
+        let share = frame as f64 / CROSSFADE as f64;
+        (split + frame) as f64 * share + repeat(frame) * (1.0 - share)
+    };
+    let wrong = (0..CROSSFADE).find(|&frame| (heard(out[frame]) - wanted(frame)).abs() > A_FRAME);
+    assert!(wrong.is_none(), "wanted the old repeat, still playing its pass from frame {}, to fade out in a straight line over the {CROSSFADE}-frame crossfade as the dry it muted rises in its place, got frame {:.1} heard on frame {wrong:?} against {:.1}", repeat(0), wrong.map_or(0.0, |frame| heard(out[frame])), wrong.map_or(0.0, wanted));
+    assert!(heard(out[1]) < heard(rest[1]) - at(0.25) as f64, "wanted the old repeat still the most of what sounds on the frame after a restart, fading rather than cut");
     assert!(out[SETTLED..] == rest[SETTLED..], "wanted only the dry once the old repeat has faded");
 }
 
