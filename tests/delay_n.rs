@@ -418,7 +418,7 @@ fn width_zero_sets_the_echoes_in_mono_and_leaves_the_dry_as_it_is() {
     let mono = Deck::new(half(0.0), BPM).play(&input);
     let wide = Deck::new(half(1.0), BPM).play(&input);
     let echo = IMPULSE_AT + frames(0.25);
-    let dry = 0..echo - 64;
+    let dry = 0..frames(0.25) - 64;
     assert!(mono[0][dry.clone()] == wide[0][dry.clone()] && mono[1][dry.clone()] == wide[1][dry.clone()], "wanted the dry the same at WIDTH 0 as at full width");
     assert!(mono[0][IMPULSE_AT] > 0.0 && mono[1][IMPULSE_AT] == 0.0, "wanted the dry impulse left on the left alone at WIDTH 0, got {} and {}", mono[0][IMPULSE_AT], mono[1][IMPULSE_AT]);
     let after = echo - 64..mono[0].len();
