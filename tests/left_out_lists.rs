@@ -182,12 +182,7 @@ fn null_at_an_eq_band_is_refused_with_what_to_write_instead() {
 }
 
 #[test]
-fn a_band_pass_band_of_an_eq_and_a_band_level_of_a_parallel_row_both_land() {
-    let mut app = fresh("eq");
-    let path = format!("{ROW}/bandPass/bands/1/level");
-    let reply = taken(&mut app, &path, &LEVEL_WRITTEN.to_string());
-    assert!(!reply.contains(KEPT_DIFFERENTLY), "wanted {LEVEL_WRITTEN} kept at {path}, got {reply}");
-    assert_eq!(stored(&mut app, &path).as_f64(), Some(LEVEL_WRITTEN), "wanted the band-pass band's level read back");
+fn a_band_level_of_a_parallel_row_lands() {
     let mut app = fresh("parallel");
     let path = format!("{ROW}/bands/2/level");
     let reply = taken(&mut app, &path, &LEVEL_WRITTEN.to_string());

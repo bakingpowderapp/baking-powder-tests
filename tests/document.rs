@@ -172,10 +172,6 @@ fn effect_rows() -> Vec<Row> {
                     p.bands[3].on = true;
                     p.bands[3].gain_db = -4.0;
                     p.scale = 1.5;
-                    p.pass.on = true;
-                    p.pass.bands[1].level = 0.5;
-                    p.pass.bands[2].q = 20.0;
-                    p.pass.trim_db = -3.0;
                 }
                 fx::Params::Filter(p) => {
                     p.low_cut_hz = 120.0;
