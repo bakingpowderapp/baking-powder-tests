@@ -1,6 +1,7 @@
 use bp::arp::Arp;
 use bp::audio::{Analyses, Audio, Cause, Export, Renderer, TRIP_DB, Tail, Trip};
-use bp::fx::{Beat, Clock, Effect, Slot};
+use bp::fx::params::{FlangerN, RATE_MIN_HZ};
+use bp::fx::{Beat, Clock, Effect, Kind, Params, Slot};
 use bp::json;
 use bp::project::{Clip, DEFAULT_BPM, Host, Project, Row, TICKS_PER_BEAT, Track, VELOCITY};
 use bp::wav::{Depth, Wave};
@@ -43,6 +44,7 @@ const TONE_NAME: &str = "tone.wav";
 const TONE_SECONDS: f64 = 0.5;
 const OVERFLOWING_ROWS: usize = 33;
 const LOUDEST_UTILITY_DB: f32 = 24.0;
+const SWELL_SECONDS: f64 = 6.0;
 const TRACK: Host = Host::Track(0);
 const RETURN: Host = Host::Send(0);
 const HOSTS: [Host; 3] = [TRACK, RETURN, Host::Master];
@@ -394,4 +396,30 @@ fn a_row_putting_out_a_non_finite_sample_trips_the_fuse_as_broken_and_the_next_p
     assert!(broken(tripped), "wanted a track row putting out a non-finite sample, its track's gain at zero so no level reaches the hard clip, to trip the fuse as broken and name the track, got {tripped:?}");
     assert!(broken(retripped), "wanted the next play to give every row a fresh unit and arm the fuse again, so the same rows trip it as broken once more, got {retripped:?}");
     assert!(!delivered && broken(exported), "wanted the export refused and tripped as broken by the track, got delivered {delivered} and {exported:?}");
+}
+
+fn swelling() -> Row {
+    let flanger = FlangerN { feedback: 1.0, depth: 1.0, rate_hz: RATE_MIN_HZ, center_ms: FlangerN::MAX_CENTER_MS, spread: 1.0, ..FlangerN::DEFAULT };
+    Row::Effect(Slot { params: Params::FlangerN(flanger), ..Slot::new(Kind::FlangerN) })
+}
+
+#[test]
+fn a_flanger_n_swelling_at_full_feedback_once_its_input_has_gone_trips_the_fuse_and_falls_silent() {
+    let waves = [burst()];
+    let frames = (SWELL_SECONDS * SAMPLE_RATE) as usize;
+    let gone = (f64::from(LEAD_BEATS) * FRAMES_PER_BEAT + BURST_SECONDS * SAMPLE_RATE).ceil() as usize;
+    let (input, _) = live(&clipped(BURST_NAME, &[], &[]), &waves, frames);
+    let alone = through(swelling(), &input);
+    let during_db = db(loudest(&[alone[0][..gone].to_vec(), alone[1][..gone].to_vec()]));
+    let after_db = db(loudest(&[alone[0][gone..].to_vec(), alone[1][gone..].to_vec()]));
+    assert!(during_db < TRIP_DB && after_db > TRIP_DB, "wanted Flanger N at feedback 1, depth 1, its slowest rate, its longest centre and full spread, run through Effect on its own, under the fuse's +{TRIP_DB} dB while a full-scale {BURST_SECONDS} s burst plays and past it once the burst is gone, got {during_db:+.1} and {after_db:+.1} dBFS");
+    let (heard, trip) = live(&clipped(BURST_NAME, &[swelling()], &[]), &waves, frames);
+    let gone_beat = gone as f64 / FRAMES_PER_BEAT;
+    let beat = match trip {
+        Some(Trip { host: TRACK, cause: Cause::Level(level), beat: Some(beat) }) if level > gain(TRIP_DB) && beat > gone_beat => beat,
+        other => panic!("wanted the swelling Flanger N on a track to trip the fuse with its level past +{TRIP_DB} dB after beat {gone_beat:.3}, when its input has gone, naming the track, got {other:?}"),
+    };
+    let top = loudest(&heard);
+    assert!(top <= 1.0, "wanted the output held under the hard clip while the Flanger N swells, got a peak of {top}");
+    assert_eq!(faded_after(&heard, beat), None, "wanted the output silent {FUSE_FADE_SECONDS} s after the fuse tripped at beat {beat:.3}");
 }
