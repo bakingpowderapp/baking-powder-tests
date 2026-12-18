@@ -22,6 +22,7 @@ const LAST_OFFERED: f64 = 2.0;
 const OCTAVE_REACH: i64 = 2;
 const PRESSES: usize = 3;
 const OCTAVE: &str = "palette/0/octaveShift";
+const FIRST_COLUMN: &str = r#"{"degree":1,"inversion":1}"#;
 
 #[derive(Clone, Copy, Debug)]
 enum Third {
@@ -235,6 +236,8 @@ fn the_palettes_plus_octave_pill_steps_one_octave_a_press_and_stops_at_plus_two(
     let session = format!("{{\"project\":{},\"keyboard\":false,\"palette\":true}}", Project::new().to_json().write());
     let mut app = App::new();
     assert!(app.resume(&session), "wanted the session to resume");
+    let entry = call(&mut app, "write", &format!(r#"{{"path":"palette","value":[{FIRST_COLUMN}]}}"#));
+    assert!(!entry.failed, "wanted the first column's palette entry written, got {}", entry.text);
     app.draw(WIDTH, HEIGHT);
     let pill = plus_octave_pill(&mut app);
     let (x, y) = (pill.x + pill.w / 2, pill.y + pill.h / 2);
