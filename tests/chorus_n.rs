@@ -37,6 +37,7 @@ const NOISE_LEVEL: f64 = 0.5;
 const SPACED: f64 = 1.0;
 const ROW: &str = "tracks/0/rack/2";
 const UNHEARD: &str = "Kept, but not heard:";
+const NEW_DEFAULTS: [(&str, &str); 7] = [("sync", "false"), ("division", "\"1/4\""), ("shape", "\"triangle\""), ("voices", "1"), ("spacing", "0"), ("lowCutSlopeDb", "\"12\""), ("highCutSlopeDb", "\"12\"")];
 const WRITTEN_VOICES: [(f64, f64); 7] = [(1.0, 1.0), (3.6, 4.0), (2.4, 2.0), (8.0, 8.0), (0.0, 1.0), (12.0, 8.0), (-2.0, 1.0)];
 
 type Stereo = [Vec<f32>; 2];
@@ -255,9 +256,8 @@ fn a_chorus_n_added_by_kind_holds_every_new_setting_at_its_default() {
     let reply = call(&mut app, "write", &format!(r#"{{"path":"{ROW}","value":{{"kind":"chorus-n"}}}}"#));
     assert!(!reply.failed, "wanted a chorus-n written by kind alone, got {}", reply.text);
     let row = read(&mut app, ROW);
-    let keys: Vec<&str> = match &row {
-        Json::Object(fields) => fields.iter().map(|(key, _)| key.as_str()).collect(),
-        _ => Vec::new(),
-    };
-    assert_eq!(keys, ["id", "kind"], "wanted a chorus-n by kind alone read with no setting off its default, got {}", row.write());
+    for (key, wanted) in NEW_DEFAULTS {
+        let got = row.get(key).map(Json::write);
+        assert_eq!(got.as_deref(), Some(wanted), "wanted a chorus-n written by kind alone to read {key} as {wanted}, got {}", row.write());
+    }
 }
