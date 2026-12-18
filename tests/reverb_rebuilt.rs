@@ -1,6 +1,7 @@
+use bp::dsp::filter::Filter;
 use bp::face::{Face, Faced, PITCH, READOUT_ROWS};
 use bp::fx::params::reverb::PARAMS;
-use bp::fx::params::{Filter, Reverb, Tank};
+use bp::fx::params::{Reverb, Tank};
 use bp::fx::{Beat, Clock, Effect, Kind, Params, Slot};
 use bp::app::{App, Event};
 use bp::arp::Arp;

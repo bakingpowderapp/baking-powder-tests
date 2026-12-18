@@ -1,8 +1,9 @@
 use bp::division::Division;
+use bp::dsp::filter::Filter;
 use bp::face::{Faced, View};
 use bp::fx::params::bands::{Band, Bands};
 use bp::fx::params::chorus::{LineFilter, WetFilter};
-use bp::fx::params::{ChorusMode, ChorusShape, ChorusStage, Filter, Pass, Slope};
+use bp::fx::params::{ChorusMode, ChorusShape, ChorusStage, Pass, Slope};
 use bp::fx::{Beat, Clock, Effect, Kind, Params, Slot};
 use bp::json::{self, Json};
 use bp::project::Row;
