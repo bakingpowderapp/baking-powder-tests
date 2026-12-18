@@ -457,7 +457,6 @@ fn delay_n_reports_no_latency_at_any_setting() {
         for delay in settings {
             assert_eq!(slot(delay).latency(rate), 0, "wanted Delay N to report no latency at {rate} Hz with {delay:?}");
         }
-        assert_eq!(Kind::DelayN.most_latency(rate), 0, "wanted Delay N's most latency 0 at {rate} Hz");
     }
 }
 

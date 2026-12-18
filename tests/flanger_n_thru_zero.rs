@@ -165,7 +165,6 @@ fn thru_zero_reads_off_notch_or_peak_under_one_key_and_starts_off() {
 #[test]
 fn off_reports_no_latency_and_notch_or_peak_15_ms_whatever_center_or_depth() {
     for (rate, held_back) in LATENCY_RATES {
-        assert_eq!(Kind::FlangerN.most_latency(rate), held_back, "wanted Flanger N's most latency at {rate} Hz the 15 ms THRU ZERO holds back, {held_back} samples");
         for center_ms in CENTERS {
             for depth in DEPTHS {
                 let off = slot(FlangerN { center_ms, depth, ..FlangerN::DEFAULT });

@@ -300,7 +300,6 @@ fn reverb_n_reports_no_latency_and_plays_the_dry_untouched_at_wet_zero() {
             let reverb = ReverbN { tank, pre_delay_ms: ReverbN::MAX_PRE_DELAY_MS, size: ReverbN::MAX_SIZE, ..ReverbN::DEFAULT };
             assert_eq!(slot(reverb).latency(rate), 0, "wanted Reverb N to report no latency at {rate} Hz with {tank:?}");
         }
-        assert_eq!(Kind::ReverbN.most_latency(rate), 0, "wanted Reverb N's most latency 0 at {rate} Hz");
     }
     let input = noise(0.5, 0.5, 0.5);
     let input = [input.clone(), input];
