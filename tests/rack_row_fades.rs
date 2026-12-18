@@ -222,17 +222,35 @@ fn an_effect_row_added_while_playing_fades_in_from_its_input_over_960_frames() {
 }
 
 #[test]
-fn an_effect_row_moved_while_playing_fades_out_where_it_was_and_in_where_it_lands_then_plays_as_placed() {
+fn an_effect_row_moved_while_playing_fades_out_where_it_was_and_in_where_it_lands_in_series_never_louder_or_steeper_than_two_partial_passes_then_plays_as_placed() {
     let before = one(vec![utility(BOOST_DB), clipper()]);
     let after = edited(&before, |rack| rack.swap(EFFECT, EFFECT + 1));
-    let (first, placed, moved) = (heard(&before, &[]), heard(&after, &[]), heard(&before, &[(CHANGE, &after)]));
+    let (dry, first, placed, moved) = (heard(&one(Vec::new()), &[]), heard(&before, &[]), heard(&after, &[]), heard(&before, &[(CHANGE, &after)]));
     let loudness = |out: &[f32]| peak_of(&out[CHANGE - WINDOW..CHANGE]);
     assert!(loudness(&placed[0]) > 1.5 * loudness(&first[0]), "wanted the boost after the clipper louder than the boost into it, got peaks {} and {}", loudness(&placed[0]), loudness(&first[0]));
+    let crest = moved[0][CHANGE].abs() / loudness(&moved[0]);
+    assert!(crest > CREST, "wanted the move to begin near a crest of the sine, where a hard switch would show, got {crest:.3} of its peak");
+    let boost = 10f64.powf(BOOST_DB / 20.0) as f32 - 1.0;
+    let passes = |frame: usize| if frame == 0 { (1.0 + boost, 1.0) } else { (1.0 + falling(frame - 1) * boost, 1.0 + rising(frame - 1) * boost) };
+    let (sine, peak) = (steepest(&dry[0][CHANGE - WINDOW..CHANGE]), loudness(&dry[0]));
     for channel in 0..2 {
-        assert_until(&moved[channel], &first[channel], CHANGE, "before the move");
-        assert_same_from(&moved[channel], &placed[channel], CHANGE + FADE, "after the move's fades, the rack as placed from the start");
+        let (x, z) = (&dry[channel], &moved[channel]);
+        assert_until(z, &first[channel], CHANGE, "before the move");
+        for frame in 0..FADE {
+            let (leaving, landing) = passes(frame + 1);
+            let at = CHANGE + frame;
+            let most = leaving * landing * x[at].abs();
+            assert!(z[at].abs() <= most + CLOSE, "wanted the moved row's two partial passes to bound the level at frame {at}, at most {leaving} times {landing} the input, {most}, got {}", z[at].abs());
+        }
+        for frame in 0..FADE {
+            let ((was_leaving, was_landing), (leaving, landing)) = (passes(frame), passes(frame + 1));
+            let bound = leaving * landing * sine + peak * (landing * (leaving - was_leaving).abs() + was_leaving * (landing - was_landing).abs());
+            let at = CHANGE + frame;
+            let jump = (z[at] - z[at - 1]).abs();
+            assert!(jump <= bound + CLOSE, "wanted no jump at frame {at} beyond the sine's steepest {sine} at the two passes' level {}, plus its peak {peak} times their change, {bound}, got {jump}", leaving * landing);
+        }
+        assert_same_from(z, &placed[channel], CHANGE + FADE, "after the move's fades, the rack as placed from the start");
     }
-    assert_no_click(&moved[0], CHANGE, CHANGE + FADE, "a +6 dB Utility moved past a clipper");
 }
 
 #[test]
@@ -346,3 +364,4 @@ fn a_core_solo_with_effects_off_lifted_while_playing_fades_back_and_settles_as_o
     }
     assert_no_click(&changed[0], CHANGE, CHANGE + FADE + BLOCK, "the first Core's solo with effects off lifted");
 }
+
