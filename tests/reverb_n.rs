@@ -37,6 +37,7 @@ const TANKS: [ReverbNTank; 2] = [ReverbNTank::Plate, ReverbNTank::Hall];
 const MID_HZ: f64 = 1000.0;
 const OCTAVE_Q: f64 = std::f64::consts::SQRT_2;
 const THIRD_OCTAVE_Q: f64 = 4.318;
+const TWELFTH_OCTAVE_Q: f64 = 17.3;
 const EARLY: (f64, f64) = (-5.0, -35.0);
 const LATE: (f64, f64) = (-35.0, -65.0);
 const DECAY_WITHIN: f64 = 0.05;
@@ -271,7 +272,7 @@ fn size_leaves_the_decay_time_where_decay_sets_it() {
 fn damp_halves_the_decay_at_its_frequency_and_shortens_it_above() {
     for tank in TANKS {
         let damped = ReverbN { tank, decay_s: DAMPED_DECAY_S, damping_hz: DAMP_HZ, ..ReverbN::DEFAULT };
-        let at = decay_in_band(damped, DAMP_HZ, THIRD_OCTAVE_Q, EARLY);
+        let at = decay_in_band(damped, DAMP_HZ, TWELFTH_OCTAVE_Q, EARLY);
         let half = DAMPED_DECAY_S / 2.0;
         assert!((at / half - 1.0).abs() < DAMP_WITHIN, "wanted {tank:?} with DAMP at {DAMP_HZ} Hz to fall 60 dB at {DAMP_HZ} Hz in half of DECAY, {half} s, got {at:.3} s");
         let above = decay_in_band(damped, WELL_ABOVE_HZ, THIRD_OCTAVE_Q, EARLY);
@@ -336,4 +337,5 @@ fn reverb_n_treats_every_level_alike() {
         }
     }
 }
+
 
