@@ -146,9 +146,6 @@ fn taken_inputs(slot: &Slot, cell: usize) -> Vec<String> {
             taken.push(format!("an arm on the {third:?} third"));
         }
     }
-    if slot.armable(cell).is_some() {
-        taken.push(String::from("an arm"));
-    }
     for direction in [1, -1] {
         let mut tried = *slot;
         let mut face = Face::new();
@@ -246,10 +243,12 @@ fn unheard(reply: &str) -> Vec<&str> {
 #[test]
 fn gate_lays_eight_squares_source_over_tap_threshold_over_flip_then_return_floor_attack_hold_release_and_lookahead() {
     assert_grid(&gate(), READOUT_ROWS, &GATE_SQUARES);
-    let fills = drawn(&gate());
-    let areas = areas(&gate());
+    let mut low = gate();
+    low.assign("GATE", "THRESHOLD", -60.0);
+    let fills = drawn(&low);
+    let areas = areas(&low);
     for (name, shown) in [("THRESHOLD", "THRESH"), ("LOOKAHEAD", "LOOK"), ("SOURCE", "SOURCE")] {
-        assert!(written_in(&fills, shown, areas[&cell_of(&gate(), name)]), "wanted Gate's {name} square to read {shown}");
+        assert!(written_in(&fills, shown, areas[&cell_of(&low, name)]), "wanted Gate's {name} square to read {shown}");
     }
 }
 
@@ -266,7 +265,7 @@ fn space_lays_eight_squares_source_over_tap_low_high_depth_then_q_attack_recover
 #[test]
 fn utility_lays_twelve_squares_in_three_rows_under_a_four_row_readout() {
     assert_grid(&utility(limiting()), UTILITY_READOUT_ROWS, &UTILITY_SQUARES);
-    let slot = utility(limiting());
+    let slot = utility(Utility { ceiling_db: -24.0, ..limiting() });
     let fills = drawn(&slot);
     let areas = areas(&slot);
     for (name, shown) in [("LOOKAHEAD", "LOOK"), ("TRUE PEAK", "TRUE PK"), ("WIDTH", "WIDTH"), ("CEILING", "CEILING")] {
@@ -332,7 +331,7 @@ fn under_hard_clip_each_lone_limiter_cell_reads_its_name_over_off_and_the_curve_
 
 #[test]
 fn with_limit_off_a_lone_limiter_square_goes_blank_while_a_pair_still_shows() {
-    let slot = utility(Utility::DEFAULT);
+    let slot = utility(Utility { ceiling_db: -24.0, ..Utility::DEFAULT });
     let fills = drawn(&slot);
     let areas = areas(&slot);
     let release = areas[&cell_of(&slot, "RELEASE")];
@@ -352,9 +351,10 @@ fn an_mcp_write_under_hard_clip_names_the_seven_keys_as_kept_but_not_heard() {
         assert!(unheard(&reply).iter().any(|line| line.starts_with(&format!("{ROW}/{key}:"))), "wanted {key} written while hardClip is true listed under {UNHEARD}, got {reply}");
     }
     let read = call(&mut app, "read", &format!(r#"{{"path":"{ROW}"}}"#));
-    assert!(read.text.contains(HIDDEN), "wanted a read of the row to name keys {HIDDEN}, got {}", read.text);
-    let missing: Vec<&str> = CLIP_REFUSED_KEYS.into_iter().filter(|key| !read.text.split(HIDDEN).nth(1).is_some_and(|after| after.contains(key))).collect();
-    assert!(missing.is_empty(), "wanted the read's hidden keys to name all seven, missing {missing:?} in {}", read.text);
+    let aside = read.aside.unwrap_or_default();
+    assert!(aside.contains(HIDDEN), "wanted a read of the row to name keys {HIDDEN}, got {aside}");
+    let missing: Vec<&str> = CLIP_REFUSED_KEYS.into_iter().filter(|key| !aside.split(HIDDEN).nth(1).is_some_and(|after| after.contains(key))).collect();
+    assert!(missing.is_empty(), "wanted the read's hidden keys to name all seven, missing {missing:?} in {aside}");
     taken(&mut app, &format!("{ROW}/hardClip"), "false");
     let row = json::parse(&call(&mut app, "read", &format!(r#"{{"path":"{ROW}"}}"#)).text).unwrap_or(Json::Null);
     assert_eq!(row.get("holdMs").and_then(Json::as_f64), Some(5.0), "wanted holdMs written under HARD CLIP kept once it is off, got {}", row.write());
