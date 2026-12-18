@@ -71,12 +71,30 @@ fn effect_rows() -> Vec<Row> {
                     p.shimmer = 0.4;
                     p.tap1_sync = true;
                 }
+                fx::Params::ReverbN(p) => {
+                    p.tank = fx::params::ReverbNTank::Hall;
+                    p.decay_s = 3.5;
+                    p.damping_hz = 8000.0;
+                    p.low_cut_hz = 150.0;
+                    p.high_cut_slope = fx::params::Slope::Six;
+                    p.diffusion = 0.6;
+                }
                 fx::Params::Delay(p) => {
                     p.sync_l = true;
                     p.division_l = Division::Eighth;
                     p.ducking = -0.5;
                     p.splice = 0.5;
                     p.hold = true;
+                }
+                fx::Params::DelayN(p) => {
+                    p.left_sync = false;
+                    p.left_time_ms = 250.0;
+                    p.right_division = Division::Eighth;
+                    p.feedback = 0.5;
+                    p.routing = fx::params::DelayNRouting::PingPong;
+                    p.width = 0.6;
+                    p.low_cut_slope = fx::params::Slope::TwentyFour;
+                    p.wow = 0.3;
                 }
                 fx::Params::Freak(p) => {
                     p.band_count = 3;
@@ -158,6 +176,12 @@ fn effect_rows() -> Vec<Row> {
                     p.pass.bands[1].level = 0.5;
                     p.pass.bands[2].q = 20.0;
                     p.pass.trim_db = -3.0;
+                }
+                fx::Params::Filter(p) => {
+                    p.low_cut_hz = 120.0;
+                    p.low_cut_slope = fx::params::Slope::TwentyFour;
+                    p.high_cut_hz = 9000.0;
+                    p.high_cut_slope = fx::params::Slope::Six;
                 }
                 fx::Params::Utility(p) => {
                     p.limit = true;
