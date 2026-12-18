@@ -4,7 +4,7 @@ use bp::core::params::{Envelope, Osc};
 use bp::audio;
 use bp::division::Division;
 use bp::flatten;
-use bp::project::{Bus, Clip, DEFAULT_BPM, Note, Project, Row, SongNote, TICKS_PER_BEAT};
+use bp::project::{Bus, Clip, DEFAULT_BPM, LONGEST_TICKS, Note, Project, Row, SongNote, TICKS_PER_BEAT};
 use support::{AUDIBLE, FRAMES_PER_BEAT, arp_print, channels_apart, core_layer, frames, midi, mixed, peak_of, sent_notes, song_render};
 
 const BEATS: f64 = 4.0;
@@ -78,7 +78,7 @@ fn a_second_midi_row_arps_the_row_aboves_output_and_not_the_tracks_own_notes() {
     audible(&alone, "the second arp over the lower Core");
     assert_ne!(channels_apart(&chained, &mixed(&first, &alone)), [None, None], "wanted the second MIDI row to hear the arp above it, got the rack bit for bit as each arp over the track's own notes summed");
     let song = playing(rack, vec![clip()]).tracks[0].song_notes();
-    let printed = flatten::print(&[clip()], &arp_print(&song, above(), DEFAULT_BPM));
+    let printed = flatten::print(&[clip()], &arp_print(&song, above(), DEFAULT_BPM), LONGEST_TICKS);
     let over_printed = song_render(&playing(vec![midi(below()), lower()], printed), end());
     audible(&over_printed, "the second arp over the first arp's printed notes");
     assert_eq!(channels_apart(&chained, &mixed(&first, &over_printed)), [None, None], "wanted the second MIDI row to arp row 0's output, the rack bit for bit as row 0's arp over the upper Core beside the second arp over row 0's printed notes, got the left and right channels apart from these frames");
