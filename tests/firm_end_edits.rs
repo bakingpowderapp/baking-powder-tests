@@ -255,8 +255,7 @@ fn a_clip_duplicate_without_room_before_the_firm_end_is_refused_with_its_notice(
 
 #[test]
 fn a_clip_paste_without_room_before_the_firm_end_is_refused_with_its_notice() {
-    let mut app = open(&clipped(Some(6)), ",\"playheadBeat\":4");
-    click(&mut app, lane_x(2.0), lane_middle(0));
+    let mut app = open(&clipped(Some(6)), ",\"playheadBeat\":4,\"picked\":[[0,0]]");
     command(&mut app, 'c');
     command(&mut app, 'v');
     let shown = noticed(&mut app, SONG_END, "PASTE");
