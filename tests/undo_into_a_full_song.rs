@@ -159,7 +159,7 @@ fn a_write_carrying_a_full_song_past_its_tracks_at_any_edit_is_refused_whole_bef
     refused_whole(full(), &format!(r#"{{"edits":[{EXTRA},{}],"preview":true}}"#, later[0]), &past);
     refused_whole(full(), &format!(r#"{{"edits":[{EXTRA}]}}"#), &past);
     refused_whole(stocked(), &format!(r#"{{"edits":[{{"path":"tracks/64","value":{{"kind":"midi","name":"Extra","preset":"{GROWL}"}}}},{}]}}"#, later[0]), &past);
-    refused_whole(full(), &format!(r#"{{"edits":[{{"path":"returns/16","value":{{}}}},{}]}}"#, later[0]), "Nothing written: returns would hold 17, and a song holds 16");
+    refused_whole(full(), &format!(r#"{{"edits":[{{"path":"returns/16","value":{{}}}},{}]}}"#, later[0]), "returns holds a set 16 items, returns/0 to returns/15; none at 16");
     refused_whole(full(), r#"{"path":"tracks/end","insert":{"kind":"midi","name":"Extra"}}"#, &format!("The project holds {TRACKS} tracks, its most"));
     refused_whole(full(), r#"{"path":"tracks/3","duplicate":true}"#, &format!("The project holds {TRACKS} tracks; 1 more would pass {TRACKS}"));
     refused_whole(full(), r#"{"edits":[{"path":"tracks/0","value":null},{"path":"tracks/end","insert":{"kind":"midi","name":"Extra"}},{"path":"tracks/end","insert":{"kind":"midi","name":"Again"}}]}"#, &format!("The project holds {TRACKS} tracks, its most"));
