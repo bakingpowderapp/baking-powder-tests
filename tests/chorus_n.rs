@@ -257,7 +257,7 @@ fn a_chorus_n_added_by_kind_holds_every_new_setting_at_its_default() {
     assert!(!reply.failed, "wanted a chorus-n written by kind alone, got {}", reply.text);
     let row = read(&mut app, ROW);
     for (key, wanted) in NEW_DEFAULTS {
-        let got = row.get(key).map(Json::write);
+        let got = row.get(key).map(|value| value.write_at(0));
         assert_eq!(got.as_deref(), Some(wanted), "wanted a chorus-n written by kind alone to read {key} as {wanted}, got {}", row.write());
     }
 }
