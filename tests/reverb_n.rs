@@ -12,10 +12,10 @@ use support::{BLOCK, SAMPLE_RATE, SILENT, call, effect, fixed_ids, peak_of};
 
 const BPM: f64 = 120.0;
 const ROW: &str = "tracks/0/rack/1";
-const KEYS: [&str; 11] = ["preDelayMs", "sizeTimes", "tank", "decayS", "dampingHz", "lowCutHz", "lowCutSlopeDb", "highCutHz", "highCutSlopeDb", "diffusion", "modDepthMs"];
-const NUMBERS: [(&str, f64); 8] = [("preDelayMs", 20.0), ("sizeTimes", 1.0), ("decayS", 1.8), ("dampingHz", 20_000.0), ("lowCutHz", 20.0), ("highCutHz", 20_000.0), ("diffusion", 0.5), ("modDepthMs", 4.0 / 48.0)];
+const KEYS: [&str; 13] = ["preDelayMs", "sizeTimes", "tank", "decayS", "dampingHz", "lowCutHz", "lowCutSlopeDb", "highCutHz", "highCutSlopeDb", "diffusion", "modDepthMs", "forwardLevel", "reverseLevel"];
+const NUMBERS: [(&str, f64); 10] = [("preDelayMs", 20.0), ("sizeTimes", 1.0), ("decayS", 1.8), ("dampingHz", 20_000.0), ("lowCutHz", 20.0), ("highCutHz", 20_000.0), ("diffusion", 0.5), ("modDepthMs", 4.0 / 48.0), ("forwardLevel", 1.0), ("reverseLevel", 0.0)];
 const WORDS: [(&str, &str); 3] = [("tank", "plate"), ("lowCutSlopeDb", "12"), ("highCutSlopeDb", "12")];
-const CLAMPED: [(&str, f64, f64); 16] = [
+const CLAMPED: [(&str, f64, f64); 20] = [
     ("preDelayMs", -5.0, 0.0),
     ("preDelayMs", 900.0, 500.0),
     ("sizeTimes", 0.01, 0.1),
@@ -32,6 +32,10 @@ const CLAMPED: [(&str, f64, f64); 16] = [
     ("diffusion", 0.9, 0.7),
     ("modDepthMs", -1.0, 0.0),
     ("modDepthMs", 5.0, 2.0),
+    ("forwardLevel", -0.5, 0.0),
+    ("forwardLevel", 1.5, 1.0),
+    ("reverseLevel", 2.0, 1.0),
+    ("reverseLevel", -1.0, 0.0),
 ];
 const TANKS: [ReverbNTank; 2] = [ReverbNTank::Plate, ReverbNTank::Hall];
 const MID_HZ: f64 = 1000.0;
@@ -221,8 +225,8 @@ fn its_manual_names_every_key_and_none_of_the_old_reverbs_extras() {
     let manual = json::parse(&reply.text).unwrap_or_else(|| panic!("wanted reverb-n's manual as JSON, got {}", reply.text));
     let missing: Vec<&str> = KEYS.into_iter().filter(|key| manual.get(key).is_none()).collect();
     assert!(missing.is_empty(), "wanted reverb-n's manual to describe every key, missing {missing:?} in {}", manual.write());
-    let extras: Vec<&str> = ["freeze", "shimmer", "reverseLevel", "forwardLevel"].into_iter().filter(|key| manual.get(key).is_some()).collect();
-    assert!(extras.is_empty(), "wanted no freeze, shimmer or reverse on reverb-n, got {extras:?}");
+    let extras: Vec<&str> = ["freeze", "shimmer"].into_iter().filter(|key| manual.get(key).is_some()).collect();
+    assert!(extras.is_empty(), "wanted no freeze or shimmer on reverb-n, got {extras:?}");
 }
 
 #[test]

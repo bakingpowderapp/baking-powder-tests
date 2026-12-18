@@ -20,8 +20,8 @@ const MAX_TIME_MS: f64 = 4000.0;
 const LOW_CUT_OFF_HZ: f64 = 20.0;
 const HIGH_CUT_OFF_HZ: f64 = 20_000.0;
 const ROW: &str = "tracks/0/rack/1";
-const KEYS: [&str; 14] = ["leftSync", "leftDivision", "leftTimeMs", "rightSync", "rightDivision", "rightTimeMs", "feedback", "routing", "width", "lowCutHz", "lowCutSlopeDb", "highCutHz", "highCutSlopeDb", "wow"];
-const DEFAULTS: [(&str, &str); 14] = [
+const KEYS: [&str; 16] = ["leftSync", "leftDivision", "leftTimeMs", "rightSync", "rightDivision", "rightTimeMs", "feedback", "routing", "width", "lowCutHz", "lowCutSlopeDb", "highCutHz", "highCutSlopeDb", "wow", "forwardLevel", "reverseLevel"];
+const DEFAULTS: [(&str, &str); 16] = [
     ("leftSync", "true"),
     ("leftDivision", "\"1/4\""),
     ("leftTimeMs", "375"),
@@ -36,8 +36,10 @@ const DEFAULTS: [(&str, &str); 14] = [
     ("highCutHz", "16000"),
     ("highCutSlopeDb", "\"6\""),
     ("wow", "0"),
+    ("forwardLevel", "1"),
+    ("reverseLevel", "0"),
 ];
-const CLAMPED: [(&str, f64, f64); 14] = [
+const CLAMPED: [(&str, f64, f64); 18] = [
     ("leftTimeMs", 0.25, MIN_TIME_MS),
     ("leftTimeMs", 9000.0, MAX_TIME_MS),
     ("rightTimeMs", 0.0, MIN_TIME_MS),
@@ -52,6 +54,10 @@ const CLAMPED: [(&str, f64, f64); 14] = [
     ("lowCutHz", 5000.0, 1000.0),
     ("highCutHz", 200.0, 1000.0),
     ("highCutHz", 40_000.0, HIGH_CUT_OFF_HZ),
+    ("forwardLevel", -0.5, 0.0),
+    ("forwardLevel", 1.5, 1.0),
+    ("reverseLevel", 2.0, 1.0),
+    ("reverseLevel", -1.0, 0.0),
 ];
 const SHORTEST_DIVISION: &str = "1/64";
 const LONGEST_DIVISION: &str = "1/1";
