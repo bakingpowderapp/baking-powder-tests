@@ -4,7 +4,7 @@ use bp::json::{self, Json};
 use bp::keyboard::Key;
 use bp::project::Project;
 use bp::face;
-use support::{call, face_rect, painted, wav};
+use support::{WIDTH, call, face_rect, wav};
 
 const RAIL: i32 = 45;
 const PITCH: i32 = 112;
@@ -19,6 +19,11 @@ const KICK: &str = "/vanished/kick.wav";
 const KICK_FRAMES: usize = 4_800;
 const KICK_PEAK: i16 = 8_192;
 const TYPED: char = 'x';
+const TALL: i32 = 1200;
+
+fn painted(app: &mut App) -> Vec<bp::draw::Fill> {
+    app.draw(WIDTH, TALL).to_vec()
+}
 
 fn at(slot: usize, (x, y): (i32, i32)) -> (i32, i32) {
     (x, RAIL + slot as i32 * PITCH + y)

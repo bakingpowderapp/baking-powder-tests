@@ -131,8 +131,8 @@ fn factory_control(app: &mut App) -> Rect {
             washes.push(rect);
         }
     }
-    let [.., factory, _ghost, _numbers, _follow] = washes.as_slice() else {
-        panic!("wanted the settings column to end in the factory control, the ghost notes control, BAR NUMBERS and then FOLLOW, got {washes:?}");
+    let [.., factory, _ghost, _numbers, _follow, _scroll_step] = washes.as_slice() else {
+        panic!("wanted the settings column to end in the factory control, the ghost notes control, BAR NUMBERS, FOLLOW and then SCROLL STEP, got {washes:?}");
     };
     *factory
 }

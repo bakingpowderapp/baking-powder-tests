@@ -6,7 +6,7 @@ use support::{core, effect};
 
 const W: i32 = 200;
 const EXPECTED_ROWS: usize = 40;
-const EXPECTED_SHOWN: usize = 15;
+const EXPECTED_SHOWN: usize = 16;
 
 fn rows(count: usize) -> Vec<Row> {
     std::iter::once(core(1.0)).chain((1..count).map(|_| effect(Kind::Utility))).collect()
@@ -21,7 +21,7 @@ fn name_at(rack: &mut Rack, slot: usize, rows: &[Row]) -> Option<usize> {
 }
 
 #[test]
-fn the_rack_shows_fifteen_of_forty_rows_and_the_wheel_reaches_the_rest() {
+fn the_rack_shows_sixteen_of_forty_rows_and_the_wheel_reaches_the_rest() {
     assert_eq!((RACK_ROWS, SHOWN), (EXPECTED_ROWS, EXPECTED_SHOWN), "wanted {EXPECTED_ROWS} rows a rack with {EXPECTED_SHOWN} shown");
     let rows = rows(RACK_ROWS);
     let mut rack = Rack::new(W, SHOWN);

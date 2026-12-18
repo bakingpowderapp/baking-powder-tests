@@ -139,8 +139,8 @@ fn ghost_control(app: &mut App) -> Rect {
             washes.push(rect);
         }
     }
-    let [.., ghost, _numbers, _follow] = washes.as_slice() else {
-        panic!("wanted the settings column to end in the ghost notes control, BAR NUMBERS and then FOLLOW, got {washes:?}");
+    let [.., ghost, _numbers, _follow, _scroll_step] = washes.as_slice() else {
+        panic!("wanted the settings column to end in the ghost notes control, BAR NUMBERS, FOLLOW and then SCROLL STEP, got {washes:?}");
     };
     *ghost
 }
@@ -212,7 +212,7 @@ fn the_setting_hides_the_ghosts_from_the_session_and_from_the_panel() {
     let control = ghost_control(&mut app);
     click(&mut app, centre(control));
     let flag = session(&mut app).get("ghostNotes").and_then(Json::as_bool).unwrap_or(true);
-    assert!(!flag, "wanted the ghost notes control, above BAR NUMBERS and FOLLOW at the foot of the settings column, to turn the ghost notes off, got the setting still on");
+    assert!(!flag, "wanted the ghost notes control, above BAR NUMBERS, FOLLOW and SCROLL STEP at the foot of the settings column, to turn the ghost notes off, got the setting still on");
     let close = close_button(&mut app);
     click(&mut app, centre(close));
     let (notes, gone) = painted_ghosts(&mut app);

@@ -96,17 +96,20 @@ fn open_settings(app: &mut App) {
     click(app, (file.x + MENU_INSET, file.y + file.h + SETTINGS_ITEM * ITEM_H + ITEM_H / 2));
 }
 
-fn lowest_control(app: &mut App) -> Rect {
-    let mut lowest: Option<Rect> = None;
+fn follow_control(app: &mut App) -> Rect {
+    let mut washes: Vec<Rect> = Vec::new();
     for y in (RAIL..HEIGHT).step_by(STEP) {
         app.event(Event::Move { x: COLUMN_X, y });
         if let Some(rect) = painted(app).iter().find(|fill| fill.tone == Tone::Ink25 && fill.rect.y >= RAIL && fill.rect.contains(COLUMN_X, y)).map(|fill| fill.rect)
-            && lowest.is_none_or(|low| rect.y > low.y)
+            && washes.last().is_none_or(|low| rect.y > low.y)
         {
-            lowest = Some(rect);
+            washes.push(rect);
         }
     }
-    lowest.expect("wanted the settings controls to wash under the pointer")
+    let [.., follow, _scroll_step] = washes.as_slice() else {
+        panic!("wanted the settings column to end in FOLLOW and then SCROLL STEP, got {washes:?}");
+    };
+    *follow
 }
 
 #[test]
@@ -137,12 +140,12 @@ fn follow_off_leaves_the_view_where_it_was() {
 }
 
 #[test]
-fn the_lowest_control_of_the_settings_column_switches_following_off_and_on() {
+fn the_control_above_scroll_step_at_the_foot_of_the_settings_column_switches_following_off_and_on() {
     let mut app = open(None);
     open_settings(&mut app);
-    let control = lowest_control(&mut app);
+    let control = follow_control(&mut app);
     click(&mut app, centre(control));
-    assert!(!follows(&mut app), "wanted the lowest control, FOLLOW, to switch following off, got it still on");
+    assert!(!follows(&mut app), "wanted the control above SCROLL STEP, FOLLOW, to switch following off, got it still on");
     click(&mut app, centre(control));
     assert!(follows(&mut app), "wanted a second press to switch following back on, got it still off");
 }
