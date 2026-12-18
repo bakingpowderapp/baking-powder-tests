@@ -15,6 +15,8 @@ const SECOND_NOTE: (f32, f32) = (5.0, 2.0);
 const SECOND_NOTE_FRAME: usize = (SECOND_NOTE.0 as f64 * FRAMES_PER_BEAT) as usize;
 const BAND: &str = "OSC 1";
 const KNOB: &str = "LEVEL";
+const LANE_GRID: usize = 64;
+const LEVEL_GLIDE: usize = 960;
 
 fn lfo(once: bool) -> LaneLfo {
     LaneLfo { amount: 1.0, shape: LfoShape::Saw, sync: false, rate_hz: RATE_HZ, retrigger: true, once, ..LaneLfo::blank(Aim::knob(CORE_ROW, BAND, KNOB)) }
@@ -59,6 +61,27 @@ fn expect_level(envelope: &[f32], frame: usize, wanted: f32) {
     assert!((got - wanted).abs() <= TOLERANCE, "wanted level {wanted:.2} at frame {frame}, got {got:.3}");
 }
 
+fn chased_saw(frames: usize) -> Vec<f32> {
+    let saw = |frame: usize| 1.0 - (frame as f64 * RATE_HZ / SAMPLE_RATE).fract();
+    let (mut from, mut to, mut done) = (saw(0), saw(0), LEVEL_GLIDE);
+    let mut levels = Vec::with_capacity(frames);
+    for step in (0..frames).step_by(LANE_GRID) {
+        let aim = saw(step);
+        if aim != to {
+            from += (to - from) * done as f64 / LEVEL_GLIDE as f64;
+            (to, done) = (aim, 0);
+        }
+        for i in 0..LANE_GRID.min(frames - step) {
+            let share = (done + i + 1).min(LEVEL_GLIDE);
+            levels.push(from + (to - from) * share as f64 / LEVEL_GLIDE as f64);
+        }
+        done = (done + LANE_GRID).min(LEVEL_GLIDE);
+    }
+    let peaks: Vec<f64> = levels.chunks_exact(WINDOW).map(|window| window.iter().fold(0.0, |peak, level| level.max(peak))).collect();
+    let loudest = peaks.iter().copied().fold(0.0, f64::max);
+    peaks.iter().map(|peak| (peak / loudest) as f32).collect()
+}
+
 fn reopened(project: &Project) -> Project {
     let saved = project.to_json().write();
     Project::from_json(&json::parse(&saved).expect("a saved project is valid JSON")).expect("a saved project opens")
@@ -76,8 +99,10 @@ fn once_falls_silent_within_its_first_cycle_and_stays_there_through_the_held_not
 #[test]
 fn without_once_the_lane_is_loud_again_a_quarter_second_into_its_second_cycle() {
     let plain = envelope(&project(lfo(false)));
-    expect_level(&plain, CYCLE - WINDOW, 0.0);
-    expect_level(&plain, CYCLE + WINDOW, 1.0);
+    let chased = chased_saw(SECOND_NOTE_FRAME);
+    for frame in [CYCLE - WINDOW, CYCLE + WINDOW, CYCLE + CYCLE / 2] {
+        expect_level(&plain, frame, chased[frame / WINDOW]);
+    }
     expect_level(&plain, CYCLE + CYCLE / 2, 0.5);
 }
 

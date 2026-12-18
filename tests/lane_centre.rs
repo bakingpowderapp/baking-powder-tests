@@ -17,6 +17,8 @@ const TOP_TO: usize = 21_600;
 const TROUGH_AT: usize = 36_000;
 const TROUGH: f32 = 0.4;
 const EXACT: f64 = 1e-9;
+const LANE_GRID: usize = 64;
+const LEVEL_GLIDE: usize = 960;
 
 fn lane(amount: f64, centre: f64) -> LaneLfo {
     LaneLfo { amount, centre, sync: false, rate_hz: 1.0, ..LaneLfo::blank(Aim::knob(CORE_ROW, "OSC 1", "LEVEL")) }
@@ -68,11 +70,34 @@ fn expect_level(envelope: &[f32], frame: usize, wanted: f32) {
     assert!((got - wanted).abs() <= TOLERANCE, "wanted level {wanted:.2} of full at frame {frame}, got {got:.3}");
 }
 
-fn expect_shape(envelope: &[f32], shape: impl Fn(f64) -> f64, from: usize) {
-    for (index, got) in envelope.iter().enumerate().skip(from / WINDOW) {
-        let frame = index * WINDOW + WINDOW / 2;
-        let wanted = shape(frame as f64 / SAMPLE_RATE) as f32;
-        assert!((got - wanted).abs() <= TOLERANCE, "wanted level {wanted:.3} of full at frame {frame}, got {got:.3}");
+fn chased(frames: usize, target: impl Fn(f64) -> f64) -> Vec<f64> {
+    let first = target(0.0);
+    let (mut from, mut to, mut done) = (first, first, LEVEL_GLIDE);
+    let mut levels = Vec::with_capacity(frames);
+    for step in (0..frames).step_by(LANE_GRID) {
+        let aim = target(step as f64 / SAMPLE_RATE);
+        if aim != to {
+            from += (to - from) * done as f64 / LEVEL_GLIDE as f64;
+            (to, done) = (aim, 0);
+        }
+        for i in 0..LANE_GRID.min(frames - step) {
+            let share = (done + i + 1).min(LEVEL_GLIDE);
+            levels.push(from + (to - from) * share as f64 / LEVEL_GLIDE as f64);
+        }
+        done = (done + LANE_GRID).min(LEVEL_GLIDE);
+    }
+    levels
+}
+
+fn window_peaks(levels: &[f64]) -> Vec<f64> {
+    levels.chunks_exact(WINDOW).map(|window| window.iter().fold(0.0, |peak, level| level.abs().max(peak))).collect()
+}
+
+fn expect_chased(envelope: &[f32], shape: impl Fn(f64) -> f64, from: usize) {
+    let peaks = window_peaks(&chased(envelope.len() * WINDOW, shape));
+    for (index, (got, peak)) in envelope.iter().zip(&peaks).enumerate().skip(from / WINDOW) {
+        let (frame, wanted) = (index * WINDOW + WINDOW / 2, *peak as f32);
+        assert!((got - wanted).abs() <= TOLERANCE, "wanted level {wanted:.3} of full at frame {frame}, the cut wave chased over 20 ms each lane step, got {got:.3}");
     }
 }
 
@@ -83,7 +108,7 @@ fn a_high_centre_cuts_the_wave_at_the_top_and_keeps_its_trough() {
         expect_level(&envelope, frame, 1.0);
     }
     expect_level(&envelope, TROUGH_AT, TROUGH);
-    expect_shape(&envelope, |t| (CENTRE + 0.5 * (TAU * t).sin()).clamp(0.0, 1.0), WINDOW);
+    expect_chased(&envelope, |t| (CENTRE + 0.5 * (TAU * t).sin()).clamp(0.0, 1.0), WINDOW);
 }
 
 #[test]
