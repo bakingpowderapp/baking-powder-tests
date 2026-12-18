@@ -123,11 +123,11 @@ fn a_turned_row_saves_each_control_under_its_own_key_and_opens_as_it_was() {
 }
 
 #[test]
-fn a_rate_outside_the_list_opens_at_rest() {
+fn a_rate_longer_than_the_list_opens_at_its_longest_and_one_naming_no_division_at_rest() {
     assert!(opened(r#"{"kind":"repeat","rate":"1/8"}"#).rate == Division::Eighth, "wanted a listed rate read");
-    for rate in ["2/1", "16/1", "1/1.", "fast"] {
+    for (rate, wanted) in [("2/1", Division::Bar), ("16/1", Division::Bar), ("1/1.", Division::Bar), ("fast", Division::Sixteenth)] {
         let read = opened(&format!(r#"{{"kind":"repeat","rate":"{rate}"}}"#)).rate;
-        assert!(read == Division::Sixteenth, "wanted a rate of {rate}, which RATE does not list, read as 1/16, got {}", read.name());
+        assert!(read == wanted, "wanted a rate of {rate}, which RATE does not list, read as {}, the longest RATE lists for a division longer than a bar and the default for none, got {}", wanted.name(), read.name());
     }
     assert!(opened(r#"{"kind":"repeat","every":"16/1","length":"2/1"}"#) == Repeat { every: Division::Bars16, length: Division::Bars2, ..Repeat::DEFAULT }, "wanted EVERY and LENGTH to read divisions longer than a bar");
 }
