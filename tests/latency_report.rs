@@ -1,5 +1,5 @@
 use bp::fx::params::bands::Bands;
-use bp::fx::params::{Chain, ChorusStage, Compressor, FREAK_BANDS, FlangerStage, Freak, FreakSlope, Gate, Lookahead, PhaserNStage, PhaserStage, SPLIT_BANDS, Sidechain, Suppressor, Utility};
+use bp::fx::params::{Chain, ChorusStage, Compressor, FREAK_BANDS, FlangerN, FlangerStage, Freak, FreakSlope, Gate, Lookahead, PhaserNStage, PhaserStage, SPLIT_BANDS, Sidechain, Suppressor, ThruZero, Utility};
 use bp::fx::{Clock, Effect, Kind, Params, Slot};
 use std::num::NonZeroUsize;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -32,19 +32,22 @@ const FIVE_MS: [usize; 3] = [221, 240, 480];
 const FIVE_MS_AND_LINEAR: [usize; 3] = [617, 671, 1342];
 const LINEAR: [usize; 3] = [396, 431, 862];
 const LINEAR_AND_HALFBANDS: [usize; 3] = [398, 433, 864];
+const THRU_ZERO_HOLD: [usize; 3] = [662, 720, 1440];
 const USUAL_MS: f64 = 1.5;
 const POLISH_MS: f64 = 2.4;
 const LONGEST_MS: f64 = 10.0;
 const OPEN_DB: f64 = 0.0;
 const ONE_BAND: usize = 1;
 
-const CONVENTION_ZERO: [(Kind, &str); 6] = [
+const CONVENTION_ZERO: [(Kind, &str); 8] = [
     (Kind::Repeat, "dry at wet zero; a beat repeat in time, no delay"),
     (Kind::ChorusN, "dry at wet zero; a swept delay, zero by convention"),
     (Kind::FlangerN, "dry at wet zero; a swept delay, zero by convention"),
     (Kind::Delay, "dry at wet zero; a time effect, zero by convention"),
+    (Kind::DelayN, "dry at wet zero; a time effect, zero by convention"),
     (Kind::VolumeLfo, "dry at wet zero; a level moving in time, no delay"),
     (Kind::Reverb, "dry at wet zero; a time effect, zero by convention"),
+    (Kind::ReverbN, "dry at wet zero; a time effect, zero by convention"),
 ];
 
 #[derive(Clone, Copy, Debug)]
@@ -83,6 +86,10 @@ fn dry(kind: Kind) -> Slot {
 
 fn limiter(lookahead_ms: f64) -> Slot {
     with(Params::Utility(Utility { limit: true, ceiling_db: OPEN_DB, lookahead_ms, ..Utility::DEFAULT }))
+}
+
+fn thru_zero_dry() -> Slot {
+    Slot { wet: 0.0, ..with(Params::FlangerN(FlangerN { thru_zero: ThruZero::Notch, ..FlangerN::DEFAULT })) }
 }
 
 fn resting_gate(lookahead: Lookahead) -> Slot {
@@ -160,6 +167,8 @@ fn cases() -> Vec<(Kind, Case)> {
         (Kind::Phaser, case("one band at its defaults", Slot::new(Kind::Phaser), NONE, Judge::Dispersive)),
         (Kind::PhaserN, case("one band at its defaults", Slot::new(Kind::PhaserN), NONE, Judge::Dispersive)),
         (Kind::Eq, case("defaults", Slot::new(Kind::Eq), NONE, Judge::Dispersive)),
+        (Kind::Filter, case("defaults, both cuts off, a wire", Slot::new(Kind::Filter), NONE, Judge::Exact)),
+        (Kind::FlangerN, case("thru zero, dry at wet zero held 15 ms", thru_zero_dry(), THRU_ZERO_HOLD, Judge::Exact)),
         (Kind::Space, case("no key", Slot::new(Kind::Space), SPECTRAL_HOP, Judge::Exact)),
         (Kind::Suppressor, case("defaults, a 5 ms look-ahead", Slot::new(Kind::Suppressor), FIVE_MS, Judge::Close)),
         (Kind::Suppressor, case("24 slope, two bands, all-pass phase from the click", banded_suppressor(FreakSlope::Linkwitz), FIVE_MS, Judge::AllPass)),
@@ -341,12 +350,12 @@ fn every_row_reports_the_delay_a_click_measures() {
 }
 
 #[test]
-fn bypass_reports_zero_and_wet_zero_the_full_figure() {
+fn bypass_and_wet_zero_both_report_the_full_figure() {
     for rate in RATES {
         let armed = limiter(USUAL_MS);
         let bypassed = Slot { bypass: true, ..armed };
         let silent = Slot { wet: 0.0, ..armed };
-        assert_eq!(bypassed.latency(rate), 0, "wanted a bypassed limiter to report nothing at {rate} Hz, got {}", bypassed.latency(rate));
+        assert_eq!(bypassed.latency(rate), armed.latency(rate), "wanted a bypassed limiter to keep its full figure at {rate} Hz, got {} against {}", bypassed.latency(rate), armed.latency(rate));
         assert_eq!(silent.latency(rate), armed.latency(rate), "wanted a limiter at wet zero to report its full figure at {rate} Hz, got {} against {}", silent.latency(rate), armed.latency(rate));
         let (input, output, _) = through(&silent, rate);
         let mismatch = first_mismatch(&input, &output, armed.latency(rate));
