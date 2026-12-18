@@ -61,7 +61,7 @@ fn press_flat(app: &mut App) {
 #[test]
 fn flat_on_a_follower_without_clips_prints_the_fed_notes_into_clips_of_its_own() {
     let project = fed();
-    let printed = flatten::print(&project.tracks[SOURCE].clips, &sent_notes(&project, FOLLOWER, MIDI_ROW));
+    let printed = flatten::print(&project.tracks[SOURCE].clips, &sent_notes(&project, FOLLOWER, MIDI_ROW), project.limit());
     assert!(!printed.iter().all(|clip| clip.notes.is_empty()), "wanted the follower's arp to play the source's notes");
     let mut app = open(&project);
     press_flat(&mut app);
