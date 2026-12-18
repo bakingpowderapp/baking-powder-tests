@@ -8,7 +8,7 @@ const PATH: &str = "/tmp/loop-history-under-test.json";
 const PLACED: &str = ",\"playheadBeat\":12,\"loopStartBeat\":8,\"loopEndBeat\":16";
 const QUARTERS: &str = ",\"snap\":\"1/4\"";
 const FILE_CELL_CENTRE: (i32, i32) = (60, 26);
-const SETTINGS_ITEM_CENTRE: (i32, i32) = (60, 389);
+const SETTINGS_UNDER_EXPORT_LOOP_CENTRE: (i32, i32) = (60, 421);
 const LIST_ROWS_TOP: i32 = 90;
 const ROW_PITCH: i32 = 33;
 const ROW_MIDDLE: i32 = 14;
@@ -129,7 +129,7 @@ fn restoring_a_version_brings_back_its_loop() {
     double_click_on_the_ruler(&mut app, IN_THE_SECOND_BAR);
     saved(&mut app);
     click(&mut app, FILE_CELL_CENTRE);
-    click(&mut app, SETTINGS_ITEM_CENTRE);
+    click(&mut app, SETTINGS_UNDER_EXPORT_LOOP_CENTRE);
     let left = list_left(&painted(&mut app), LIST_ROWS_TOP);
     app.take_requests();
     click(&mut app, (left + INSIDE_ROW, LIST_ROWS_TOP + ROW_PITCH * OLDER_ROW + ROW_MIDDLE));
