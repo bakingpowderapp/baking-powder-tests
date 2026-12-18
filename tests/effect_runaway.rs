@@ -1,4 +1,4 @@
-use bp::fx::params::Delay;
+use bp::fx::params::{Delay, Reverb, Time};
 use bp::fx::{Beat, Clock, Effect, Kind, Slot};
 use bp::json::Json;
 use bp::schema::Fields;
@@ -39,10 +39,12 @@ const ALWAYS_FULL_WET: f64 = 0.7;
 const POSITION_SPAN: f64 = 15.0;
 const ABOVE: f64 = 1.0001;
 const UNSET_KEYS: [&str; 4] = ["kind", "lanes", "bypass", "times"];
-const RAW_UNDER_THE_FUSE: [Kind; 2] = [Kind::FlangerN, Kind::PhaserN];
+const RAW_UNDER_THE_FUSE: [Kind; 4] = [Kind::FlangerN, Kind::PhaserN, Kind::ReverbN, Kind::DelayN];
 const DELAY_SPLICE_REACH: f64 = 2.5;
 const DELAY_MARGIN_MS: f64 = 130.0;
 const PARALLEL_LONGEST_MS: f64 = 500.0;
+const REVERB_TANK_ROUND_MS: f64 = 725.5;
+const SPACE_FILTER_FRAMES: usize = 4096;
 
 type Stereo = [Vec<f32>; 2];
 
@@ -396,6 +398,9 @@ fn farthest(kind: Kind, rate: f64) -> usize {
     let ms = match kind {
         Kind::Delay => 2.0 * Delay::MAX_TIME + DELAY_SPLICE_REACH * Delay::MAX_SPLICE + DELAY_MARGIN_MS,
         Kind::Parallel => PARALLEL_LONGEST_MS,
+        Kind::Reverb => Reverb::MAX_PRE_DELAY_MS + REVERB_TANK_ROUND_MS * Reverb::MAX_SIZE,
+        Kind::Time => Time::MAX_MS / (Time::MIN_CURVE + 1.0),
+        Kind::Space => return SPACE_FILTER_FRAMES,
         _ => 0.0,
     };
     (ms * 0.001 * rate).ceil() as usize
