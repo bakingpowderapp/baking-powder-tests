@@ -1,6 +1,8 @@
 use bp::app::{App, Request};
 use bp::arp::Articulation;
 use bp::browser::Kind;
+use bp::draw::{DrawList, Fill, Rect, Tone};
+use bp::face::{READOUT_SCALE, VALUE_SCALE};
 use bp::json::{self, Json};
 use bp::project::{Note, Project, TICKS_PER_BEAT, TRACKS, Track};
 use support::{HEIGHT, WIDTH, beat_x, lane_rows, painted};
@@ -66,6 +68,10 @@ fn open(project: &Project, selected: usize) -> App {
 }
 
 fn dropped_on(app: &mut App, slot: usize, bytes: &[u8]) -> Json {
+    json::parse(&answered_drop(app, slot, bytes).expect("wanted the drop remembered")).expect("wanted the remembered session to parse")
+}
+
+fn answered_drop(app: &mut App, slot: usize, bytes: &[u8]) -> Option<String> {
     let x = beat_x(&lane_rows(&painted(app)), DROP_BEAT);
     app.dropped(String::from(STROBE), Kind::Midi, x, RAIL + slot as i32 * PITCH + TILE / 2);
     let mut remembered = None;
@@ -82,7 +88,29 @@ fn dropped_on(app: &mut App, slot: usize, bytes: &[u8]) -> Json {
             }
         }
     }
-    json::parse(&remembered.expect("wanted the drop remembered")).expect("wanted the remembered session to parse")
+    remembered
+}
+
+fn words_shown(fills: &[Fill], text: &str, tone: Tone, scale: i32) -> bool {
+    let mut list = DrawList::new();
+    list.text(0, 0, text, tone, scale);
+    let glyphs: Vec<Rect> = list.fills().iter().map(|fill| fill.rect).collect();
+    let Some(&first) = glyphs.first() else {
+        return false;
+    };
+    let inked = |rect: Rect| fills.iter().any(|fill| fill.tone == tone && fill.rect == rect);
+    fills.iter().filter(|fill| fill.tone == tone && (fill.rect.w, fill.rect.h) == (first.w, first.h)).any(|anchor| {
+        let (dx, dy) = (anchor.rect.x - first.x, anchor.rect.y - first.y);
+        glyphs.iter().all(|glyph| inked(Rect::new(glyph.x + dx, glyph.y + dy, glyph.w, glyph.h)))
+    })
+}
+
+fn tracks_up_to(count: usize) -> Project {
+    let mut project = Project::new();
+    while project.tracks.len() < count {
+        assert!(project.add_midi_track(project.tracks.len()), "wanted room for track {}", project.tracks.len() + 1);
+    }
+    project
 }
 
 fn project_of(session: &Json) -> Project {
@@ -134,14 +162,17 @@ fn parts_dropped_on_a_member_of_a_group_open_their_tracks_inside_it() {
 }
 
 #[test]
-fn parts_past_the_track_cap_are_left_out() {
-    let mut project = Project::new();
-    while project.tracks.len() < TRACKS - 1 {
-        assert!(project.add_midi_track(project.tracks.len()), "wanted room for track {}", project.tracks.len() + 1);
-    }
-    let mut app = open(&project, 0);
+fn parts_needing_more_tracks_than_the_cap_leaves_refuse_the_whole_drop() {
+    let mut app = open(&tracks_up_to(TRACKS - 1), 0);
+    let remembered = answered_drop(&mut app, 0, &score(&THREE));
+    assert!(remembered.is_none(), "wanted three parts dropped on a lane with one track left under the cap to land nothing, the chords and bass needing two, but the song was remembered changed");
+    let fills = painted(&mut app);
+    let notice = [("TRACK", Tone::Ink50, READOUT_SCALE), ("Strobe \u{b7} NEEDS 1 MORE TRACK", Tone::Ink75, READOUT_SCALE), ("NO ROOM", Tone::Ink100, VALUE_SCALE)];
+    let missing: Vec<&str> = notice.iter().filter(|(text, tone, scale)| !words_shown(&fills, text, *tone, *scale)).map(|(text, _, _)| *text).collect();
+    assert!(missing.is_empty(), "wanted the refusal shown as TRACK, Strobe \u{b7} NEEDS 1 MORE TRACK and NO ROOM, but {missing:?} went unpainted");
+    let mut app = open(&tracks_up_to(TRACKS - 2), 0);
     let project = project_of(&dropped_on(&mut app, 0, &score(&THREE)));
-    assert_eq!(project.tracks.len(), TRACKS, "wanted the drop to fill the last free track and stop at the cap");
+    assert_eq!(project.tracks.len(), TRACKS, "wanted the same drop with two tracks left under the cap to open both and reach the cap");
     let clips: Vec<(&str, &str)> = project.tracks.iter().flat_map(|track| track.clips.iter().map(|clip| (track.name.as_str(), clip.label.as_str()))).collect();
-    assert_eq!(clips, vec![("MIDI 1", "Strobe"), ("MIDI 64", "Chords")], "wanted the lead on MIDI 1 and the chords on the one track the cap allowed, the bass left out, got {clips:?}");
+    assert_eq!(clips, vec![("MIDI 1", "Strobe"), ("MIDI 63", "Chords"), ("MIDI 64", "Bass")], "wanted every part landed once the tracks it needs are free, got {clips:?}");
 }
