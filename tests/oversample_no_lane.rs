@@ -10,25 +10,29 @@ use support::{SAMPLE_RATE, call, effect, fixed_ids};
 
 const OVERSAMPLE: (&str, &str) = ("MASTER", "OVERSAMPLE");
 const KEY: &str = "oversample";
-const VIEW: View = View { page: 0, tray: None };
-const CELLS: usize = 96;
+const CELLS: usize = 512;
+const PAGES: usize = 16;
 const ROW: usize = 1;
 const SAMPLES_A_PASS: usize = 2;
 const DROPPED: &str = "dropped, oversample takes no lane";
 const NAMES_NOTHING: &str = "its param, row or send names nothing here to move";
 
-fn cell_of(slot: &Slot, (band, name): (&str, &str)) -> usize {
-    (0..CELLS).find(|&cell| slot.setting_of(cell).is_some_and(|(b, n, _)| (b, n) == (band, name))).unwrap_or_else(|| panic!("wanted a {band} {name} cell on {}'s face", slot.kind().label()))
+fn cells_of(slot: &Slot, (band, name): (&str, &str)) -> Vec<usize> {
+    let cells: Vec<usize> = (0..CELLS).filter(|&cell| slot.setting_of(cell).is_some_and(|(b, n, _)| (b, n) == (band, name))).collect();
+    assert!(!cells.is_empty(), "wanted a {band} {name} cell on {}'s face", slot.kind().label());
+    cells
 }
 
-fn area_of(slot: &Slot, cell: usize) -> Rect {
-    let points: Vec<(i32, i32)> = (0..H).flat_map(|y| (0..W).map(move |x| (x, y))).filter(|&(x, y)| slot.index_at(x, y, VIEW) == Some(cell)).collect();
-    let (left, right) = (points.iter().map(|p| p.0).min(), points.iter().map(|p| p.0).max());
-    let (top, bottom) = (points.iter().map(|p| p.1).min(), points.iter().map(|p| p.1).max());
-    match (left, right, top, bottom) {
-        (Some(left), Some(right), Some(top), Some(bottom)) => Rect::new(left, top, right - left + 1, bottom - top + 1),
-        _ => panic!("wanted cell {cell} shown on the face"),
-    }
+fn shown(slot: &Slot, cell: usize) -> (View, Rect) {
+    (0..PAGES)
+        .find_map(|page| {
+            let view = View { page, tray: None };
+            let points: Vec<(i32, i32)> = (0..H).flat_map(|y| (0..W).map(move |x| (x, y))).filter(|&(x, y)| slot.index_at(x, y, view) == Some(cell)).collect();
+            let (left, right) = (points.iter().map(|p| p.0).min()?, points.iter().map(|p| p.0).max()?);
+            let (top, bottom) = (points.iter().map(|p| p.1).min()?, points.iter().map(|p| p.1).max()?);
+            Some((view, Rect::new(left, top, right - left + 1, bottom - top + 1)))
+        })
+        .unwrap_or_else(|| panic!("wanted cell {cell} shown on some page of the face"))
 }
 
 fn freak(slot: &Slot) -> Freak {
@@ -71,21 +75,22 @@ fn oversample_is_no_knob_a_lane_can_take_and_its_cell_arms_nothing() {
     assert!(Kind::Freak.knobs().iter().all(|knob| (knob.band, knob.name) != OVERSAMPLE), "wanted OVERSAMPLE among none of Freak's lane knobs");
     assert!(!Params::Freak(Freak::DEFAULT).automatable(OVERSAMPLE.0, OVERSAMPLE.1), "wanted OVERSAMPLE out of Freak's automatable params");
     let slot = Slot::new(Kind::Freak);
-    let cell = cell_of(&slot, OVERSAMPLE);
-    assert_eq!(slot.armable(cell), None, "wanted the OVERSAMPLE cell never armed for a lane");
-    let area = area_of(&slot, cell);
-    let armed: Vec<(i32, i32)> = (area.y..area.y + area.h).flat_map(|y| (area.x..area.x + area.w).map(move |x| (x, y))).filter(|&(x, y)| slot.armable_at(x, y, VIEW).is_some_and(|named| named == OVERSAMPLE)).collect();
-    assert!(armed.is_empty(), "wanted no point of the OVERSAMPLE cell to arm it, armed at {} points", armed.len());
+    for cell in cells_of(&slot, OVERSAMPLE) {
+        assert_eq!(slot.armable(cell), None, "wanted the OVERSAMPLE cell {cell} never armed for a lane");
+        let (view, area) = shown(&slot, cell);
+        let armed: Vec<(i32, i32)> = (area.y..area.y + area.h).flat_map(|y| (area.x..area.x + area.w).map(move |x| (x, y))).filter(|&(x, y)| slot.armable_at(x, y, view).is_some_and(|named| named == OVERSAMPLE)).collect();
+        assert!(armed.is_empty(), "wanted no point of the OVERSAMPLE cell {cell} on page {} to arm it, armed at {} points", view.page, armed.len());
+    }
 }
 
 #[test]
 fn a_press_still_switches_oversample_and_with_it_two_samples_a_pass_of_latency() {
     let mut slot = Slot::new(Kind::Freak);
     let was = freak(&slot);
-    let cell = cell_of(&slot, OVERSAMPLE);
-    let area = area_of(&slot, cell);
+    let (view, area) = shown(&slot, cells_of(&slot, OVERSAMPLE)[0]);
     let (x, y) = (area.x + area.w / 2, area.y + area.h / 2);
     let mut face = Face::new();
+    face.turn(view.page);
     let before = slot;
     slot.down(&mut face, x, y, DEFAULT_BPM, &before);
     slot.up(&mut face, x, y);
