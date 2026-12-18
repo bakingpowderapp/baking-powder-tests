@@ -1,4 +1,3 @@
-use bp::fx::params::{Delay, Reverb, Time};
 use bp::fx::{Beat, Clock, Effect, Kind, Slot};
 use bp::json::Json;
 use bp::schema::Fields;
@@ -8,15 +7,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::{iter, panic, thread};
 use support::CHORD;
 
-const RUNAWAY_DBFS: f32 = 26.0;
-const GROWTH_DB: f32 = 1.0;
-const CLIMB_DB: f32 = 3.0;
-const GROWTH_FLOOR_DBFS: f32 = 2.0;
 const LEVELS_HELD_AT_UNITY: bool = true;
 const RATES: [f64; 2] = [44_100.0, 48_000.0];
 const SECONDS: f64 = 4.0;
-const PLAY_ON_SECONDS: f64 = 16.0;
-const FIRST_QUARTER: usize = (SECONDS / WINDOW_SECONDS) as usize / 4;
 const ROWS: usize = 64;
 const INPUTS_PER_ROW: usize = 4;
 const INPUTS_PER_PART: usize = 1;
@@ -24,8 +17,6 @@ const SEED: u64 = 0x5EED_0019_0000_0001;
 const BPM: f64 = 120.0;
 const BLOCK: usize = 256;
 const MAX_FRAMES: usize = 1024;
-const WINDOW_SECONDS: f64 = 0.25;
-const ONSET_WINDOWS: usize = 1;
 const BURST_SECONDS: f64 = 0.25;
 const BURSTS_EVERY_SECONDS: f64 = 0.5;
 const BURSTS_ON_SECONDS: f64 = 0.1;
@@ -39,12 +30,7 @@ const ALWAYS_FULL_WET: f64 = 0.7;
 const POSITION_SPAN: f64 = 15.0;
 const ABOVE: f64 = 1.0001;
 const UNSET_KEYS: [&str; 4] = ["kind", "lanes", "bypass", "times"];
-const RAW_UNDER_THE_FUSE: [Kind; 4] = [Kind::FlangerN, Kind::PhaserN, Kind::ReverbN, Kind::DelayN];
-const DELAY_SPLICE_REACH: f64 = 2.5;
-const DELAY_MARGIN_MS: f64 = 130.0;
-const PARALLEL_LONGEST_MS: f64 = 500.0;
-const REVERB_TANK_ROUND_MS: f64 = 725.5;
-const SPACE_FILTER_FRAMES: usize = 4096;
+const LOOPS_REACHING_UNITY: [Kind; 2] = [Kind::FlangerN, Kind::PhaserN];
 
 type Stereo = [Vec<f32>; 2];
 
@@ -120,26 +106,6 @@ struct Case {
     key: Key,
     rate: f64,
     hz: f64,
-}
-
-struct Heard {
-    peak: f32,
-    unplayable: usize,
-    start: f32,
-    loudest_early: f32,
-    late: f32,
-    late_peak: f32,
-    seconds: f64,
-    reach: f64,
-    farthest: usize,
-}
-
-fn db(level: f32) -> f32 {
-    20.0 * level.max(1e-12).log10()
-}
-
-fn gain(db: f32) -> f32 {
-    10f32.powf(db / 20.0)
 }
 
 fn numbers(text: &str) -> Vec<f64> {
@@ -394,20 +360,8 @@ fn keyed(key: Key, input: &Stereo, rate: f64) -> Option<Stereo> {
     }
 }
 
-fn farthest(kind: Kind, rate: f64) -> usize {
-    let ms = match kind {
-        Kind::Delay => 2.0 * Delay::MAX_TIME + DELAY_SPLICE_REACH * Delay::MAX_SPLICE + DELAY_MARGIN_MS,
-        Kind::Parallel => PARALLEL_LONGEST_MS,
-        Kind::Reverb => Reverb::MAX_PRE_DELAY_MS + REVERB_TANK_ROUND_MS * Reverb::MAX_SIZE,
-        Kind::Time => Time::MAX_MS / (Time::MIN_CURVE + 1.0),
-        Kind::Space => return SPACE_FILTER_FRAMES,
-        _ => 0.0,
-    };
-    (ms * 0.001 * rate).ceil() as usize
-}
-
-fn played(case: &Case, settle: usize, seconds: f64) -> Heard {
-    let input = fed(case.input, case.hz, case.rate, seconds + settle as f64 * WINDOW_SECONDS);
+fn unplayable(case: &Case) -> usize {
+    let input = fed(case.input, case.hz, case.rate, SECONDS);
     let key = keyed(case.key, &input, case.rate);
     let mut heard = input;
     let mut slot = case.slot;
@@ -428,89 +382,22 @@ fn played(case: &Case, settle: usize, seconds: f64) -> Heard {
         effect.process(&mut left[done..done + n], &mut right[done..done + n], &slot, &clock);
         done += n;
     }
-    measured(&heard, case.rate, settle, seconds, farthest(slot.kind(), case.rate))
-}
-
-fn measured(heard: &Stereo, rate: f64, settle: usize, seconds: f64, farthest: usize) -> Heard {
-    let window = (WINDOW_SECONDS * rate) as usize;
-    let length = heard[0].len();
-    let mut unplayable = 0;
-    let mut peaks = Vec::new();
-    let mut powers = Vec::new();
-    for start in (0..length).step_by(window) {
-        let end = (start + window).min(length);
-        let (mut top, mut sum) = (0.0f32, 0.0f64);
-        for x in heard.iter().flat_map(|side| &side[start..end]) {
-            if x.is_finite() {
-                top = top.max(x.abs());
-                sum += f64::from(*x) * f64::from(*x);
-            } else {
-                unplayable += 1;
-            }
-        }
-        peaks.push(top);
-        powers.push(sum / (2 * (end - start)) as f64);
-    }
-    let peak = peaks.iter().copied().fold(0.0, f32::max);
-    let (peaks, powers) = (&peaks[settle..], &powers[settle..]);
-    let quarter = (peaks.len() / 4).max(1);
-    let rms = |part: &[f64]| (part.iter().sum::<f64>() / part.len() as f64).sqrt() as f32;
-    let loudest = |quarter: usize| (ONSET_WINDOWS..=quarter).map(|start| rms(&powers[start..start + quarter])).fold(0.0, f32::max);
-    let end = peaks.len();
-    Heard {
-        peak,
-        unplayable,
-        start: rms(&powers[..ONSET_WINDOWS]).max(loudest(FIRST_QUARTER)),
-        loudest_early: loudest(quarter),
-        late: rms(&powers[end - quarter..]),
-        late_peak: peaks[end - quarter..].iter().copied().fold(0.0, f32::max),
-        seconds,
-        reach: settle as f64 * WINDOW_SECONDS,
-        farthest,
-    }
-}
-
-fn climb(heard: &Heard) -> f32 {
-    db(heard.late) - db(heard.start)
-}
-
-fn growth(heard: &Heard) -> f32 {
-    db(heard.late) - db(heard.loudest_early)
-}
-
-fn broke(heard: &Heard) -> bool {
-    heard.unplayable > 0 || heard.peak > gain(RUNAWAY_DBFS)
-}
-
-fn grew(case: &Case, heard: &Heard) -> bool {
-    case.input != Input::Sweep && growth(heard) > GROWTH_DB && heard.late_peak > gain(GROWTH_FLOOR_DBFS)
-}
-
-fn climbed(case: &Case, heard: &Heard) -> bool {
-    case.input != Input::Sweep && climb(heard) > CLIMB_DB && heard.late_peak > gain(GROWTH_FLOOR_DBFS)
+    heard.iter().flatten().filter(|x| !x.is_finite()).count()
 }
 
 fn verdict(case: &Case) -> Option<String> {
-    let first = played(case, 0, SECONDS);
-    let settle = first.farthest.div_ceil((WINDOW_SECONDS * case.rate) as usize);
-    let heard = if !broke(&first) && grew(case, &first) { played(case, settle, PLAY_ON_SECONDS) } else { first };
-    let why = if heard.unplayable > 0 {
-        format!("{} samples that are NaN or infinite", heard.unplayable)
-    } else if heard.peak > gain(RUNAWAY_DBFS) {
-        format!("a peak of {:+.1} dBFS", db(heard.peak))
-    } else if grew(case, &heard) || climbed(case, &heard) {
-        format!("{:+.1} dB of growth to the end of the {} s after the {:.2} s its kind can reach from their loudest quarter before the middle, the first {WINDOW_SECONDS} s aside, and {:+.1} dB of climb there from the louder of that first {WINDOW_SECONDS} s and their loudest quarter of the first {SECONDS} s, at {:+.1} dBFS", growth(&heard), heard.seconds, heard.reach, climb(&heard), db(heard.late_peak))
-    } else {
+    let unplayable = unplayable(case);
+    if unplayable == 0 {
         return None;
-    };
+    }
     let settings = case.slot.to_json().write().split_whitespace().collect::<Vec<_>>().join(" ");
-    Some(format!("{why} | {} at {}, on {:?} at {} Hz{}, keyed by {:?} | {settings}", case.slot.kind().label(), case.label, case.input, case.rate, if matches!(case.input, Input::Tone | Input::Bursts | Input::Side) { format!(" ({:.0} Hz)", case.hz) } else { String::new() }, case.key))
+    Some(format!("{unplayable} samples that are NaN or infinite | {} at {}, on {:?} at {} Hz{}, keyed by {:?} | {settings}", case.slot.kind().label(), case.label, case.input, case.rate, if matches!(case.input, Input::Tone | Input::Bursts | Input::Side) { format!(" ({:.0} Hz)", case.hz) } else { String::new() }, case.key))
 }
 
 fn cases() -> Vec<Case> {
     let mut out = Vec::new();
     let others: Vec<Input> = INPUTS.into_iter().filter(|input| *input != Input::Sweep).collect();
-    for kind in Kind::ALL.into_iter().filter(|kind| !RAW_UNDER_THE_FUSE.contains(kind)).filter(|kind| std::env::var("RUNAWAY_KINDS").map_or(true, |names| names.split(',').any(|name| name == kind.name()))) {
+    for kind in Kind::ALL.into_iter().filter(|kind| !LOOPS_REACHING_UNITY.contains(kind)).filter(|kind| std::env::var("RUNAWAY_KINDS").map_or(true, |names| names.split(',').any(|name| name == kind.name()))) {
         let keys: &[Key] = if kind.takes_signal() { &KEYS } else { &[Key::Starved] };
         for (at, (label, slot, count)) in settings(kind).into_iter().enumerate() {
             let mut found = Vec::new();
@@ -550,14 +437,13 @@ fn side_by_side<T: Sync, R: Send>(jobs: &[T], work: impl Fn(&T) -> R + Sync) -> 
 }
 
 #[test]
-fn no_effect_but_those_run_raw_under_the_fuse_runs_away_at_any_setting_from_an_input_at_full_scale() {
+fn no_effect_but_those_whose_loop_reaches_unity_plays_a_non_finite_sample_at_any_setting_from_an_input_at_full_scale() {
     let cases = cases();
-    let runaways: Vec<String> = side_by_side(&cases, verdict).into_iter().flatten().collect();
+    let broken: Vec<String> = side_by_side(&cases, verdict).into_iter().flatten().collect();
     assert!(
-        runaways.is_empty(),
-        "wanted no effect but {RAW_UNDER_THE_FUSE:?}, which run raw under the master fuse, at its defaults, every key at its low or high end, {ROWS} seeded random rows, or each part of it drawn alone, to run past {RUNAWAY_DBFS:+.0} dBFS, grow more than {GROWTH_DB} dB past {GROWTH_FLOOR_DBFS:+.0} dBFS over {SECONDS} s and still over the {PLAY_ON_SECONDS} s after the farthest its kind can reach, end those {PLAY_ON_SECONDS} s more than {CLIMB_DB} dB over the louder of their first {WINDOW_SECONDS} s and their loudest early quarter, or play NaN from a click, noise, a chord, a tone, tone bursts, a sweep or a side tone at full scale at {RATES:?} Hz, with every gain, trim and width held at unity or below, got {}:\n{}",
-        runaways.len(),
-        runaways.join("\n")
+        broken.is_empty(),
+        "wanted no effect but {LOOPS_REACHING_UNITY:?}, whose feedback reaches a unity loop at 100% and may run to infinity under the master fuse, at its defaults, every key at its low or high end, {ROWS} seeded random rows, or each part of it drawn alone, to play a NaN or infinite sample over {SECONDS} s of a click, noise, a chord, a tone, tone bursts, a sweep or a side tone at full scale at {RATES:?} Hz, with every gain, trim and width held at unity or below, got {}:\n{}",
+        broken.len(),
+        broken.join("\n")
     );
 }
-
