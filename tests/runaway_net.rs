@@ -41,7 +41,8 @@ const TAP_GAIN_DB: f64 = 24.0;
 const TAPPED_SECONDS: f64 = 3.5;
 const TONE_NAME: &str = "tone.wav";
 const TONE_SECONDS: f64 = 0.5;
-const OVERFLOWING_ROWS: usize = 24;
+const OVERFLOWING_ROWS: usize = 33;
+const LOUDEST_UTILITY_DB: f32 = 24.0;
 const TRACK: Host = Host::Track(0);
 const RETURN: Host = Host::Send(0);
 const HOSTS: [Host; 3] = [TRACK, RETURN, Host::Master];
@@ -362,7 +363,7 @@ fn a_hot_reverb_tap_seconds_after_its_input_lowered_before_the_hard_clip_plays_s
 }
 
 fn overflowing() -> Project {
-    let mut project = clipped(TONE_NAME, &[row(&bell(HOT)); OVERFLOWING_ROWS], &[]);
+    let mut project = clipped(TONE_NAME, &vec![utility(LOUDEST_UTILITY_DB); OVERFLOWING_ROWS], &[]);
     project.tracks[0].gain = 0.0;
     project
 }
@@ -375,10 +376,10 @@ fn a_row_putting_out_a_non_finite_sample_trips_the_fuse_as_broken_and_the_next_p
     let mut stage = live(&clipped(TONE_NAME, &[], &[]), &waves, frames).0;
     let mut broke = false;
     for _ in 0..OVERFLOWING_ROWS {
-        stage = through(row(&bell(HOT)), &stage);
+        stage = through(utility(LOUDEST_UTILITY_DB), &stage);
         broke |= stage.iter().flatten().any(|x| !x.is_finite());
     }
-    assert!(broke, "wanted {OVERFLOWING_ROWS} hot bells in a row, run through Effect one after another, to put out a non-finite sample from a full-scale {BELL_HZ} Hz tone");
+    assert!(broke, "wanted {OVERFLOWING_ROWS} Utilities at {LOUDEST_UTILITY_DB:+} dB in a row, run through Effect one after another, to put out a non-finite sample from a full-scale {BELL_HZ} Hz tone");
     let project = overflowing();
     let (mut audio, mut renderer) = opened(&project, &waves);
     let first = rendered(&mut renderer, frames);
