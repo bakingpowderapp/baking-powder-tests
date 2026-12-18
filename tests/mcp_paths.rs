@@ -72,18 +72,21 @@ fn an_absent_key_reads_as_its_own_default_empty_text_as_empty_and_a_list_as_its_
 }
 
 #[test]
-fn a_slope_is_text_and_a_number_sent_to_one_is_answered_with_the_text_to_send() {
+fn a_slope_is_text_and_a_number_naming_one_of_its_picks_lands_as_that_text_while_one_naming_none_keeps_the_default_with_the_picks_to_send() {
     let mut app = open();
     let row = format!("tracks/0/rack/{}", CORE_ROW + 1);
     let added = call(&mut app, "write", &format!(r#"{{"path":"{row}","value":{{"kind":"freak"}}}}"#));
     assert!(!added.failed, "wanted a freak row added, got {}", added.text);
     let slope = format!("{row}/crossoverSlope");
     assert_eq!(absent(&mut app, &slope).get("default"), Some(&Json::String(String::from("24"))), "wanted the unwritten slope's default as text");
+    let reply = call(&mut app, "write", &format!(r#"{{"path":"{slope}","value":13}}"#));
+    assert_eq!(kept_differently(&reply.text), [format!(r#"{slope}: sent 13, kept the default 24; send one of "12", "24", "30", "linear""#)], "wanted a number naming no slope answered with the picks to send and the default kept, got {}", reply.text);
     let reply = call(&mut app, "write", &format!(r#"{{"path":"{slope}","value":12}}"#));
-    assert_eq!(kept_differently(&reply.text), [format!(r#"{slope}: sent 12, kept the default 24; it is text, so send "12""#)], "wanted a number sent to a slope answered with the text to send, got {}", reply.text);
-    let reply = call(&mut app, "write", &format!(r#"{{"path":"{slope}","value":"12"}}"#));
+    assert!(!reply.failed && kept_differently(&reply.text).is_empty(), "wanted a number naming a slope taken as that slope, got {}", reply.text);
+    assert_eq!(read(&mut app, &slope).as_str(), Some("12"), "wanted the slope sent as a number read back as its text");
+    let reply = call(&mut app, "write", &format!(r#"{{"path":"{slope}","value":"30"}}"#));
     assert!(!reply.failed && kept_differently(&reply.text).is_empty(), "wanted the slope sent as text kept, got {}", reply.text);
-    assert_eq!(read(&mut app, &slope).as_str(), Some("12"), "wanted the slope read back as the text written");
+    assert_eq!(read(&mut app, &slope).as_str(), Some("30"), "wanted the slope read back as the text written");
 }
 
 #[test]
