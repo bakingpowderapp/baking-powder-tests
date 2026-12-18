@@ -139,8 +139,9 @@ fn a_preview_says_sent_and_kept_for_a_gain_past_its_range_as_the_write_does() {
 
 #[test]
 fn a_preview_lists_under_kept_differently_each_line_its_write_gives() {
-    let cases: [(&str, &[&str]); 8] = [
-        (r#"{"path":"tracks/0/rack/2/crossoverSlope","value":12}"#, &[r#"tracks/0/rack/2/crossoverSlope: sent 12, kept the default 24; it is text, so send "12""#]),
+    let cases: [(&str, &[&str]); 9] = [
+        (r#"{"path":"tracks/0/rack/2/crossoverSlope","value":13}"#, &[r#"tracks/0/rack/2/crossoverSlope: sent 13, kept the default 24; send one of "12", "24", "30", "linear""#]),
+        (r#"{"path":"tracks/0/rack/2/crossoverSlope","value":12}"#, &[]),
         (r#"{"path":"tracks/0/rack/3/feedback","value":7}"#, &["tracks/0/rack/3/feedback: sent 7, kept 1"]),
         (r#"{"path":"tracks/0/nonsense","value":1}"#, &["tracks/0/nonsense: not a key here, so it does nothing"]),
         (r#"{"path":"tracks/1","value":{"name":"B","gain":99}}"#, &["tracks/1/gain: sent 99, kept 2"]),
@@ -163,7 +164,7 @@ fn a_preview_lists_under_kept_differently_each_line_its_write_gives() {
 fn a_preview_of_marks_the_app_will_not_keep_says_so_and_that_nothing_would_change() {
     let cases: [(&str, &[&str]); 2] = [
         (r#"{"path":"playheadBeat","value":-5}"#, &["playheadBeat: sent -5, kept the default 0"]),
-        (r#"{"edits":[{"path":"loopStartBeat","value":8},{"path":"loopEndBeat","value":4}]}"#, &["loopStartBeat: sent 8, not kept, so it takes its default", "loopEndBeat: sent 4, not kept, so it takes its default"]),
+        (r#"{"edits":[{"path":"loopStartBeat","value":8},{"path":"loopEndBeat","value":4}]}"#, &["loopStartBeat 8 and loopEndBeat 4: no loop kept, as a loop takes loopStartBeat 0 or more and loopEndBeat after it"]),
     ];
     for (args, lines) in cases {
         let mut app = effects();
