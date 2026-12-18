@@ -15,10 +15,11 @@ const SLOW_HZ: f64 = 0.1;
 const FAST_HZ: f64 = 5.0;
 const WRITTEN_HZ: f64 = 2.0;
 const UNHEARD: &str = "Kept, but not heard:";
+const ROW: &str = "tracks/0/rack/2";
 const SQUARES: [(&str, &str, &str); 3] = [
     ("chorus-n", r#"{"kind":"chorus-n"}"#, "tracks/0/rack/2"),
     ("flanger-n", r#"{"kind":"flanger-n"}"#, "tracks/0/rack/2"),
-    ("phaser-n", r#"{"kind":"phaser-n","bands":[{"feedback":0.31}]}"#, "tracks/0/rack/2/bands/0"),
+    ("phaser-n", r#"{"kind":"phaser-n"}"#, "tracks/0/rack/2/bands/0"),
 ];
 
 type Stereo = [Vec<f32>; 2];
@@ -88,6 +89,8 @@ fn same(a: &Stereo, b: &Stereo) -> bool {
 fn sync_and_division_round_trip_through_a_write_and_a_save() {
     for (kind, row, at) in SQUARES {
         let mut app = opened(row);
+        let fresh = read(&mut app, ROW);
+        assert!(!fresh.contains("\"bands\""), "wanted a fresh {kind} added by kind alone with no bands stored, got {fresh}");
         assert_eq!((read(&mut app, &format!("{at}/sync")), read(&mut app, &format!("{at}/division"))), (String::from("false"), String::from("\"1/4\"")), "wanted a fresh {kind} free running, its division 1/4");
         written(&mut app, &format!("{at}/sync"), "true");
         written(&mut app, &format!("{at}/division"), "\"1/8\"");
