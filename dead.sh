@@ -139,7 +139,7 @@ else
     printf '%s\n\n' "Every source file is reached by a mod line."
 fi
 printf '%s\n' "Baking Powder — dead code"
-printf '%s\n\n' "rustc's dead_code lint with sdk, fx, coresynth, bp and mac read as one program (apart, their pub items all count as exported, so cargo never checks them)"
+printf '%s\n\n' "rustc's dead_code lint with sdk, fx, coresynth, bp and mac read as one program (apart, their pub items all count as exported, so cargo never checks them); Tone's variants are spared, as the app's rule 15 fixes its seven tones whether or not each is drawn yet"
 rm -rf "$merged/src" && mkdir -p "$merged/src/shell" "$merged/src/fx" "$merged/src/core" || exit 1
 printf '[package]\nname = "merged"\nversion = "0.1.0"\nedition = "2024"\n\n[[bin]]\nname = "merged"\npath = "src/main.rs"\n\n[workspace]\n' > "$merged/Cargo.toml"
 cp -R sdk/src/. "$merged/src/" && rm "$merged/src/lib.rs"
@@ -159,6 +159,7 @@ find "$merged/src/fx" -name '*.rs' -print0 | xargs -0 perl -pi -e 's/\bcrate::/c
 find "$merged/src/core" -name '*.rs' -print0 | xargs -0 perl -pi -e 's/\bcrate::/crate::core::/g; s/\bsdk::/crate::/g'
 find "$merged/src" \( -path "$merged/src/fx" -o -path "$merged/src/core" -o -path "$merged/src/shell" \) -prune -o -name '*.rs' -print0 | xargs -0 perl -pi -e 's/\bsdk::/crate::/g; s/\bcoresynth::/crate::core::/g; s/(?<![\w:])fx::/crate::fx::/g'
 find "$merged/src" -name '*.rs' -print0 | xargs -0 perl -pi -e 's/^(\s*)pub mod /$1pub(crate) mod /'
+perl -0pi -e 's{^(pub enum Tone \{\n)(.*?)(^\})}{my ($head, $variants, $tail) = ($1, $2, $3); $variants =~ s/^([ \t]+)(\w+,)$/$1#[allow(dead_code)]\n$1$2/mg; "$head$variants$tail"}mse' "$merged/src/draw.rs"
 output=$(cd "$merged" && cargo check --quiet --message-format=short 2>&1)
 status=$?
 findings=$(printf '%s\n' "$output" | grep -E ': (warning|error)' | SDK_MODS="$sdk_mods" perl -pe 's#^src/shell/mod\.rs#mac/src/lib.rs#; s#^src/shell/#mac/src/#; s#^src/main\.rs#bp/src/lib.rs#; s#^src/fx/mod\.rs#fx/src/lib.rs#; s#^src/fx/#fx/src/#; s#^src/core/mod\.rs#coresynth/src/lib.rs#; s#^src/core/#coresynth/src/#; s#^src/($ENV{SDK_MODS})(/|\.rs)#sdk/src/$1$2#; s#^src/#bp/src/#')
