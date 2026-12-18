@@ -172,6 +172,7 @@ fn effect_rows() -> Vec<Row> {
                     p.bands[3].on = true;
                     p.bands[3].gain_db = -4.0;
                     p.scale = 1.5;
+                    p.trim_db = 12.0;
                 }
                 fx::Params::Filter(p) => {
                     p.low_cut_hz = 120.0;
