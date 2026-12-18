@@ -1,12 +1,12 @@
 use bp::arp::Arp;
-use bp::audio::{Audio, Tail};
-use bp::fx::{Beat, Clock, Effect, Kind, Net, Slot};
+use bp::audio::{Analyses, Audio, Cause, Export, Renderer, TRIP_DB, Tail, Trip};
+use bp::fx::{Beat, Clock, Effect, Slot};
 use bp::json;
 use bp::project::{Clip, DEFAULT_BPM, Host, Project, Row, TICKS_PER_BEAT, Track, VELOCITY};
 use bp::wav::{Depth, Wave};
 use std::f64::consts::TAU;
 use std::sync::Arc;
-use support::{BLOCK, FRAMES_PER_BEAT, SAMPLE_RATE, bounce, core, pcm16, struck};
+use support::{BLOCK, FRAMES_PER_BEAT, SAMPLE_RATE, core, pcm16, struck};
 
 const WAVE_NAME: &str = "sweep.wav";
 const SWEEP_LOW_HZ: f64 = 20.0;
@@ -14,19 +14,14 @@ const SWEEP_HIGH_HZ: f64 = 20_000.0;
 const SWEEP_BEATS: i32 = 4;
 const LEAD_BEATS: i32 = 1;
 const TAIL_BEATS: i32 = 1;
-const EXPORT_HEADER: usize = 68;
-const EXPORT_SCALE: f32 = 8_388_608.0;
 const BELL_HZ: f64 = 440.0;
 const BELL_DB: f64 = 18.0;
 const HOT: (f64, f64) = (2.0, 18.0);
 const WARM: (f64, f64) = (1.0, 0.0);
 const LOWER_DB: f32 = 24.0;
-const LOWERED_ROWS: usize = 3;
-const HEADROOM_DB: f32 = 24.0;
-const FLOOR_DBFS: f32 = 12.0;
-const SHOULDER_DB: f32 = 1.0;
 const ROUNDING_DB: f32 = 0.01;
-const PAST_THE_TOP_DB: f32 = 12.0;
+const PAST_THE_FUSE_DB: f32 = 12.0;
+const FUSE_FADE_SECONDS: f64 = 1.0;
 const HELD_NOTE: u8 = 69;
 const SOURCE_LEVEL: f64 = 1.0;
 const KEY_BLOCKS: usize = 400;
@@ -41,15 +36,12 @@ const ECHO_TRIM_DB: f64 = 12.0;
 const RAISED_DB: f32 = 12.0;
 const ECHOES_SECONDS: f64 = 8.5;
 const SECOND_ECHO_SECONDS: f64 = 6.0;
-const FALL_DB_PER_SECOND: f32 = 3.0;
 const TAP_MS: f64 = 2_000.0;
 const TAP_GAIN_DB: f64 = 24.0;
 const TAPPED_SECONDS: f64 = 3.5;
-const TANK_HOLD_SECONDS: f32 = 0.5;
-const POISONED: [usize; 3] = [17, 18, 100];
-const POISON_BLOCKS: usize = 4;
-const RUNAWAY_BLOCKS: usize = 40;
-const RUNAWAY: f32 = 100.0;
+const TONE_NAME: &str = "tone.wav";
+const TONE_SECONDS: f64 = 0.5;
+const OVERFLOWING_ROWS: usize = 24;
 const TRACK: Host = Host::Track(0);
 const RETURN: Host = Host::Send(0);
 const HOSTS: [Host; 3] = [TRACK, RETURN, Host::Master];
@@ -68,10 +60,6 @@ fn db(level: f32) -> f32 {
 
 fn gain(db: f32) -> f32 {
     10f32.powf(db / 20.0)
-}
-
-fn top_dbfs(input_db: f32) -> f32 {
-    FLOOR_DBFS.max(input_db + HEADROOM_DB) + SHOULDER_DB
 }
 
 fn bell((scale, trim_db): (f64, f64)) -> String {
@@ -123,16 +111,16 @@ fn lower() -> Row {
     utility(-LOWER_DB)
 }
 
-fn lowered() -> Vec<Row> {
-    vec![lower(); LOWERED_ROWS]
-}
-
-fn live(project: &Project, waves: &[Arc<Wave>], frames: usize) -> Stereo {
+fn opened(project: &Project, waves: &[Arc<Wave>]) -> (Audio, Renderer) {
     let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
     renderer.patient();
     renderer.start_workers(0, || None);
     audio.sync(project, None, &[], waves);
     audio.play(0.0);
+    (audio, renderer)
+}
+
+fn rendered(renderer: &mut Renderer, frames: usize) -> Stereo {
     let mut heard = [Vec::with_capacity(frames), Vec::with_capacity(frames)];
     let (mut l, mut r) = ([0.0; BLOCK], [0.0; BLOCK]);
     while heard[0].len() < frames {
@@ -144,18 +132,16 @@ fn live(project: &Project, waves: &[Arc<Wave>], frames: usize) -> Stereo {
     heard
 }
 
-fn exported(project: &Project, waves: &[Arc<Wave>]) -> Stereo {
-    let span = (0, (LEAD_BEATS + SWEEP_BEATS + TAIL_BEATS) * TICKS_PER_BEAT);
-    let wav = bounce(project, waves, span, Tail::Cut).expect("wanted the song to export");
-    let samples: Vec<f32> = wav[EXPORT_HEADER..].as_chunks::<3>().0.iter().map(|b| (i32::from_le_bytes([0, b[0], b[1], b[2]]) >> 8) as f32 / EXPORT_SCALE).collect();
-    [samples.iter().step_by(2).copied().collect(), samples.iter().skip(1).step_by(2).copied().collect()]
+fn live(project: &Project, waves: &[Arc<Wave>], frames: usize) -> (Stereo, Option<Trip>) {
+    let (mut audio, mut renderer) = opened(project, waves);
+    let heard = rendered(&mut renderer, frames);
+    (heard, audio.tripped())
 }
 
-fn played(path: Path, project: &Project, waves: &[Arc<Wave>]) -> Stereo {
-    match path {
-        Path::Live => live(project, waves, frames()),
-        Path::Export => exported(project, waves),
-    }
+fn exported(project: &Project, waves: &[Arc<Wave>], beats: i32) -> (bool, Option<Trip>) {
+    let mut export = Export::start(project, waves, Analyses::default(), (0, beats * TICKS_PER_BEAT), Tail::Cut).expect("wanted the export to start");
+    let delivered = export.take().is_some();
+    (delivered, export.tripped())
 }
 
 fn loudest(heard: &Stereo) -> f32 {
@@ -182,7 +168,7 @@ fn summed(a: &Stereo, b: &Stereo) -> Stereo {
 }
 
 fn dry() -> Stereo {
-    live(&swept(TRACK, &[], &[]), &[sweep()], frames())
+    live(&swept(TRACK, &[], &[]), &[sweep()], frames()).0
 }
 
 fn named(host: Host) -> &'static str {
@@ -193,31 +179,64 @@ fn named(host: Host) -> &'static str {
     }
 }
 
-#[test]
-fn the_hot_row_alone_runs_past_the_line() {
-    let input = dry();
-    let input_db = db(loudest(&input));
-    let raw_db = db(loudest(&through(row(&bell(HOT)), &input)));
-    assert!(raw_db > top_dbfs(input_db) + PAST_THE_TOP_DB, "wanted an EQ bell at {BELL_DB:+} dB with gainScale {} and trim {:+} dB to run a {input_db:+.1} dBFS sweep more than {PAST_THE_TOP_DB} dB past the line's top at {:+.1} dBFS run through Effect on its own, got {raw_db:+.1} dBFS", HOT.0, HOT.1, top_dbfs(input_db));
+fn during_the_sweep(beat: f64) -> bool {
+    (f64::from(LEAD_BEATS)..=f64::from(LEAD_BEATS + SWEEP_BEATS)).contains(&beat)
+}
+
+fn faded_after(heard: &Stereo, beat: f64) -> Option<String> {
+    let from = (beat * FRAMES_PER_BEAT) as usize + (FUSE_FADE_SECONDS * SAMPLE_RATE) as usize + BLOCK;
+    if from >= heard[0].len() {
+        return Some(format!("no room after the {FUSE_FADE_SECONDS} s fade from beat {beat:.3} to hear silence"));
+    }
+    let late = heard.iter().map(|side| side[from..].iter().fold(0.0f32, |top, x| top.max(x.abs()))).fold(0.0f32, f32::max);
+    (late != 0.0).then(|| format!("a peak of {late} still heard {FUSE_FADE_SECONDS} s after the trip at beat {beat:.3}"))
 }
 
 #[test]
-fn every_path_and_host_holds_a_row_past_the_line_at_its_top() {
+fn the_hot_row_alone_runs_past_the_fuse() {
+    let input = dry();
+    let input_db = db(loudest(&input));
+    let raw_db = db(loudest(&through(row(&bell(HOT)), &input)));
+    assert!(raw_db > TRIP_DB + PAST_THE_FUSE_DB, "wanted an EQ bell at {BELL_DB:+} dB with gainScale {} and trim {:+} dB to run a {input_db:+.1} dBFS sweep more than {PAST_THE_FUSE_DB} dB past the fuse's +{TRIP_DB} dB run through Effect on its own, got {raw_db:+.1} dBFS", HOT.0, HOT.1);
+}
+
+#[test]
+fn a_row_past_the_fuse_trips_it_on_every_path_and_host_naming_that_host() {
     let waves = [sweep()];
-    let input_db = db(loudest(&dry()));
-    let top = gain(top_dbfs(input_db));
-    let mut over = Vec::new();
+    let mut wrong = Vec::new();
     for host in HOSTS {
-        let project = swept(host, &[row(&bell(HOT))], &lowered());
-        let dry_beside = if host == RETURN { gain(input_db) } else { 0.0 };
+        let project = swept(host, &[row(&bell(HOT))], &[]);
         for path in PATHS {
-            let heard_db = db(loudest(&played(path, &project, &waves))) + LOWER_DB * LOWERED_ROWS as f32;
-            if heard_db > db(top + dry_beside) + ROUNDING_DB {
-                over.push(format!("{} played {path:?}: {heard_db:+.2} dBFS against a top of {:+.2} dBFS", named(host), db(top + dry_beside)));
+            let (heard, trip) = match path {
+                Path::Live => {
+                    let (heard, trip) = live(&project, &waves, frames());
+                    (Some(heard), trip)
+                }
+                Path::Export => {
+                    let (delivered, trip) = exported(&project, &waves, LEAD_BEATS + SWEEP_BEATS + TAIL_BEATS);
+                    if delivered {
+                        wrong.push(format!("{} played {path:?}: the export was delivered rather than refused", named(host)));
+                    }
+                    (None, trip)
+                }
+            };
+            let beat = match trip {
+                Some(Trip { host: by, cause: Cause::Level(level), beat: Some(beat) }) if by == host && level > gain(TRIP_DB) && during_the_sweep(beat) => beat,
+                other => {
+                    wrong.push(format!("{} played {path:?}: tripped {other:?}", named(host)));
+                    continue;
+                }
+            };
+            if let Some(heard) = heard {
+                let top = loudest(&heard);
+                if top > 1.0 {
+                    wrong.push(format!("{} played {path:?}: a peak of {top} past the hard clip", named(host)));
+                }
+                wrong.extend(faded_after(&heard, beat).map(|late| format!("{} played {path:?}: {late}", named(host))));
             }
         }
     }
-    assert!(over.is_empty(), "wanted a row run past the line on a {input_db:+.1} dBFS sweep held at the line's top, {:+.1} dBFS, plus any dry beside it, on a track, a return and the master, played live and exported, got:\n{}", db(top), over.join("\n"));
+    assert!(wrong.is_empty(), "wanted a row running a full-scale sweep past the fuse's +{TRIP_DB} dB on a track, a return and the master to trip it with its level past +{TRIP_DB} dB during the sweep, naming that host, live with the output held under the hard clip and silent {FUSE_FADE_SECONDS} s on, and exported refused, got:\n{}", wrong.join("\n"));
 }
 
 fn held_source(rack: Vec<Row>) -> Project {
@@ -228,7 +247,7 @@ fn held_source(rack: Vec<Row>) -> Project {
     project
 }
 
-fn keyed(project: &Project) -> (Stereo, f32) {
+fn keyed(project: &Project) -> (Stereo, f32, Option<Trip>) {
     let (mut audio, mut renderer) = Audio::open(SAMPLE_RATE, BLOCK, support::inline());
     audio.sync(project, None, &[], &[]);
     audio.note_on(SOURCE, HELD_NOTE, VELOCITY);
@@ -243,53 +262,61 @@ fn keyed(project: &Project) -> (Stereo, f32) {
         audio.tick(0.0);
         key_db = key_db.max(audio.signal(Host::Track(KEYED), 0));
     }
-    (heard, key_db)
+    let trip = audio.tripped();
+    (heard, key_db, trip)
 }
 
 #[test]
-fn a_key_taken_from_a_row_past_the_line_is_held_at_its_top() {
+fn a_source_row_past_the_fuse_trips_it_naming_the_source_while_its_key_runs_unheld() {
     let plain = vec![struck(Arp::DEFAULT), core(SOURCE_LEVEL)];
-    let (input, plain_key_db) = keyed(&held_source(plain.clone()));
+    let (input, plain_key_db, plain_trip) = keyed(&held_source(plain.clone()));
     let input_db = db(loudest(&input));
-    let raw_db = db(loudest(&through(row(&bell(HOT)), &input)));
-    let top_db = top_dbfs(input_db);
     assert!((plain_key_db - input_db).abs() < ROUNDING_DB, "wanted the sidechain to hear the plain source's {input_db:+.2} dBFS as its key, got {plain_key_db:+.2} dBFS");
-    assert!(raw_db > top_db + PAST_THE_TOP_DB, "wanted the bell at {BELL_HZ} Hz to run the held note more than {PAST_THE_TOP_DB} dB past the line's top at {top_db:+.1} dBFS through Effect on its own, got {raw_db:+.1} dBFS");
-    let (_, key_db) = keyed(&held_source([plain, vec![row(&bell(HOT))]].concat()));
-    assert!(key_db <= top_db + ROUNDING_DB, "wanted the key a sidechain takes from a source whose row runs to {raw_db:+.1} dBFS held at the line's top, {top_db:+.2} dBFS, got {key_db:+.2} dBFS");
+    assert!(plain_trip.is_none(), "wanted the plain source to leave the fuse alone, got {plain_trip:?}");
+    let raw_db = db(loudest(&through(row(&bell(HOT)), &input)));
+    assert!(raw_db > TRIP_DB + PAST_THE_FUSE_DB, "wanted the bell at {BELL_HZ} Hz to run the held note more than {PAST_THE_FUSE_DB} dB past the fuse's +{TRIP_DB} dB through Effect on its own, got {raw_db:+.1} dBFS");
+    let (_, key_db, trip) = keyed(&held_source([plain, vec![row(&bell(HOT))]].concat()));
+    assert!(key_db > TRIP_DB + PAST_THE_FUSE_DB, "wanted the key a sidechain takes from a source whose row runs to {raw_db:+.1} dBFS heard unheld, as only the master's fuse judges a level, got {key_db:+.2} dBFS");
+    assert!(matches!(trip, Some(Trip { host: Host::Track(SOURCE), cause: Cause::Level(_), .. })), "wanted the fuse tripped by the level and named for the source track {SOURCE}, not the keyed track {KEYED}, got {trip:?}");
 }
 
 #[test]
-fn a_row_under_the_line_plays_sample_for_sample_as_it_runs_alone() {
+fn a_row_past_the_fuse_level_lowered_before_the_hard_clip_plays_sample_for_sample_and_trips_nothing() {
     let waves = [sweep()];
     let input = dry();
     let warm = through(row(&bell(WARM)), &input);
-    let (input_peak, warm_peak) = (loudest(&input), loudest(&warm));
-    assert!(warm_peak > 1.0 && db(warm_peak) < top_dbfs(db(input_peak)) - SHOULDER_DB, "wanted the warm bell between full scale and the line, got {:+.2} dBFS against a line at {:+.2} dBFS", db(warm_peak), top_dbfs(db(input_peak)) - SHOULDER_DB);
+    let warm_db = db(loudest(&warm));
+    assert!(warm_db > TRIP_DB && warm_db - LOWER_DB < TRIP_DB, "wanted the warm bell past the fuse's +{TRIP_DB} dB on its own and under it once lowered {LOWER_DB} dB, got {warm_db:+.2} dBFS");
     let mut apart = Vec::new();
     for host in HOSTS {
         let wanted = through(lower(), &if host == RETURN { summed(&input, &warm) } else { warm.clone() });
-        let heard = live(&swept(host, &[row(&bell(WARM))], &[lower()]), &waves, frames());
-        assert!(db(loudest(&heard)) + LOWER_DB > 0.0, "wanted {} to play the warm bell past full scale before it was lowered, got {:+.2} dBFS", named(host), db(loudest(&heard)) + LOWER_DB);
+        let (heard, trip) = live(&swept(host, &[row(&bell(WARM))], &[lower()]), &waves, frames());
+        if trip.is_some() {
+            apart.push(format!("{} tripped the fuse: {trip:?}", named(host)));
+        }
         for side in 0..2 {
             if let Some(at) = heard[side].iter().zip(&wanted[side]).position(|(got, want)| got != want) {
                 apart.push(format!("{} side {side} from frame {at}: {} against {}", named(host), heard[side][at], wanted[side][at]));
             }
         }
     }
-    assert!(apart.is_empty(), "wanted a bell lifting a full-scale sweep past full scale but under the line to play on a track, a return and the master exactly as Effect runs it alone, got:\n{}", apart.join("\n"));
+    assert!(apart.is_empty(), "wanted a bell lifting a full-scale sweep to {warm_db:+.1} dBFS, past the fuse's +{TRIP_DB} dB, then lowered {LOWER_DB} dB on the master, to trip nothing and play on a track, a return and the master exactly as Effect runs it alone, as the fuse judges only the level into the hard clip, got:\n{}", apart.join("\n"));
+}
+
+fn tone(name: &str, hz: f64, seconds: f64) -> Arc<Wave> {
+    let pcm = (0..(seconds * SAMPLE_RATE) as usize).map(|frame| ((TAU * hz * frame as f64 / SAMPLE_RATE).sin() * f64::from(i16::MAX)).round() as i16).collect();
+    Arc::new(Wave::sound(String::from(name), SAMPLE_RATE, 1, Depth::Pcm16, pcm16(pcm)))
 }
 
 fn burst() -> Arc<Wave> {
-    let pcm = (0..(BURST_SECONDS * SAMPLE_RATE) as usize).map(|frame| ((TAU * BURST_HZ * frame as f64 / SAMPLE_RATE).sin() * f64::from(i16::MAX)).round() as i16).collect();
-    Arc::new(Wave::sound(String::from(BURST_NAME), SAMPLE_RATE, 1, Depth::Pcm16, pcm16(pcm)))
+    tone(BURST_NAME, BURST_HZ, BURST_SECONDS)
 }
 
-fn burst_into(rows: &[Row], after: &[Row]) -> Project {
+fn clipped(name: &str, rows: &[Row], after: &[Row]) -> Project {
     let mut project = Project::new();
     project.tracks.truncate(1);
     let mut track = Track::audio();
-    track.clips.push(Clip::audio(LEAD_BEATS * TICKS_PER_BEAT, TICKS_PER_BEAT, String::from("burst"), String::from(BURST_NAME)));
+    track.clips.push(Clip::audio(LEAD_BEATS * TICKS_PER_BEAT, TICKS_PER_BEAT, String::from(name), String::from(name)));
     track.rack = rows.to_vec();
     project.tracks[0] = track;
     project.rack_mut(Host::Master).extend_from_slice(after);
@@ -303,27 +330,23 @@ fn echoing() -> Row {
 fn late_and_heard(effect: Row, late_seconds: f64, seconds: f64) -> (f32, f32, Vec<String>) {
     let waves = [burst()];
     let frames = (seconds * SAMPLE_RATE) as usize;
-    let input = live(&burst_into(&[], &[]), &waves, frames);
+    let (input, _) = live(&clipped(BURST_NAME, &[], &[]), &waves, frames);
     let raised = through(utility(RAISED_DB), &input);
     let played = through(effect.clone(), &raised);
     let wanted = through(lower(), &through(lower(), &played));
     let late = ((f64::from(LEAD_BEATS) * FRAMES_PER_BEAT / SAMPLE_RATE + late_seconds) * SAMPLE_RATE) as usize;
     let late_db = db(loudest(&[played[0][late..].to_vec(), played[1][late..].to_vec()]));
-    let heard = live(&burst_into(&[utility(RAISED_DB), effect], &[lower(), lower()]), &waves, frames);
-    let apart = (0..2).filter_map(|side| heard[side].iter().zip(&wanted[side]).position(|(got, want)| got != want).map(|at| format!("side {side} from {:.3} s: {} against {}", at as f64 / SAMPLE_RATE, heard[side][at], wanted[side][at]))).collect();
+    let (heard, trip) = live(&clipped(BURST_NAME, &[utility(RAISED_DB), effect], &[lower(), lower()]), &waves, frames);
+    let tripped = trip.map(|trip| format!("tripped the fuse: {trip:?}"));
+    let apart = tripped.into_iter().chain((0..2).filter_map(|side| heard[side].iter().zip(&wanted[side]).position(|(got, want)| got != want).map(|at| format!("side {side} from {:.3} s: {} against {}", at as f64 / SAMPLE_RATE, heard[side][at], wanted[side][at])))).collect();
     (db(loudest(&raised)), late_db, apart)
 }
 
-fn short_hold_db(input_db: f32, held_seconds: f32, late_seconds: f64) -> f32 {
-    FLOOR_DBFS.max(input_db + HEADROOM_DB - FALL_DB_PER_SECOND * (late_seconds as f32 - held_seconds))
-}
-
 #[test]
-fn a_hot_echo_seconds_after_its_input_plays_sample_for_sample_as_the_delay_alone() {
+fn a_hot_echo_seconds_after_its_input_lowered_before_the_hard_clip_plays_sample_for_sample_and_trips_nothing() {
     let (input_db, echo_db, apart) = late_and_heard(echoing(), SECOND_ECHO_SECONDS, ECHOES_SECONDS);
-    let line_db = short_hold_db(input_db, 0.0, SECOND_ECHO_SECONDS);
-    assert!(echo_db > line_db + SHOULDER_DB, "wanted the Delay's second echo, {SECOND_ECHO_SECONDS} s after a {input_db:+.1} dBFS burst, at {echo_db:+.1} dBFS, over the {line_db:+.1} dBFS a net holding its input for only 20 ms would allow");
-    assert!(apart.is_empty(), "wanted a Delay whose echoes of a {input_db:+.1} dBFS burst ring at {echo_db:+.1} dBFS seconds later to play through the engine exactly as it runs alone, got:\n{}", apart.join("\n"));
+    assert!(echo_db > TRIP_DB, "wanted the Delay's second echo, {SECOND_ECHO_SECONDS} s after a {input_db:+.1} dBFS burst, past the fuse's +{TRIP_DB} dB on its own, got {echo_db:+.1} dBFS");
+    assert!(apart.is_empty(), "wanted a Delay whose echoes of a {input_db:+.1} dBFS burst ring at {echo_db:+.1} dBFS seconds later, lowered {} dB on the master, to trip nothing and play through the engine exactly as it runs alone, got:\n{}", 2.0 * LOWER_DB, apart.join("\n"));
 }
 
 fn tapping() -> Row {
@@ -331,58 +354,43 @@ fn tapping() -> Row {
 }
 
 #[test]
-fn a_hot_reverb_tap_seconds_after_its_input_plays_sample_for_sample_as_the_reverb_alone() {
+fn a_hot_reverb_tap_seconds_after_its_input_lowered_before_the_hard_clip_plays_sample_for_sample_and_trips_nothing() {
     let tap_seconds = TAP_MS * 0.001;
     let (input_db, tap_db, apart) = late_and_heard(tapping(), tap_seconds, TAPPED_SECONDS);
-    let line_db = short_hold_db(input_db, TANK_HOLD_SECONDS, tap_seconds);
-    assert!(tap_db > line_db + SHOULDER_DB, "wanted the Reverb's tap, {tap_seconds} s after a {input_db:+.1} dBFS burst, at {tap_db:+.1} dBFS, over the {line_db:+.1} dBFS a net holding its input for {TANK_HOLD_SECONDS} s would allow");
-    assert!(apart.is_empty(), "wanted a Reverb whose free tap sounds a {input_db:+.1} dBFS burst at {tap_db:+.1} dBFS {tap_seconds} s later to play through the engine exactly as it runs alone, got:\n{}", apart.join("\n"));
+    assert!(tap_db > TRIP_DB, "wanted the Reverb's tap, {tap_seconds} s after a {input_db:+.1} dBFS burst, past the fuse's +{TRIP_DB} dB on its own, got {tap_db:+.1} dBFS");
+    assert!(apart.is_empty(), "wanted a Reverb whose free tap sounds a {input_db:+.1} dBFS burst at {tap_db:+.1} dBFS {tap_seconds} s later, lowered {} dB on the master, to trip nothing and play through the engine exactly as it runs alone, got:\n{}", 2.0 * LOWER_DB, apart.join("\n"));
 }
 
-fn tone_block(at: usize) -> Stereo {
-    let side: Vec<f32> = (at * BLOCK..(at + 1) * BLOCK).map(|frame| (TAU * BURST_HZ * frame as f64 / SAMPLE_RATE).sin() as f32).collect();
-    [side.clone(), side]
+fn overflowing() -> Project {
+    let mut project = clipped(TONE_NAME, &[row(&bell(HOT)); OVERFLOWING_ROWS], &[]);
+    project.tracks[0].gain = 0.0;
+    project
 }
 
 #[test]
-fn a_non_finite_sample_out_of_a_row_becomes_silence_and_the_net_keeps_riding() {
-    let slot = Slot::new(Kind::Utility);
-    let mut unit = Effect::new(Kind::Utility, SAMPLE_RATE, BLOCK);
-    let mut alone = Effect::new(Kind::Utility, SAMPLE_RATE, BLOCK);
-    let mut net = Net::new(SAMPLE_RATE, BLOCK, &unit);
-    let clock = |at: usize| Clock { sample_rate: SAMPLE_RATE, bpm: DEFAULT_BPM, beat: Some(Beat { anchor: 0.0, since: (at * BLOCK) as i64, frames_per_beat: FRAMES_PER_BEAT }) };
-    let mut apart = Vec::new();
-    for at in 0..POISON_BLOCKS {
-        let [mut l, mut r] = tone_block(at);
-        let [mut wanted_l, mut wanted_r] = tone_block(at);
-        alone.process(&mut wanted_l, &mut wanted_r, &slot, &clock(at));
-        net.guard(&slot, &mut unit, &mut l, &mut r, |unit, l, r| {
-            unit.process(l, r, &slot, &clock(at));
-            l[POISONED[0]] = f32::NAN;
-            r[POISONED[1]] = f32::INFINITY;
-            l[POISONED[2]] = f32::NEG_INFINITY;
-            r[POISONED[2]] = f32::NAN;
-        });
-        for (side, got, wanted) in [(0, &l, &wanted_l), (1, &r, &wanted_r)] {
-            for (frame, (got, want)) in got.iter().zip(wanted).enumerate() {
-                let poisoned = (side, frame) == (0, POISONED[0]) || (side, frame) == (1, POISONED[1]) || frame == POISONED[2];
-                let expected = if poisoned { 0.0 } else { *want };
-                if got.to_bits() != expected.to_bits() {
-                    apart.push(format!("block {at} side {side} frame {frame}: {got} against {expected}"));
-                }
-            }
-        }
+fn a_row_putting_out_a_non_finite_sample_trips_the_fuse_as_broken_and_the_next_play_arms_it_again() {
+    let waves = [tone(TONE_NAME, BELL_HZ, TONE_SECONDS)];
+    let beats = LEAD_BEATS + 1 + TAIL_BEATS;
+    let frames = (f64::from(beats) * FRAMES_PER_BEAT) as usize;
+    let mut stage = live(&clipped(TONE_NAME, &[], &[]), &waves, frames).0;
+    let mut broke = false;
+    for _ in 0..OVERFLOWING_ROWS {
+        stage = through(row(&bell(HOT)), &stage);
+        broke |= stage.iter().flatten().any(|x| !x.is_finite());
     }
-    assert!(apart.is_empty(), "wanted NaN and infinite samples out of a row turned to silence and every other sample left as the row played it, got:\n{}", apart.join("\n"));
-    let top = gain(top_dbfs(0.0));
-    let mut loudest_late = 0.0f32;
-    for at in POISON_BLOCKS..POISON_BLOCKS + RUNAWAY_BLOCKS {
-        let [mut l, mut r] = tone_block(at);
-        net.guard(&slot, &mut unit, &mut l, &mut r, |unit, l, r| {
-            unit.process(l, r, &slot, &clock(at));
-            l.iter_mut().chain(r.iter_mut()).for_each(|x| *x *= RUNAWAY);
-        });
-        loudest_late = loudest_late.max(loudest(&[l, r]));
-    }
-    assert!(loudest_late <= top, "wanted the net, after NaN and infinite samples, still to hold a full-scale tone pushed {:+.0} dB at the line's top, {:+.2} dBFS, got {:+.2} dBFS", db(RUNAWAY), db(top), db(loudest_late));
+    assert!(broke, "wanted {OVERFLOWING_ROWS} hot bells in a row, run through Effect one after another, to put out a non-finite sample from a full-scale {BELL_HZ} Hz tone");
+    let project = overflowing();
+    let (mut audio, mut renderer) = opened(&project, &waves);
+    let first = rendered(&mut renderer, frames);
+    let tripped = audio.tripped();
+    audio.stop();
+    audio.play(0.0);
+    let again = rendered(&mut renderer, frames);
+    let retripped = audio.tripped();
+    let (delivered, exported) = exported(&project, &waves, beats);
+    let broken = |trip: Option<Trip>| matches!(trip, Some(Trip { host, cause: Cause::Broken, beat: Some(_) }) if host == TRACK);
+    assert!(loudest(&first).is_finite() && loudest(&again).is_finite(), "wanted no non-finite sample to reach the output, got peaks of {} and {}", loudest(&first), loudest(&again));
+    assert!(broken(tripped), "wanted a track row putting out a non-finite sample, its track's gain at zero so no level reaches the hard clip, to trip the fuse as broken and name the track, got {tripped:?}");
+    assert!(broken(retripped), "wanted the next play to give every row a fresh unit and arm the fuse again, so the same rows trip it as broken once more, got {retripped:?}");
+    assert!(!delivered && broken(exported), "wanted the export refused and tripped as broken by the track, got delivered {delivered} and {exported:?}");
 }
