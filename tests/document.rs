@@ -109,11 +109,26 @@ fn effect_rows() -> Vec<Row> {
                     p.bands[1].stage.depth = 1.5;
                     p.bands[2].mute = true;
                 }
+                fx::Params::ChorusN(p) => {
+                    p.sync = true;
+                    p.division = Division::Eighth;
+                    p.shape = fx::params::ChorusNShape::Sine;
+                    p.voices = 5;
+                    p.spacing = 0.4;
+                    p.low_cut_slope = fx::params::Slope::TwentyFour;
+                    p.high_cut_hz = 4000.0;
+                }
                 fx::Params::Flanger(p) => {
                     p.band_count = 2;
                     p.crossovers_hz[0] = 400.0;
                     p.bands[1].stage.feedback = -0.4;
                     p.bands[1].wet = 0.7;
+                }
+                fx::Params::FlangerN(p) => {
+                    p.sync = true;
+                    p.division = Division::Half;
+                    p.feedback = -0.6;
+                    p.high_cut_hz = 5000.0;
                 }
                 fx::Params::Parallel(p) => {
                     p.band_count = 2;
@@ -126,6 +141,14 @@ fn effect_rows() -> Vec<Row> {
                     p.slope = fx::params::FreakSlope::Linear;
                     p.bands[2].stage.stages = 8;
                     p.bands[3].output_db = -3.0;
+                }
+                fx::Params::PhaserN(p) => {
+                    p.band_count = 2;
+                    p.crossovers_hz[0] = 600.0;
+                    p.bands[0].stage.sync = true;
+                    p.bands[0].stage.division = Division::Eighth;
+                    p.bands[1].stage.stages = 8;
+                    p.bands[1].wet = 0.6;
                 }
                 fx::Params::Eq(p) => {
                     p.bands[3].on = true;
@@ -182,9 +205,9 @@ fn lane(aim: Aim, lfo: Option<LfoField>) -> Curve {
 
 fn project() -> Project {
     let mut effects = effect_rows();
-    let returns = effects.split_off(15);
-    let mastered = effects.split_off(13);
-    let audible = effects.split_off(11);
+    let returns = effects.split_off(effects.len() - 3);
+    let mastered = effects.split_off(effects.len() - 2);
+    let audible = effects.split_off(effects.len() - 2);
     let mut group = Track::group();
     group.id = String::from("grp1");
     group.name = String::from("GROUP 1");

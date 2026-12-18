@@ -307,10 +307,10 @@ fn the_wheel_scrolls_the_rows() {
     app.listed(ROOT, (0..ROWS as usize + 2).map(|index| folder(&format!("Folder {index:02}"))).collect());
     let browser = browser_rect(&painted(&mut app));
     let (x, y) = centre(browser);
-    app.event(Event::Scroll { x, y, dx: 0, dy: -3 * PITCH });
+    app.event(Event::Scroll { x, y, dx: 0, dy: -3 * PITCH, notches: None });
     let marks = chevrons(&painted(&mut app));
     assert_eq!(marks.first(), Some(&(mark_cell(browser, 1, 0), false)), "wanted three rows scrolled away so a subfolder sits on row 0");
     assert_eq!(marks.len(), ROWS as usize - 1, "wanted every visible row under the search bar a folder after the scroll, got {}", marks.len());
-    app.event(Event::Scroll { x, y, dx: 0, dy: 40 * PITCH });
+    app.event(Event::Scroll { x, y, dx: 0, dy: 40 * PITCH, notches: None });
     assert_eq!(chevrons(&painted(&mut app)).first(), Some(&(mark_cell(browser, 0, 0), true)), "wanted a scroll back up to stop at the root");
 }

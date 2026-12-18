@@ -68,7 +68,7 @@ fn lit_row(fills: &[Fill], root: Rect) -> Option<i32> {
 }
 
 fn scroll(app: &mut App, rows: i32) {
-    app.event(Event::Scroll { x: WIDTH / 2, y: HEIGHT / 2, dx: 0, dy: -rows * PITCH });
+    app.event(Event::Scroll { x: WIDTH / 2, y: HEIGHT / 2, dx: 0, dy: -rows * PITCH, notches: None });
 }
 
 fn click(app: &mut App, (x, y): (i32, i32)) -> Vec<Request> {
@@ -141,7 +141,7 @@ fn nothing_under_the_big_browser_takes_a_press_or_a_scroll() {
     click(&mut app, second_tile());
     assert_eq!(selected_track(&mut app), Some(0.0), "wanted the same press under the big browser to select no track");
     let root = root_cell(&painted(&mut app));
-    app.event(Event::Scroll { x: second_tile().0, y: second_tile().1, dx: 0, dy: -NOTCH });
+    app.event(Event::Scroll { x: second_tile().0, y: second_tile().1, dx: 0, dy: -NOTCH, notches: None });
     let requests = click(&mut app, (WIDTH / 2, row_y(root, 1)));
     assert_eq!(read_asked(&requests), [sound(NOTCH as usize / PITCH as usize)], "wanted a scroll anywhere over the big browser to scroll its list, the first row then holding a later sound");
 }

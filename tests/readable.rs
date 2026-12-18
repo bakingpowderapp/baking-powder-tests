@@ -265,14 +265,17 @@ fn a_lane_aimed_at_nothing_is_dropped() {
 fn every_knob_has_a_key_and_keeps_its_lanes_through_a_save() {
     let table_of = |kind: Kind| match kind {
         Kind::Chorus => named(params::chorus::PARAMS),
+        Kind::ChorusN => named(params::chorus_n::PARAMS),
         Kind::Compressor => named(params::compressor::PARAMS),
         Kind::Delay => named(params::delay::PARAMS),
         Kind::Eq => named(params::eq::PARAMS),
         Kind::Flanger => named(params::flanger::PARAMS),
+        Kind::FlangerN => named(params::flanger_n::PARAMS),
         Kind::Freak => named(params::freak::PARAMS),
         Kind::Gate => named(params::gate::PARAMS),
         Kind::Parallel => named(params::parallel::PARAMS),
         Kind::Phaser => named(params::phaser::PARAMS),
+        Kind::PhaserN => named(params::phaser_n::PARAMS),
         Kind::Repeat => named(params::repeat::PARAMS),
         Kind::Reverb => named(params::reverb::PARAMS),
         Kind::Sidechain => named(params::sidechain::PARAMS),

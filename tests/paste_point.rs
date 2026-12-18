@@ -68,7 +68,7 @@ fn shift_click(app: &mut App, at: (i32, i32)) {
 }
 
 fn scroll(app: &mut App, dy: i32) {
-    app.event(Event::Scroll { x: COLUMN + 3 * BAR_W, y: RAIL + 2 * PITCH, dx: 0, dy });
+    app.event(Event::Scroll { x: COLUMN + 3 * BAR_W, y: RAIL + 2 * PITCH, dx: 0, dy, notches: None });
     app.event(Event::Leave);
 }
 
