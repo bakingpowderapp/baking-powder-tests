@@ -3,7 +3,7 @@ use bp::core::Params;
 use bp::core::params::{Envelope, Osc};
 use bp::division::Division;
 use bp::flatten;
-use bp::project::{Aim, Clip, DEFAULT_BPM, LaneLfo, LfoClock, LfoShape, Note, Project, Row, TICKS_PER_BEAT};
+use bp::project::{Aim, Clip, DEFAULT_BPM, LONGEST_TICKS, LaneLfo, LfoClock, LfoShape, Note, Project, Row, TICKS_PER_BEAT};
 use support::{AUDIBLE, CORE_ROW, FRAMES_PER_BEAT, arp_print, channels_apart, core_layer, frames, midi, mixed, peak_of, song_render};
 
 const BEATS: f64 = 4.0;
@@ -58,7 +58,7 @@ fn heard(rack: Vec<Row>, lfos: Vec<LaneLfo>) -> [Vec<f32>; 2] {
 #[test]
 fn a_lane_on_a_core_follows_the_midi_row_nearest_above_it() {
     let song = playing(Vec::new(), Vec::new(), vec![clip()]).tracks[0].song_notes();
-    let printed = flatten::print(&[clip()], &arp_print(&song, above(), DEFAULT_BPM));
+    let printed = flatten::print(&[clip()], &arp_print(&song, above(), DEFAULT_BPM), LONGEST_TICKS);
     for clock in CLOCKS {
         let both = heard(vec![midi(above()), layer(1.0, 0.0), midi(below()), layer(0.0, 1.0)], vec![swept(CORE_ROW, clock), swept(LOWER_CORE, clock)]);
         let upper = heard(vec![midi(above()), layer(1.0, 0.0)], vec![swept(CORE_ROW, clock)]);
