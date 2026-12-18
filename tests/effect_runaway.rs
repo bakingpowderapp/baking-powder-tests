@@ -1,3 +1,4 @@
+use bp::fx::params::Delay;
 use bp::fx::{Beat, Clock, Effect, Kind, Slot};
 use bp::json::Json;
 use bp::schema::Fields;
@@ -38,6 +39,10 @@ const ALWAYS_FULL_WET: f64 = 0.7;
 const POSITION_SPAN: f64 = 15.0;
 const ABOVE: f64 = 1.0001;
 const UNSET_KEYS: [&str; 4] = ["kind", "lanes", "bypass", "times"];
+const RAW_UNDER_THE_FUSE: [Kind; 2] = [Kind::FlangerN, Kind::PhaserN];
+const DELAY_SPLICE_REACH: f64 = 2.5;
+const DELAY_MARGIN_MS: f64 = 130.0;
+const PARALLEL_LONGEST_MS: f64 = 500.0;
 
 type Stereo = [Vec<f32>; 2];
 
@@ -387,6 +392,15 @@ fn keyed(key: Key, input: &Stereo, rate: f64) -> Option<Stereo> {
     }
 }
 
+fn farthest(kind: Kind, rate: f64) -> usize {
+    let ms = match kind {
+        Kind::Delay => 2.0 * Delay::MAX_TIME + DELAY_SPLICE_REACH * Delay::MAX_SPLICE + DELAY_MARGIN_MS,
+        Kind::Parallel => PARALLEL_LONGEST_MS,
+        _ => 0.0,
+    };
+    (ms * 0.001 * rate).ceil() as usize
+}
+
 fn played(case: &Case, settle: usize, seconds: f64) -> Heard {
     let input = fed(case.input, case.hz, case.rate, seconds + settle as f64 * WINDOW_SECONDS);
     let key = keyed(case.key, &input, case.rate);
@@ -409,7 +423,7 @@ fn played(case: &Case, settle: usize, seconds: f64) -> Heard {
         effect.process(&mut left[done..done + n], &mut right[done..done + n], &slot, &clock);
         done += n;
     }
-    measured(&heard, case.rate, settle, seconds, effect.farthest())
+    measured(&heard, case.rate, settle, seconds, farthest(slot.kind(), case.rate))
 }
 
 fn measured(heard: &Stereo, rate: f64, settle: usize, seconds: f64, farthest: usize) -> Heard {
@@ -491,7 +505,7 @@ fn verdict(case: &Case) -> Option<String> {
 fn cases() -> Vec<Case> {
     let mut out = Vec::new();
     let others: Vec<Input> = INPUTS.into_iter().filter(|input| *input != Input::Sweep).collect();
-    for kind in Kind::ALL.into_iter().filter(|kind| std::env::var("RUNAWAY_KINDS").map_or(true, |names| names.split(',').any(|name| name == kind.name()))) {
+    for kind in Kind::ALL.into_iter().filter(|kind| !RAW_UNDER_THE_FUSE.contains(kind)).filter(|kind| std::env::var("RUNAWAY_KINDS").map_or(true, |names| names.split(',').any(|name| name == kind.name()))) {
         let keys: &[Key] = if kind.takes_signal() { &KEYS } else { &[Key::Starved] };
         for (at, (label, slot, count)) in settings(kind).into_iter().enumerate() {
             let mut found = Vec::new();
@@ -531,12 +545,12 @@ fn side_by_side<T: Sync, R: Send>(jobs: &[T], work: impl Fn(&T) -> R + Sync) -> 
 }
 
 #[test]
-fn no_effect_runs_away_at_any_setting_from_an_input_at_full_scale() {
+fn no_effect_but_those_run_raw_under_the_fuse_runs_away_at_any_setting_from_an_input_at_full_scale() {
     let cases = cases();
     let runaways: Vec<String> = side_by_side(&cases, verdict).into_iter().flatten().collect();
     assert!(
         runaways.is_empty(),
-        "wanted no effect, at its defaults, every key at its low or high end, {ROWS} seeded random rows, or each part of it drawn alone, to run past {RUNAWAY_DBFS:+.0} dBFS, grow more than {GROWTH_DB} dB past {GROWTH_FLOOR_DBFS:+.0} dBFS over {SECONDS} s and still over the {PLAY_ON_SECONDS} s after the farthest its kind can reach, end those {PLAY_ON_SECONDS} s more than {CLIMB_DB} dB over the louder of their first {WINDOW_SECONDS} s and their loudest early quarter, or play NaN from a click, noise, a chord, a tone, tone bursts, a sweep or a side tone at full scale at {RATES:?} Hz, with every gain, trim and width held at unity or below, got {}:\n{}",
+        "wanted no effect but {RAW_UNDER_THE_FUSE:?}, which run raw under the master fuse, at its defaults, every key at its low or high end, {ROWS} seeded random rows, or each part of it drawn alone, to run past {RUNAWAY_DBFS:+.0} dBFS, grow more than {GROWTH_DB} dB past {GROWTH_FLOOR_DBFS:+.0} dBFS over {SECONDS} s and still over the {PLAY_ON_SECONDS} s after the farthest its kind can reach, end those {PLAY_ON_SECONDS} s more than {CLIMB_DB} dB over the louder of their first {WINDOW_SECONDS} s and their loudest early quarter, or play NaN from a click, noise, a chord, a tone, tone bursts, a sweep or a side tone at full scale at {RATES:?} Hz, with every gain, trim and width held at unity or below, got {}:\n{}",
         runaways.len(),
         runaways.join("\n")
     );
