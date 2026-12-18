@@ -23,11 +23,11 @@ fn opened(kind: &str) -> App {
     let mut project = Project::new();
     project.tracks.clear();
     project.add_track_outside(0, Track { name: String::from("one"), ..Track::blank() });
-    project.tracks[0].rack.push(Row::from_json(&json::parse(&format!(r#"{{"kind":"{kind}"}}"#)).expect("wanted the row's JSON")).expect("wanted the row"));
     let text = format!("{{\"project\":{},\"keyboard\":false,\"palette\":false}}", fixed_ids(project).to_json().write());
     let mut app = App::new();
     assert!(app.resume(&text), "wanted the session to resume");
     app.take_requests();
+    written(&mut app, "tracks/0/rack/end", &format!(r#"{{"kind":"{kind}"}}"#));
     app
 }
 
