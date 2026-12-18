@@ -3,12 +3,13 @@ use bp::audio::Audio;
 use bp::core::Params;
 use bp::fx::Kind;
 use bp::project::{Project, Row, VELOCITY};
-use support::{AUDIBLE, BLOCK, BLOCKS, BOTH, HALF, LEVEL, SAMPLE_RATE, core_layer, first_difference, half_wet, midi, peak, scaled};
+use support::{AUDIBLE, BLOCK, BLOCKS, BOTH, HALF, LEVEL, SAMPLE_RATE, core_layer, first_difference, first_frame_apart, half_wet, midi, peak, scaled};
 
 const EDIT_AT: usize = 50;
 const REVERT_AT: usize = 100;
 const FIRST: [(usize, u8); 1] = [(0, 60)];
 const SECOND: [(usize, u8); 1] = [(1, 67)];
+const FADE: usize = 960;
 
 type Edit = fn(&mut Project);
 
@@ -85,12 +86,15 @@ fn the_faders_scale_the_output_exactly() {
 }
 
 #[test]
-fn an_effect_on_the_master_changes_the_sound_and_leaves_no_trace_when_removed() {
+fn an_effect_on_the_master_changes_the_sound_and_leaves_no_trace_once_faded_out_when_removed() {
     let edits: [(usize, Edit); 2] = [(EDIT_AT, |project| project.master.rack = vec![half_wet(Kind::Delay)]), (REVERT_AT, |project| project.master.rack.clear())];
     let (control, _) = run(quiet(), &FIRST, None, &[]);
     let (edited, _) = run(quiet(), &FIRST, None, &edits);
     assert_eq!(first_difference(&control[..EDIT_AT], &edited[..EDIT_AT]), None, "the output changed before the master edit");
     assert!(first_difference(&control[EDIT_AT..REVERT_AT], &edited[EDIT_AT..REVERT_AT]).is_some(), "a delay on the master changed nothing");
     assert!(peak(&edited[EDIT_AT..REVERT_AT]) > AUDIBLE, "the note went silent under the master delay");
-    assert_eq!(first_difference(&control[REVERT_AT..], &edited[REVERT_AT..]), None, "after removing the master delay the sound differs from a master that never had it");
+    let (control, edited) = (control.concat(), edited.concat());
+    let (removed, gone) = (REVERT_AT * BLOCK, REVERT_AT * BLOCK + FADE);
+    assert!(first_frame_apart(&control[removed..gone], &edited[removed..gone]).is_some(), "the master delay was cut at once when removed, where it fades out over {FADE} frames");
+    assert_eq!(first_frame_apart(&control[gone..], &edited[gone..]), None, "once the removed master delay has faded out over {FADE} frames the sound differs from a master that never had it, frame after the fade");
 }
