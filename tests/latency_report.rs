@@ -1,5 +1,5 @@
 use bp::fx::params::bands::Bands;
-use bp::fx::params::{Chain, ChorusStage, Compressor, FREAK_BANDS, FlangerStage, Freak, FreakSlope, Gate, Lookahead, PhaserStage, SPLIT_BANDS, Sidechain, Suppressor, Utility};
+use bp::fx::params::{Chain, ChorusStage, Compressor, FREAK_BANDS, FlangerStage, Freak, FreakSlope, Gate, Lookahead, PhaserNStage, PhaserStage, SPLIT_BANDS, Sidechain, Suppressor, Utility};
 use bp::fx::{Clock, Effect, Kind, Params, Slot};
 use std::num::NonZeroUsize;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -38,8 +38,10 @@ const LONGEST_MS: f64 = 10.0;
 const OPEN_DB: f64 = 0.0;
 const ONE_BAND: usize = 1;
 
-const CONVENTION_ZERO: [(Kind, &str); 4] = [
+const CONVENTION_ZERO: [(Kind, &str); 6] = [
     (Kind::Repeat, "dry at wet zero; a beat repeat in time, no delay"),
+    (Kind::ChorusN, "dry at wet zero; a swept delay, zero by convention"),
+    (Kind::FlangerN, "dry at wet zero; a swept delay, zero by convention"),
     (Kind::Delay, "dry at wet zero; a time effect, zero by convention"),
     (Kind::VolumeLfo, "dry at wet zero; a level moving in time, no delay"),
     (Kind::Reverb, "dry at wet zero; a time effect, zero by convention"),
@@ -156,6 +158,7 @@ fn cases() -> Vec<(Kind, Case)> {
         (Kind::Freak, case("LIN slope, every band soloed, oversampled", soloed_freak(FreakSlope::Linear, true), LINEAR_AND_HALFBANDS, Judge::Dispersive)),
         (Kind::Freak, case("LIN slope, every band soloed", soloed_freak(FreakSlope::Linear, false), LINEAR, Judge::Close)),
         (Kind::Phaser, case("one band at its defaults", Slot::new(Kind::Phaser), NONE, Judge::Dispersive)),
+        (Kind::PhaserN, case("one band at its defaults", Slot::new(Kind::PhaserN), NONE, Judge::Dispersive)),
         (Kind::Eq, case("defaults", Slot::new(Kind::Eq), NONE, Judge::Dispersive)),
         (Kind::Space, case("no key", Slot::new(Kind::Space), SPECTRAL_HOP, Judge::Exact)),
         (Kind::Suppressor, case("defaults, a 5 ms look-ahead", Slot::new(Kind::Suppressor), FIVE_MS, Judge::Close)),
@@ -167,6 +170,7 @@ fn cases() -> Vec<(Kind, Case)> {
     cases.extend(split_cases::<ChorusStage>());
     cases.extend(split_cases::<FlangerStage>());
     cases.extend(split_cases::<PhaserStage>());
+    cases.extend(split_cases::<PhaserNStage>());
     cases.extend(split_cases::<Chain>());
     for (kind, why) in CONVENTION_ZERO {
         cases.push((kind, case(why, dry(kind), NONE, Judge::Exact)));
