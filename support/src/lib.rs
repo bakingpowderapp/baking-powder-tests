@@ -234,7 +234,7 @@ pub fn arp_print(song: &[SongNote], arp: Arp, bpm: f64) -> Vec<SongNote> {
     project.tracks.truncate(1);
     project.bpm = bpm;
     project.tracks[0].rack = vec![struck(arp), core(LEVEL)];
-    project.tracks[0].clips = flatten::print(&[], song);
+    project.tracks[0].clips = flatten::print(&[], song, project.limit());
     sent_notes(&project, 0, 0)
 }
 
