@@ -5,7 +5,7 @@ use bp::core::Params;
 use bp::core::params::{Envelope, Osc};
 use bp::division::Division;
 use bp::factory::PRESETS;
-use bp::flatten::{self, Flattened};
+use bp::flatten;
 use bp::fx::{Kind, Slot};
 use bp::json;
 use bp::project::{Bus, Clip, DEFAULT_BPM, Document, Host, Note, Preset, Project, Row, TICKS_PER_BEAT};
@@ -137,7 +137,7 @@ fn sounds_as_before(landed: &Project, before: &Project, what: &str) {
 fn flatten_at_the_first_midi_row_prints_what_it_plays_as_flatten_on_its_face_does() {
     let project = playing(vec![midi(above()), high()]);
     let mut wanted = project.clone();
-    assert_eq!(flatten::row(&mut wanted, 0, 0, &audio::sent(&project)), Flattened::Printed, "wanted the row's own flatten to print in place");
+    assert!(flatten::row(&mut wanted, 0, 0, &audio::sent(&project)), "wanted the row's own flatten to print in place");
     let mut app = open(&project);
     let reply = flattened(&mut app, 0);
     assert_eq!(operation(&reply), format!("Flattened tracks/0/rack/0: {} notes printed over 1 clip, its arp off, velocity 127 and transposeSemitones 0", printed(&wanted, 0)), "wanted the reply to count the notes printed, got {reply}");
@@ -148,34 +148,39 @@ fn flatten_at_the_first_midi_row_prints_what_it_plays_as_flatten_on_its_face_doe
 }
 
 #[test]
-fn flatten_at_a_lower_midi_row_moves_it_with_its_cores_onto_a_track_the_reply_names() {
+fn flatten_at_a_lower_midi_row_beside_a_second_core_is_refused_and_points_to_the_flatten_tool() {
     let project = playing(vec![midi(above()), high(), midi(below()), low()]);
-    let mut wanted = project.clone();
-    assert_eq!(flatten::row(&mut wanted, 0, 2, &audio::sent(&project)), Flattened::Split { removed: 0b1100, copied: false, muted: false }, "wanted the row's own flatten to move two rows onto a new track");
+    assert_eq!(flatten::refusal(&project, 0, 2), Some("Track has more than one Core"), "wanted the row's FLATTEN asleep on a track holding two Cores");
+    assert!(!flatten::row(&mut project.clone(), 0, 2, &audio::sent(&project)), "wanted the row's own flatten to print nothing and make no track");
     let mut app = open(&project);
-    let reply = flattened(&mut app, 2);
-    assert_eq!(operation(&reply), format!("Flattened tracks/0/rack/2 onto a new track, tracks/1 MIDI 2: {} notes printed over 1 clip, 2 rows moved there off tracks/0", printed(&wanted, 1)), "wanted the reply to name the new track and count what moved, got {reply}");
-    let landed = remembered(&mut app);
-    assert_eq!(racks(&landed), vec![vec![midi(above()), high()], vec![flat(below()), low()]], "wanted the first arp and its Core left and the flattened row with its Core on the new track");
-    assert_eq!(clips(&landed), clips(&wanted), "wanted both tracks' clips as the row's own flatten leaves them");
-    assert_eq!(landed.tracks[1].name, "MIDI 2", "wanted the new track named as the app names a new one");
-    sounds_as_before(&landed, &project, "the two tracks");
+    let before = call(&mut app, "read", "{}").text;
+    let reply = refused(&mut app, "tracks/0/rack/2");
+    assert!(reply.contains("tracks/0/rack/2 can't be flattened: Track has more than one Core; the flatten tool still turns a whole track into audio, as FLATTEN in the app's header"), "wanted the refusal to give the words its FLATTEN cell shows and point to the flatten tool, got {reply}");
+    assert_eq!(call(&mut app, "read", "{}").text, before, "wanted the refused flatten to leave the song as it was, one track and no row moved");
 }
 
 #[test]
-fn flatten_inside_a_bus_takes_that_buss_cores_alone_and_keeps_its_level() {
-    let second = playing(vec![midi(Arp::DEFAULT), high(), bus(LEVELS), midi(below()), low()]);
-    let mut app = open(&second);
-    flattened(&mut app, 3);
+fn flatten_inside_a_bus_prints_in_place_where_the_row_plays_its_buss_core_and_refuses_the_rows_that_would_have_moved() {
+    let played = playing(vec![midi(Arp::DEFAULT), bus(LEVELS), midi(below()), low()]);
+    let mut app = open(&played);
+    flattened(&mut app, 2);
     let landed = remembered(&mut app);
-    assert_eq!(racks(&landed), vec![vec![midi(Arp::DEFAULT), high(), bus(LEVELS)], vec![flat(below()), low(), bus([LEVELS[1], 1.0])]], "wanted bus 2's MIDI row and Core moved, bus 1 left whole, and the new track's one bus at bus 2's level");
-    sounds_as_before(&landed, &second, "bus 2 on a track of its own beside bus 1");
-    let first = playing(vec![midi(Arp::DEFAULT), midi(above()), high(), bus(LEVELS), low()]);
-    let mut app = open(&first);
-    flattened(&mut app, 1);
-    let landed = remembered(&mut app);
-    assert_eq!(racks(&landed), vec![vec![midi(Arp::DEFAULT), bus(LEVELS), low()], vec![flat(above()), high(), bus([LEVELS[0], 1.0])]], "wanted bus 1's MIDI row and Core moved, bus 2's Core left, and the new track's one bus at bus 1's level");
-    sounds_as_before(&landed, &first, "bus 1 on a track of its own beside bus 2");
+    assert_eq!(racks(&landed), vec![vec![flat(Arp::DEFAULT), bus(LEVELS), flat(below()), low()]], "wanted bus 2's MIDI row printed in place over its Core, the row 0 feeding it at velocity 127, and the bus kept at its levels on the one track");
+    sounds_as_before(&landed, &played, "bus 2 printed in place");
+    let unplayed = playing(vec![midi(Arp::DEFAULT), high(), bus(LEVELS), midi(below())]);
+    assert_eq!(flatten::refusal(&unplayed, 0, 3), Some("Row does not play the Core"), "wanted a bus 2 row asleep while the track's one Core sits in bus 1");
+    let mut app = open(&unplayed);
+    let before = call(&mut app, "read", "{}").text;
+    let reply = refused(&mut app, "tracks/0/rack/3");
+    assert!(reply.contains("tracks/0/rack/3 can't be flattened: Row does not play the Core; the track's Core sits above it or in the other bus, and flatten prints only in place, on the row's own track, which needs the Core below the row in its bus"), "wanted a bus 2 row refused while the track's one Core sits in bus 1, got {reply}");
+    assert_eq!(call(&mut app, "read", "{}").text, before, "wanted the refused bus 2 row to leave the song as it was");
+    let reaching = playing(vec![midi(Arp::DEFAULT), midi(above()), high(), bus(LEVELS), midi(below())]);
+    assert_eq!(flatten::refusal(&reaching, 0, 1), Some("Bus 2 holds a MIDI row"), "wanted a bus 1 row below row 0 asleep while bus 2 holds a MIDI row");
+    let mut app = open(&reaching);
+    let before = call(&mut app, "read", "{}").text;
+    let reply = refused(&mut app, "tracks/0/rack/1");
+    assert!(reply.contains("tracks/0/rack/1 can't be flattened: Bus 2 holds a MIDI row; it sits in bus 1, and its print, laid in the track's clips, would reach bus 2's midi rows too, the last of which gives tracks following this one their notes, so flatten takes a bus 1 row only while bus 2 holds none"), "wanted a bus 1 row refused while bus 2 holds a MIDI row, got {reply}");
+    assert_eq!(call(&mut app, "read", "{}").text, before, "wanted the refused bus 1 row to leave the song as it was");
 }
 
 #[test]
@@ -222,7 +227,7 @@ fn flatten_prints_every_factory_arp_row() {
         for row in lit(&project) {
             rows += 1;
             let got = flatten::row(&mut project.clone(), 0, row, &sent);
-            assert!(matches!(got, Flattened::Printed | Flattened::Split { .. }), "wanted {path}'s arp row {row} printed, got {got:?}");
+            assert!(got, "wanted {path}'s arp row {row} printed in place, got it refused with {:?}", flatten::refusal(&project, 0, row));
         }
     }
     assert_eq!(rows, FACTORY_ARP_ROWS, "wanted {FACTORY_ARP_ROWS} lit arp rows across the factory racks, got {rows}");
@@ -289,7 +294,7 @@ fn every_factory_arp_row_sounds_as_before_once_flattened_up_to_the_cut_and_leave
     assert!(misses.is_empty(), "wanted every factory arp row over {what} to sound within {ALIKE} of itself once flattened up to the cut on frame {cut}, and within {AUDIBLE} after it, so nothing the flatten printed is left sounding, got these misses with their FLATTEN, worst delta and first frame apart: {misses:?}");
 }
 
-fn flattened_misses(playback: &Playback, what: &str, cut: usize) -> Vec<(&'static str, usize, Flattened, f32, Option<usize>)> {
+fn flattened_misses(playback: &Playback, what: &str, cut: usize) -> Vec<(&'static str, usize, bool, f32, Option<usize>)> {
     let within = |at: usize| if at < cut { ALIKE } else { AUDIBLE };
     let mut misses = Vec::new();
     for (path, text) in PRESETS {
