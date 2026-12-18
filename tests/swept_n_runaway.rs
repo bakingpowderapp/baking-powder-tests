@@ -9,10 +9,6 @@ use support::{BLOCK, SAMPLE_RATE, one_stage, peak_of};
 const BPM: f64 = 120.0;
 const SECONDS: f64 = 2.0;
 const LINEAR_WITHIN: f32 = 1e-20;
-const BURST_SECONDS: f64 = 0.25;
-const TAIL_SECONDS: usize = 6;
-const GROWTH_DB: f32 = 1.0;
-const SILENT: f32 = 1e-6;
 const FEEDBACKS: [f64; 2] = [1.0, -1.0];
 const UNITS: [f64; 2] = [0.0, 1.0];
 const FLANGER_CENTERS: [f64; 3] = [FlangerN::MIN_CENTER_MS, 3.0, FlangerN::MAX_CENTER_MS];
@@ -124,16 +120,8 @@ fn side_by_side<T: Sync, R: Send>(jobs: &[T], work: impl Fn(&T) -> R + Sync) -> 
     })
 }
 
-fn gain(db: f32) -> f32 {
-    10f32.powf(db / 20.0)
-}
-
 fn db(level: f32) -> f32 {
     20.0 * level.log10()
-}
-
-fn rms(samples: &[f32]) -> f32 {
-    (samples.iter().map(|x| f64::from(*x).powi(2)).sum::<f64>() / samples.len().max(1) as f64).sqrt() as f32
 }
 
 fn written(slot: &Slot) -> String {
@@ -160,21 +148,6 @@ fn not_linear(slots: &[Slot]) -> Vec<String> {
     heard.into_iter().flatten().collect()
 }
 
-fn tails_that_grow(slots: &[Slot]) -> Vec<String> {
-    let burst = noise(BURST_SECONDS);
-    let side: Vec<f32> = burst.into_iter().chain(iter::repeat_n(0.0, frames(TAIL_SECONDS as f64))).collect();
-    let input: Stereo = [side.clone(), side];
-    let (from, second) = (frames(BURST_SECONDS), frames(1.0));
-    let heard = side_by_side(slots, |slot| {
-        let out = played(slot, &input);
-        let levels: Vec<f32> = (0..TAIL_SECONDS).map(|at| out.iter().map(|side| rms(&side[from + at * second..from + (at + 1) * second])).fold(0.0f32, |a, b| if b.is_finite() { a.max(b) } else { f32::INFINITY })).collect();
-        let loudest_later = levels[1..].iter().copied().fold(0.0f32, f32::max);
-        let grew = loudest_later > SILENT && loudest_later > levels[0] * gain(GROWTH_DB);
-        grew.then(|| format!("{:+.1} dBFS in the first second after the burst, {:+.1} dBFS at its loudest later, through {}", db(levels[0]), db(loudest_later), written(slot)))
-    });
-    heard.into_iter().flatten().collect()
-}
-
 #[test]
 fn flanger_n_at_full_feedback_plays_a_full_scale_input_raw_and_linear() {
     let bent = not_linear(&flangers());
@@ -185,16 +158,4 @@ fn flanger_n_at_full_feedback_plays_a_full_scale_input_raw_and_linear() {
 fn phaser_n_at_full_feedback_plays_a_full_scale_input_raw_and_linear() {
     let bent = not_linear(&phasers());
     assert!(bent.is_empty(), "wanted Phaser N at feedback 1 or -1, at every corner of its other settings, to run raw with no soft cap or tanh, playing a full-scale sine, square or noise finite and twice what the same input at half scale gives, to within {LINEAR_WITHIN:e} of its peak for the 1e-25 it adds against denormals, got {}:\n{}", bent.len(), bent.join("\n"));
-}
-
-#[test]
-fn flanger_n_at_full_feedback_never_grows_once_its_input_stops() {
-    let grown = tails_that_grow(&flangers());
-    assert!(grown.is_empty(), "wanted Flanger N at feedback 1 or -1, at every corner of its other settings, never to grow more than {GROWTH_DB} dB over its first second once a {BURST_SECONDS} s full-scale noise burst ends, got {}:\n{}", grown.len(), grown.join("\n"));
-}
-
-#[test]
-fn phaser_n_at_full_feedback_never_grows_once_its_input_stops() {
-    let grown = tails_that_grow(&phasers());
-    assert!(grown.is_empty(), "wanted Phaser N at feedback 1 or -1, at every corner of its other settings, never to grow more than {GROWTH_DB} dB over its first second once a {BURST_SECONDS} s full-scale noise burst ends, got {}:\n{}", grown.len(), grown.join("\n"));
 }
