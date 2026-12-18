@@ -4,7 +4,7 @@ use bp::core::Params;
 use bp::core::params::{Envelope, Modulation, Osc};
 use bp::division::Division;
 use bp::flatten;
-use bp::project::{Aim, Clip, DEFAULT_BPM, LaneLfo, Layer, LfoClock, LfoShape, Note, Project, Row, SongNote, TICKS_PER_BEAT, Track};
+use bp::project::{Aim, Clip, DEFAULT_BPM, LONGEST_TICKS, LaneLfo, Layer, LfoClock, LfoShape, Note, Project, Row, SongNote, TICKS_PER_BEAT, Track};
 use support::{AUDIBLE, BLOCK, FRAMES_PER_BEAT, SAMPLE_RATE, arp_print, core_layer, frames, peak_of, struck};
 
 type Keys = [(u8, f32, f32, u8)];
@@ -309,7 +309,7 @@ fn flattening_the_step_line_prints_its_notes() {
 fn the_flattened_line_plays_back_as_the_arp_did() {
     let line = line_track();
     let notes = printed(line_arp(), &line.song_notes());
-    let flat = Track { clips: flatten::print(&line.clips, &notes), ..arp_track(Arp { on: false, ..line_arp() }, &[lead()]) };
+    let flat = Track { clips: flatten::print(&line.clips, &notes, LONGEST_TICKS), ..arp_track(Arp { on: false, ..line_arp() }, &[lead()]) };
     let (arped, flattened) = (played(&project(vec![line])), played(&project(vec![flat])));
     arped.heard("the STEP line through its arp");
     let parted = flattened.parted(&arped);
