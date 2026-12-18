@@ -19,8 +19,6 @@ const SECOND_HZ: f64 = 2.0;
 const TRACK: usize = 0;
 const BAND: &str = "OSC 1";
 const NAME: &str = "LEVEL";
-const LANE_GRID: usize = 64;
-const LEVEL_GLIDE: usize = 960;
 
 fn lane(rate_hz: f64, phase: f64, centre: f64) -> LaneLfo {
     LaneLfo { amount: 2.0 * SWING, sync: false, rate_hz, phase, centre, ..LaneLfo::blank(Aim::knob(CORE_ROW, BAND, NAME)) }
@@ -119,39 +117,17 @@ fn envelope(samples: &[f32]) -> Vec<f32> {
     peaks.iter().map(|peak| peak / loudest).collect()
 }
 
-fn at_window(index: usize) -> usize {
-    index * WINDOW + WINDOW / 2
+fn at_window(index: usize) -> (usize, f64) {
+    let frame = index * WINDOW + WINDOW / 2;
+    (frame, frame as f64 / SAMPLE_RATE)
 }
 
-fn chased(frames: usize, target: impl Fn(f64) -> f64) -> Vec<f64> {
-    let first = target(0.0);
-    let (mut from, mut to, mut done) = (first, first, LEVEL_GLIDE);
-    let mut levels = Vec::with_capacity(frames);
-    for step in (0..frames).step_by(LANE_GRID) {
-        let aim = target(step as f64 / SAMPLE_RATE);
-        if aim != to {
-            from += (to - from) * done as f64 / LEVEL_GLIDE as f64;
-            (to, done) = (aim, 0);
-        }
-        for i in 0..LANE_GRID.min(frames - step) {
-            let share = (done + i + 1).min(LEVEL_GLIDE);
-            levels.push(from + (to - from) * share as f64 / LEVEL_GLIDE as f64);
-        }
-        done = (done + LANE_GRID).min(LEVEL_GLIDE);
-    }
-    levels
-}
-
-fn window_peaks(levels: &[f64]) -> Vec<f64> {
-    levels.chunks_exact(WINDOW).map(|window| window.iter().fold(0.0, |peak, level| level.abs().max(peak))).collect()
-}
-
-fn expect_chased(envelope: &[f32], shape: impl Fn(f64) -> f64, from: usize) {
-    let peaks = window_peaks(&chased(envelope.len() * WINDOW, shape));
-    let loudest = peaks.iter().copied().fold(0.0, f64::max);
-    for (index, (got, peak)) in envelope.iter().zip(&peaks).enumerate().skip(from / WINDOW) {
-        let (frame, wanted) = (at_window(index), (peak / loudest) as f32);
-        assert!((got - wanted).abs() <= TOLERANCE, "wanted level {wanted:.3} of the loudest at frame {frame}, the first swing chased over 20 ms each lane step, got {got:.3}");
+fn expect_shape(envelope: &[f32], shape: impl Fn(f64) -> f64, from: usize) {
+    let loudest = (from / WINDOW..envelope.len()).map(|index| shape(at_window(index).1)).fold(0.0, f64::max);
+    for (index, got) in envelope.iter().enumerate().skip(from / WINDOW) {
+        let (frame, seconds) = at_window(index);
+        let wanted = (shape(seconds) / loudest) as f32;
+        assert!((got - wanted).abs() <= TOLERANCE, "wanted level {wanted:.3} of the loudest at frame {frame}, got {got:.3}");
     }
 }
 
@@ -181,7 +157,7 @@ fn a_second_lfo_on_one_knob_is_dropped_on_read_and_the_first_is_kept() {
 #[test]
 fn two_rates_on_one_knob_read_back_and_play_the_first_rate_alone() {
     let heard = render(&read_back(&project(vec![first(), second()])));
-    expect_chased(&envelope(&heard), first_swing, WINDOW);
+    expect_shape(&envelope(&heard), first_swing, WINDOW);
     expect_same(&heard, &render(&read_back(&project(vec![first()]))), &format!("the song read with a {SECOND_HZ} Hz LFO after a {FIRST_HZ} Hz one to play as the {FIRST_HZ} Hz LFO alone"));
 }
 
@@ -190,7 +166,7 @@ fn opposite_phases_no_longer_cancel_and_the_first_swing_is_heard() {
     let read = read_back(&project(vec![first(), opposite()]));
     assert_eq!(read.tracks[TRACK].automation.lfos, vec![kept_first()], "wanted the opposite-phase LFO dropped on read and the first, at phase 0, kept");
     let heard = render(&read);
-    expect_chased(&envelope(&heard), first_swing, WINDOW);
+    expect_shape(&envelope(&heard), first_swing, WINDOW);
     expect_same(&heard, &render(&read_back(&project(vec![first()]))), "the song read with two opposite LFOs to play as the first alone, never cancelling to a flat level");
 }
 
@@ -199,7 +175,7 @@ fn the_engine_handed_two_lfos_on_one_knob_plays_the_first_alone() {
     let alone = render(&project(vec![first()]));
     for (what, later) in [("a faster second LFO", second()), ("an opposite second LFO", opposite())] {
         let heard = render(&project(vec![first(), later]));
-        expect_chased(&envelope(&heard), first_swing, WINDOW);
+        expect_shape(&envelope(&heard), first_swing, WINDOW);
         expect_same(&heard, &alone, &format!("a track holding the first LFO and {what} to play the first alone, never their sum"));
     }
 }
@@ -221,7 +197,7 @@ fn an_agent_writing_two_lfos_on_one_knob_keeps_the_first_and_plays_it() {
     let landed = agent_landed(vec![first(), second()]);
     assert_eq!(landed.tracks[TRACK].automation.lfos, vec![kept_first()], "wanted the agent's doubled LFOs to land as the first alone, at {FIRST_HZ} Hz");
     assert_eq!(landed, agent_landed(vec![first()]), "wanted the agent's song as if it wrote only the first LFO");
-    expect_chased(&envelope(&render(&landed)), first_swing, WINDOW);
+    expect_shape(&envelope(&render(&landed)), first_swing, WINDOW);
 }
 
 #[test]
