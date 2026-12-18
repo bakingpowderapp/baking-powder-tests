@@ -4,6 +4,7 @@ use bp::project::Project;
 use support::{CORE_ROW, call};
 
 const LEVELS: [f64; 4] = [1.0, 0.0, 0.0, 0.0];
+const SHAPES: [&str; 4] = ["saw", "square", "triangle", "sine"];
 
 fn open() -> App {
     let session = format!("{{\"project\":{},\"palette\":false,\"keyboard\":false}}", Project::new().to_json().write());
@@ -57,7 +58,7 @@ fn kept_differently(reply: &str) -> Vec<&str> {
 }
 
 #[test]
-fn an_absent_key_reads_as_its_own_default_empty_text_as_empty_and_a_list_as_its_whole_list_or_its_line() {
+fn an_absent_key_reads_as_its_own_default_empty_text_as_empty_and_a_set_list_of_numbers_or_names_as_its_whole_list() {
     let mut app = open();
     assert_eq!(absent(&mut app, "tracks/0/brief").get("default"), Some(&Json::String(String::new())), "wanted an unwritten brief to read as empty text");
     assert_eq!(absent(&mut app, "tracks/0/mute").get("default"), Some(&Json::Bool(false)), "wanted an unwritten mute to read as false");
@@ -66,7 +67,8 @@ fn an_absent_key_reads_as_its_own_default_empty_text_as_empty_and_a_list_as_its_
     let wanted = Json::Array(LEVELS.iter().map(|level| Json::Number(*level)).collect());
     assert!(levels.get("default") == Some(&wanted) && levels.get("about").and_then(Json::as_str).is_some(), "wanted unwritten levels to read as their whole default list, a number for each slot rather than one for all, with their line, got {}", levels.write());
     let shapes = absent(&mut app, &format!("tracks/0/rack/{CORE_ROW}/osc1/shapes"));
-    assert!(shapes.get("default").is_none() && shapes.get("about").and_then(Json::as_str).is_some(), "wanted unwritten shapes, a list of names, to give their line and no single default, got {}", shapes.write());
+    let waves = Json::Array(SHAPES.iter().map(|shape| Json::from(*shape)).collect());
+    assert!(shapes.get("default") == Some(&waves) && shapes.get("about").and_then(Json::as_str).is_some(), "wanted unwritten shapes, a list of names, to read as their whole default list, a name for each slot, with their line, got {}", shapes.write());
     let reply = call(&mut app, "write", r#"{"path":"tracks/0/brief","value":""}"#);
     assert!(!reply.failed && kept_differently(&reply.text).is_empty(), "wanted empty text written where empty is the default answered as kept, got {}", reply.text);
 }
