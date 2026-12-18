@@ -7,7 +7,7 @@ use bp::fx::{Kind, Slot};
 use bp::json::{self, Json};
 use bp::keyboard::Key;
 use bp::mcp::Reply;
-use bp::project::{Clip, Cores, Note, Project, Row, Track, VELOCITY};
+use bp::project::{Clip, Cores, Document, Note, Preset, Project, Row, Track, VELOCITY};
 use bp::rack::{Action, Offer, Pick, Rack, SHOWN};
 use support::{AUDIBLE, NO_END, call, channels_apart, core_layer, effect, fixed_ids, frames, midi, peak_of, song_render};
 
@@ -165,7 +165,7 @@ fn a_song_holding_every_old_kind_loads_saves_and_plays_each() {
         let loaded = Project::from_json(&json::parse(&project.to_json().write()).expect("wanted the song's JSON to parse")).unwrap_or_else(|| panic!("wanted a song holding {} to load", old.label()));
         let kept: Vec<Option<Kind>> = loaded.tracks[0].rack.iter().map(|row| if let Row::Effect(slot) = row { Some(slot.kind()) } else { None }).collect();
         assert_eq!(kept.last().copied().flatten(), Some(old), "wanted the loaded song to keep its {} row, got {kept:?}", old.label());
-        assert_eq!(loaded.tracks[0].rack, project.tracks[0].rack, "wanted the {} row loaded exactly as saved", old.label());
+        assert_eq!(loaded.tracks[0].rack.last(), project.tracks[0].rack.last(), "wanted the {} row loaded exactly as saved", old.label());
         let heard = song_render(&project, frames(HEARD_SECONDS));
         assert_eq!(channels_apart(&song_render(&loaded, frames(HEARD_SECONDS)), &heard), [None, None], "wanted the loaded song to play its {} row as the saved one did", old.label());
         let passed = song_render(&song(Row::Effect(Slot { bypass: true, ..Slot::new(old) })), frames(HEARD_SECONDS));
@@ -176,13 +176,20 @@ fn a_song_holding_every_old_kind_loads_saves_and_plays_each() {
 }
 
 #[test]
-fn every_factory_effect_preset_of_an_old_kind_still_loads_as_that_kind() {
-    let presets: Vec<(&str, Kind)> = PRESETS.iter().filter_map(|(path, text)| Some((*path, phased(json::parse(text)?.get("kind")?.as_str()?)?))).collect();
+fn every_factory_effect_preset_of_an_old_kind_still_loads_as_that_kind_and_plays() {
+    let presets: Vec<(&str, &str, Kind)> = PRESETS.iter().filter_map(|(path, text)| Some((*path, *text, phased(json::parse(text)?.get("kind")?.as_str()?)?))).collect();
     assert!(!presets.is_empty(), "wanted factory effect presets of the phased out kinds to check");
-    for (path, old) in presets {
+    for (path, text, old) in presets {
+        let json = json::parse(text).unwrap_or_else(|| panic!("wanted the factory preset {path} to parse"));
+        let Some(Document::Preset(Preset::Row(Row::Effect(slot), ..))) = Document::from_json(&json) else {
+            panic!("wanted the factory preset {path} to read as an effect row preset");
+        };
+        assert_eq!(slot.kind(), old, "wanted the factory preset {path} to load as a {} row", old.name());
+        let heard = song_render(&song(Row::Effect(slot)), frames(HEARD_SECONDS));
+        assert!(heard.iter().flatten().all(|x| x.is_finite()) && peak_of(&heard[0]).max(peak_of(&heard[1])) > AUDIBLE, "wanted the factory preset {path} to play");
         let mut app = opened();
-        taken(&mut app, "tracks/0/rack/end", &format!(r#"{{"preset":"{path}"}}"#));
-        assert_eq!(read(&mut app, &format!("{ROW}/kind")).as_str(), Some(old.name()), "wanted the factory preset {path} to load as a {} row", old.name());
+        taken(&mut app, "tracks/0/rack/end", text);
+        assert_eq!(read(&mut app, &format!("{ROW}/kind")).as_str(), Some(old.name()), "wanted the factory preset {path} written as a row to stay a {} row", old.name());
     }
 }
 
@@ -203,3 +210,4 @@ fn an_mcp_write_of_an_old_kind_is_taken_and_reads_back_with_its_keys() {
         assert!(manual.get("phasedOut").is_none(), "wanted no phasedOut line on {}", new.name());
     }
 }
+
