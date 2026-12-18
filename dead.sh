@@ -15,7 +15,7 @@ layering=$(cat <<'PERL'
 use strict;
 use warnings;
 my @layers = (
-    [kit => [qw(arp base64 wav inflate png), split ' ', $ENV{SDK_KIT}], []],
+    [kit => [qw(arp base64 wav png), split ' ', $ENV{SDK_KIT}], []],
     [dsp => [qw(dsp spectrum)], [qw(kit)]],
     [core => [qw(core)], [qw(kit dsp)]],
     [fx => [qw(fx)], [qw(kit dsp)]],
