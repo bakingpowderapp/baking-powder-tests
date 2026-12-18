@@ -231,19 +231,23 @@ fn a_gate_copied_in_one_song_and_pasted_in_another_arrives_without_its_key() {
 }
 
 #[test]
-fn the_key_list_passes_over_the_gates_own_track() {
+fn the_key_list_passes_over_the_gates_own_track_and_stops_at_its_ends() {
     let mut face = Face::new();
     face.name_list(NAMES.iter().map(|name| String::from(*name)).collect(), Some(GATED + 1));
     let mut slot = gate(None, false);
     face.pick(key_cell(&slot));
     let mut stepped = Vec::new();
     for _ in 0..NAMES.len() {
-        assert!(slot.nudge(&mut face, 1, false, DEFAULT_BPM), "wanted the key list to step on");
+        assert!(slot.nudge(&mut face, 1, false, DEFAULT_BPM), "wanted the key list to take a step on");
         stepped.push(shown_key(&slot));
     }
-    assert_eq!(stepped, [(SOURCE + 1) as f64, (SPARE + 1) as f64, 0.0, (SOURCE + 1) as f64], "wanted the steps to take the track above and the track below the gate's own, then off, and never its own");
-    assert!(slot.nudge(&mut face, -1, false, DEFAULT_BPM) && slot.nudge(&mut face, -1, false, DEFAULT_BPM), "wanted the key list to step back");
-    assert_eq!(shown_key(&slot), (SPARE + 1) as f64, "wanted two steps back from the first track to pass off and land on the last, the gate's own left out");
+    assert_eq!(stepped, [(SOURCE + 1) as f64, (SPARE + 1) as f64, (SPARE + 1) as f64, (SPARE + 1) as f64], "wanted the steps to take the track above and the track below the gate's own, never its own, then stop at the last track rather than wrap round to off");
+    let mut back = Vec::new();
+    for _ in 0..NAMES.len() {
+        assert!(slot.nudge(&mut face, -1, false, DEFAULT_BPM), "wanted the key list to take a step back");
+        back.push(shown_key(&slot));
+    }
+    assert_eq!(back, [(SOURCE + 1) as f64, 0.0, 0.0, 0.0], "wanted the steps back from the last track to pass over the gate's own to the first, then off, and stop there rather than wrap round to the last");
 }
 
 #[test]
