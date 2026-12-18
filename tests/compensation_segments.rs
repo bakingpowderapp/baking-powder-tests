@@ -39,6 +39,7 @@ const AUDIBLE: f32 = 0.01;
 const TICK_LOOP: (f64, f64) = (1.0, 3.01);
 const LAST_TICK_BEAT: f64 = 3.0;
 const RINGING: usize = 1_000;
+const LIFT: usize = 480;
 
 fn held() -> Arc<Wave> {
     Arc::new(Wave::sound(String::from(HELD), SAMPLE_RATE, 1, Depth::Pcm16, pcm16(vec![LEVEL; beat_frame(FILE_BEATS)])))
@@ -52,15 +53,15 @@ fn linear_crossover() -> Row {
     Row::Effect(Slot { params: Params::Freak(Freak { slope: FreakSlope::Linear, oversample: false, ..Freak::DEFAULT }), ..Slot::new(Kind::Freak) })
 }
 
-fn limiter(bypass: bool) -> Row {
+fn limiter(latent: bool) -> Row {
     let mut slot = Slot::new(Kind::Utility);
     if let Params::Utility(p) = &mut slot.params {
-        p.limit = true;
+        p.limit = latent;
         p.hard = false;
         p.ceiling_db = 0.0;
         p.lookahead_ms = 1.5;
     }
-    Row::Effect(Slot { bypass, ..slot })
+    Row::Effect(slot)
 }
 
 fn project(tracks: Vec<Track>) -> Project {
@@ -134,9 +135,15 @@ fn a_fader_curve_behind_latency_reads_the_old_position_for_the_audio_played_out_
     assert!((got - HEIGHT).abs() <= LEVELLED, "wanted the audio played out after the seek at frame {SEEK_AT} under the old position's unity fader until its step at beat {OLD_STEP_BEAT} is heard at frame {step_heard}, {HEIGHT}, got {got} at frame {frame}");
     let (frame, got) = farthest(out, step_heard, played_out, HEIGHT * HALF);
     assert!((got - HEIGHT * HALF).abs() <= LEVELLED, "wanted the old position's half fader from frame {step_heard} until its audio has played out at frame {played_out}, {}, got {got} at frame {frame}", HEIGHT * HALF);
-    let settled = played_out + BLOCK;
+    let line = |frame: usize| HEIGHT * (HALF - (HALF - QUARTER) * (frame - played_out) as f32 / LIFT as f32);
+    let last_step = played_out + LIFT - LANE_STEP;
+    let (frame, wanted, got) = (played_out..last_step).map(|frame| (frame, line(frame), out[frame])).fold((played_out, line(played_out), out[played_out]), |worst, next| if (next.2 - next.1).abs() > (worst.2 - worst.1).abs() { next } else { worst });
+    assert!((got - wanted).abs() <= LEVELLED, "wanted the fader to glide in a straight line from the old position's half, the gain it applied, toward the new position's quarter over the {LIFT} frames from frame {played_out}, where the audio played out after the seek ends, {wanted} at frame {frame}, got {got}");
+    let (frame, rise) = (last_step..played_out + LIFT + LANE_STEP).map(|frame| (frame, out[frame + 1] - out[frame])).fold((last_step, 0.0f32), |worst, next| if next.1 > worst.1 { next } else { worst });
+    assert!(rise <= 0.0, "wanted the glide's last lane step to fall on to the new position's quarter, got a rise of {rise} at frame {frame}");
+    let settled = played_out + LIFT + LANE_STEP;
     let (frame, got) = farthest(out, settled, settled + WATCH, HEIGHT * QUARTER);
-    assert!((got - HEIGHT * QUARTER).abs() <= LEVELLED, "wanted the new position's quarter fader on its audio from frame {played_out}, past the seek's crossfade from frame {settled}, {}, got {got} at frame {frame}", HEIGHT * QUARTER);
+    assert!((got - HEIGHT * QUARTER).abs() <= LEVELLED, "wanted the new position's quarter fader on its audio once the {LIFT} frame glide from frame {played_out} has ended at its lane step, from frame {settled}, {}, got {got} at frame {frame}", HEIGHT * QUARTER);
 }
 
 fn ramp_restarting_on_each_note() -> LaneLfo {
@@ -150,7 +157,7 @@ fn retriggered(latent: bool) -> Project {
     let mut project = Project::new();
     project.tracks.truncate(1);
     let track = &mut project.tracks[0];
-    track.rack = vec![midi(Arp::DEFAULT), Row::Core(core_layer(CORE_LEVEL, patch)), limiter(!latent), Row::Effect(Slot::new(Kind::Utility))];
+    track.rack = vec![midi(Arp::DEFAULT), Row::Core(core_layer(CORE_LEVEL, patch)), limiter(latent), Row::Effect(Slot::new(Kind::Utility))];
     track.automation.lfos = vec![ramp_restarting_on_each_note()];
     let notes = [NOTE_A, NOTE_B].map(|(pitch, start, length)| Note { pitch, start, length, velocity: 127, articulation: Articulation::PLAIN }).to_vec();
     track.clips = vec![Clip::midi(0, String::new(), notes, NO_END)];
@@ -165,7 +172,7 @@ fn a_retriggered_lane_behind_a_limiter_follows_its_own_notes_across_a_loop_wrap(
     let mut late = Session::playing(&retriggered(true), &[], Some(NOTE_LOOP));
     dry.render(frames);
     late.render(frames);
-    assert_eq!((dry.output(), late.output()), (0, LIMITER), "wanted no latency with the limiter bypassed and {LIMITER} with it on, got {} and {}", dry.output(), late.output());
+    assert_eq!((dry.output(), late.output()), (0, LIMITER), "wanted no latency with the limiter off and {LIMITER} with it on, got {} and {}", dry.output(), late.output());
     let (from, to) = (wrap - WATCHED, wrap + WATCHED);
     let loudest = peak_of(&dry.out[from..to]);
     let tail = peak_of(&dry.out[wrap - LIMITER..wrap]);
@@ -198,3 +205,4 @@ fn a_metronome_behind_latency_strikes_the_old_iterations_last_beat_in_its_play_o
     let (offset, delta) = (0..RINGING).map(|i| (i, (looped.out[head + i] - straight.out[first + i]).abs())).fold((0, 0.0f32), |worst, next| if next.1 > worst.1 { next } else { worst });
     assert!(delta <= ALIKE, "wanted the loop's first beat struck at frame {head}, {LINEAR} after the wrap, as the straight run strikes beat {} at frame {first}, within {ALIKE}, got a difference of {delta} {offset} frames in: {} against {}", TICK_LOOP.0, looped.out[head + offset], straight.out[first + offset]);
 }
+
