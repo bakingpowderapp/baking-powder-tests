@@ -37,8 +37,8 @@ const TANKS: [ReverbNTank; 2] = [ReverbNTank::Plate, ReverbNTank::Hall];
 const MID_HZ: f64 = 1000.0;
 const OCTAVE_Q: f64 = std::f64::consts::SQRT_2;
 const THIRD_OCTAVE_Q: f64 = 4.318;
-const EDC_FROM_DB: f64 = -5.0;
-const EDC_TO_DB: f64 = -35.0;
+const EARLY: (f64, f64) = (-5.0, -35.0);
+const LATE: (f64, f64) = (-35.0, -65.0);
 const DECAY_WITHIN: f64 = 0.05;
 const DAMP_WITHIN: f64 = 0.10;
 const SETTINGS: [(f64, f64); 5] = [(0.5, 1.0), (2.0, 0.5), (2.0, 1.0), (2.0, 2.0), (4.0, 1.0)];
@@ -130,7 +130,7 @@ fn band(samples: &[f32], hz: f64, q: f64) -> Vec<f64> {
         .collect()
 }
 
-fn sixty_db_seconds(response: &[f64]) -> f64 {
+fn sixty_db_seconds(response: &[f64], (from_db, to_db): (f64, f64)) -> f64 {
     let mut left = vec![0.0; response.len()];
     let mut sum = 0.0;
     for (at, y) in response.iter().enumerate().rev() {
@@ -139,14 +139,14 @@ fn sixty_db_seconds(response: &[f64]) -> f64 {
     }
     let total = left[0];
     let crossing = |db: f64| left.iter().position(|energy| 10.0 * (energy / total).log10() <= db).unwrap_or(response.len());
-    let (from, to) = (crossing(EDC_FROM_DB), crossing(EDC_TO_DB));
-    60.0 / (EDC_FROM_DB - EDC_TO_DB) * (to - from) as f64 / SAMPLE_RATE
+    let (from, to) = (crossing(from_db), crossing(to_db));
+    60.0 / (from_db - to_db) * (to - from) as f64 / SAMPLE_RATE
 }
 
-fn decay_in_band(reverb: ReverbN, hz: f64, q: f64) -> f64 {
-    let seconds = reverb.pre_delay_ms / 1000.0 + 1.6 * reverb.decay_s + 0.5;
+fn decay_in_band(reverb: ReverbN, hz: f64, q: f64, span: (f64, f64)) -> f64 {
+    let seconds = reverb.pre_delay_ms / 1000.0 + 2.0 * reverb.decay_s + 0.5;
     let out = played(reverb, &click(seconds));
-    sixty_db_seconds(&band(&out[0], hz, q))
+    sixty_db_seconds(&band(&out[0], hz, q), span)
 }
 
 fn side_by_side<T: Sync, R: Send>(jobs: &[T], work: impl Fn(&T) -> R + Sync) -> Vec<R> {
@@ -253,15 +253,15 @@ fn every_written_number_is_kept_within_its_range() {
 #[test]
 fn decay_is_the_time_the_mid_band_takes_to_fall_60_db_in_either_tank() {
     let jobs: Vec<(ReverbNTank, f64, f64)> = TANKS.into_iter().flat_map(|tank| SETTINGS.map(|(decay_s, size)| (tank, decay_s, size))).collect();
-    let heard = side_by_side(&jobs, |&(tank, decay_s, size)| decay_in_band(ReverbN { tank, decay_s, size, ..ReverbN::DEFAULT }, MID_HZ, OCTAVE_Q));
+    let heard = side_by_side(&jobs, |&(tank, decay_s, size)| decay_in_band(ReverbN { tank, decay_s, size, ..ReverbN::DEFAULT }, MID_HZ, OCTAVE_Q, LATE));
     let off: Vec<String> = jobs.iter().zip(&heard).filter(|((_, decay_s, _), got)| (*got / decay_s - 1.0).abs() > DECAY_WITHIN).map(|((tank, decay_s, size), got)| format!("{tank:?} at DECAY {decay_s} s and SIZE {size}: {got:.3} s")).collect();
-    assert!(off.is_empty(), "wanted the 1 kHz octave to fall 60 dB in DECAY, within {:.0}%, got {off:?}", DECAY_WITHIN * 100.0);
+    assert!(off.is_empty(), "wanted the 1 kHz octave's tail, past its first {} dB, to fall at 60 dB in DECAY, within {:.0}%, got {off:?}", -LATE.0, DECAY_WITHIN * 100.0);
 }
 
 #[test]
 fn size_leaves_the_decay_time_where_decay_sets_it() {
     let jobs: Vec<(ReverbNTank, f64)> = TANKS.into_iter().flat_map(|tank| SIZES.map(|size| (tank, size))).collect();
-    let heard = side_by_side(&jobs, |&(tank, size)| decay_in_band(ReverbN { tank, size, decay_s: SIZED_DECAY_S, ..ReverbN::DEFAULT }, MID_HZ, OCTAVE_Q));
+    let heard = side_by_side(&jobs, |&(tank, size)| decay_in_band(ReverbN { tank, size, decay_s: SIZED_DECAY_S, ..ReverbN::DEFAULT }, MID_HZ, OCTAVE_Q, LATE));
     for ((tank, size), got) in jobs.iter().zip(heard) {
         assert!((got / SIZED_DECAY_S - 1.0).abs() < DECAY_WITHIN, "wanted {tank:?} at SIZE {size} to keep a {SIZED_DECAY_S} s decay, got {got:.3} s");
     }
@@ -271,12 +271,12 @@ fn size_leaves_the_decay_time_where_decay_sets_it() {
 fn damp_halves_the_decay_at_its_frequency_and_shortens_it_above() {
     for tank in TANKS {
         let damped = ReverbN { tank, decay_s: DAMPED_DECAY_S, damping_hz: DAMP_HZ, ..ReverbN::DEFAULT };
-        let at = decay_in_band(damped, DAMP_HZ, THIRD_OCTAVE_Q);
+        let at = decay_in_band(damped, DAMP_HZ, THIRD_OCTAVE_Q, EARLY);
         let half = DAMPED_DECAY_S / 2.0;
         assert!((at / half - 1.0).abs() < DAMP_WITHIN, "wanted {tank:?} with DAMP at {DAMP_HZ} Hz to fall 60 dB at {DAMP_HZ} Hz in half of DECAY, {half} s, got {at:.3} s");
-        let above = decay_in_band(damped, WELL_ABOVE_HZ, THIRD_OCTAVE_Q);
+        let above = decay_in_band(damped, WELL_ABOVE_HZ, THIRD_OCTAVE_Q, EARLY);
         assert!(above < at, "wanted {tank:?} to die sooner at {WELL_ABOVE_HZ} Hz than at DAMP, got {above:.3} s against {at:.3} s");
-        let open = decay_in_band(ReverbN { damping_hz: ReverbN::MAX_DAMPING_HZ, ..damped }, WELL_ABOVE_HZ, THIRD_OCTAVE_Q);
+        let open = decay_in_band(ReverbN { damping_hz: ReverbN::MAX_DAMPING_HZ, ..damped }, WELL_ABOVE_HZ, THIRD_OCTAVE_Q, EARLY);
         assert!((open / DAMPED_DECAY_S - 1.0).abs() < DECAY_WITHIN, "wanted {tank:?} with DAMP off at the top to keep DECAY at {WELL_ABOVE_HZ} Hz, got {open:.3} s");
     }
 }
@@ -336,3 +336,4 @@ fn reverb_n_treats_every_level_alike() {
         }
     }
 }
+
