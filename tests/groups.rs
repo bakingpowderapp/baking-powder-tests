@@ -253,7 +253,7 @@ fn rail_buttons(app: &mut App) -> usize {
     let mut found: Vec<(i32, i32, i32, i32)> = Vec::new();
     for x in (0..RAIL_W).step_by(STEP) {
         app.event(Event::Move { x, y: RAIL / 2 });
-        if let Some(rect) = app.draw(RAIL_W, HEIGHT).iter().find(|fill| fill.tone == Tone::Ink25 && fill.rect.y < RAIL && fill.rect.h >= 30 && fill.rect.x + fill.rect.w < RAIL_W - BORDER).map(|fill| (fill.rect.x, fill.rect.y, fill.rect.w, fill.rect.h))
+        if let Some(rect) = app.draw(RAIL_W, HEIGHT).iter().find(|fill| fill.tone == Tone::Ink375 && fill.rect.y < RAIL && fill.rect.h >= 30 && fill.rect.x + fill.rect.w < RAIL_W - BORDER).map(|fill| (fill.rect.x, fill.rect.y, fill.rect.w, fill.rect.h))
             && found.last() != Some(&rect)
         {
             found.push(rect);

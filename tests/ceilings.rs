@@ -672,7 +672,7 @@ fn a_clip_bounced_alone_carries_its_box_in_the_sound() {
 }
 
 fn rail_wash(fills: &[Fill]) -> Option<Rect> {
-    fills.iter().find(|fill| fill.tone == Tone::Ink25 && fill.rect.y < RAIL && fill.rect.h >= 30).map(|fill| fill.rect)
+    fills.iter().find(|fill| fill.tone == Tone::Ink375 && fill.rect.y < RAIL && fill.rect.h >= 30).map(|fill| fill.rect)
 }
 
 fn buttons(app: &mut App, height: i32) -> Vec<Rect> {
