@@ -31,16 +31,25 @@ fn run(edits: &[(usize, Vec<Row>)]) -> Vec<Vec<f32>> {
 }
 
 fn full_rack(kind_at: impl Fn(usize) -> Kind) -> Vec<Row> {
-    let effects = (CORE_ROW + 1..RACK_ROWS).map(|row| Row::Effect(Slot { wet: WET, ..Slot::new(kind_at(row)) }));
+    full_rack_of(|row| Slot { wet: WET, ..Slot::new(kind_at(row)) })
+}
+
+fn bypassed_rack(kind: Kind) -> Vec<Row> {
+    full_rack_of(|_| Slot { wet: WET, bypass: true, ..Slot::new(kind) })
+}
+
+fn full_rack_of(slot_at: impl Fn(usize) -> Slot) -> Vec<Row> {
+    let effects = (CORE_ROW + 1..RACK_ROWS).map(|row| Row::Effect(slot_at(row)));
     let rack: Vec<Row> = [midi(Arp::DEFAULT), Row::Core(Layer::DEFAULT)].into_iter().chain(effects).collect();
     assert_eq!(rack.len(), RACK_ROWS, "a full rack has {RACK_ROWS} rows");
     rack
 }
 
 #[test]
-fn swapping_a_kind_in_a_full_rack_matches_the_rack_installed_fresh() {
-    let before = full_rack(|_| Kind::Utility);
-    let after = full_rack(|row| if row == SWAPPED_ROW { Kind::Delay } else { Kind::Utility });
+fn swapping_a_bypassed_rows_kind_in_a_full_rack_matches_the_rack_installed_fresh() {
+    let before = bypassed_rack(Kind::Utility);
+    let mut after = before.clone();
+    after[SWAPPED_ROW] = Row::Effect(Slot { wet: WET, ..Slot::new(Kind::Delay) });
     let swapped = run(&[(INSTALL_AT, before), (CHANGE_AT, after.clone())]);
     let fresh = run(&[(CHANGE_AT, after)]);
     assert!(peak(&swapped[CHANGE_AT..]) > AUDIBLE, "the note went silent when a row of a full rack changed kind");
@@ -48,8 +57,8 @@ fn swapping_a_kind_in_a_full_rack_matches_the_rack_installed_fresh() {
 }
 
 #[test]
-fn replacing_every_effect_of_a_full_rack_matches_the_rack_installed_fresh() {
-    let before = full_rack(|_| Kind::Utility);
+fn replacing_every_bypassed_effect_of_a_full_rack_matches_the_rack_installed_fresh() {
+    let before = bypassed_rack(Kind::Utility);
     let after = full_rack(|_| Kind::Delay);
     let replaced = run(&[(INSTALL_AT, before), (CHANGE_AT, after.clone())]);
     let fresh = run(&[(CHANGE_AT, after)]);
