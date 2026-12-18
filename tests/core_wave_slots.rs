@@ -1,7 +1,7 @@
 use bp::arp::Arp;
 use bp::core::{Params, Wave};
 use bp::draw::Rect;
-use bp::face::{CELL, Face, Faced, H, PITCH, READOUT_ROWS, W, option_rect, panel_rect};
+use bp::face::{CELL, Face, Faced, H, PITCH, READOUT_ROWS, W, drop_panel, option_rect};
 use bp::project::{Project, Row};
 use support::{core_layer, midi};
 
@@ -17,7 +17,7 @@ fn cell_rect(row: i32, column: i32) -> Rect {
 
 fn click(patch: &mut Params, face: &mut Face, rect: Rect) -> bool {
     let (x, y) = (rect.x + rect.w / 2, rect.y + rect.h / 2);
-    let taken = patch.down(face, x, y, BPM);
+    let taken = patch.down(face, x, y, BPM, &patch.clone());
     patch.up(face, x, y);
     taken
 }
@@ -46,7 +46,7 @@ fn the_four_wave_cells_are_the_slot_levels_and_a_second_click_opens_the_shape_li
     assert!(face.panel_open(), "wanted the second click on the picked slot to open its shape list");
     let options = offered(&patch, SLOT);
     assert!(!options.contains(&"SAW") && !options.contains(&"TRIANGLE") && !options.contains(&"SINE") && options.contains(&"SQUARE"), "wanted the list to leave out the shapes the row already uses and keep the slot's own, got {options:?}");
-    let panel = panel_rect(cell, &options, 0, Rect::new(0, 0, W, H));
+    let panel = drop_panel(cell, &options, 0, Rect::new(0, 0, W, H));
     let parabola = options.iter().position(|option| *option == PARABOLA).expect("wanted PARABOLA offered");
     assert!(click(&mut patch, &mut face, option_rect(panel, parabola)), "wanted the press on PARABOLA taken");
     assert_eq!(patch.osc1.shapes[SLOT], Wave::Parabola, "wanted the square slot to hold a parabola after the pick");

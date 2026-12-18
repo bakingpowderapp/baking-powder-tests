@@ -67,7 +67,7 @@ fn saved(app: &mut App, labels: &[&str], option: usize) -> (String, Preset) {
     let face = face_rect(&painted(app));
     let save = Rect::new(face.x + W + BORDER - 2 * FRAME, face.y + SAVE_SLOT * PITCH, CELL, CELL);
     click(app, save);
-    click(app, face::option_rect(face::panel_rect(save, labels, 0, Rect::new(0, 0, WIDTH, HEIGHT)), option));
+    click(app, face::option_rect(face::drop_panel(save, labels, 0, Rect::new(0, 0, WIDTH, HEIGHT)), option));
     let written: Vec<(String, String)> = app.take_requests().into_iter().filter_map(|request| match request {
         Request::Preset { name, json } => Some((name, json)),
         _ => None,

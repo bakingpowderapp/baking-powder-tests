@@ -187,7 +187,7 @@ fn an_audio_tracks_rack_saves_as_an_effects_rack_that_joins_a_midi_rack_after_it
     let save = save_square(face, Kind::Eq);
     click(&mut app, save);
     let labels = [strip[0].label(), Preset::RACK];
-    click(&mut app, face::option_rect(face::panel_rect(save, &labels, 0, Rect::new(0, 0, WIDTH, HEIGHT)), 1));
+    click(&mut app, face::option_rect(face::drop_panel(save, &labels, 0, Rect::new(0, 0, WIDTH, HEIGHT)), 1));
     let saved: Vec<(String, String)> = app.take_requests().into_iter().filter_map(|request| match request {
         Request::Preset { name, json } => Some((name, json)),
         _ => None,
