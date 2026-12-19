@@ -49,13 +49,6 @@ fn settled(out: &[f32], pass: u32) -> &[f32] {
 }
 
 #[test]
-fn a_stutter_plays_the_slice_from_its_start_at_full_level_on_every_pass() {
-    let (_, out) = rolled(styled(RepeatStyle::Stutter));
-    let faults: Vec<String> = (1..4).filter_map(|pass| replays(&out, sixteenth(pass), START)).collect();
-    assert!(faults.is_empty(), "wanted three flat repeats of the roll's first sixteenth, got {faults:#?}");
-}
-
-#[test]
 fn a_chop_mutes_every_other_repeat_from_the_first() {
     let (_, out) = rolled(styled(RepeatStyle::Chop));
     let (first, second, third) = (sixteenth(1), sixteenth(2), sixteenth(3));

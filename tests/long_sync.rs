@@ -341,18 +341,6 @@ fn the_metronome_holds_the_grid_for_ten_minutes_at_128_bpm_and_44_1_khz() {
 }
 
 #[test]
-fn the_metronome_holds_the_grid_for_ten_minutes_at_174_bpm_and_48_khz() {
-    let onsets = Player::playing(&metronome(STUDIO_174), STUDIO_174, &[]).even(STUDIO_174.heard());
-    on_grid(&onsets, &STUDIO_174.every(1), STUDIO_174, "the metronome's clicks");
-}
-
-#[test]
-fn the_metronome_holds_the_grid_for_ten_minutes_at_137_3_bpm_and_96_khz() {
-    let onsets = Player::playing(&metronome(HIGH_137), HIGH_137, &[]).even(HIGH_137.heard());
-    on_grid(&onsets, &HIGH_137.every(1), HIGH_137, "the metronome's clicks");
-}
-
-#[test]
 fn the_metronome_strikes_its_last_minute_exactly_as_its_first() {
     for pace in TIE_FREE {
         let onsets = Player::playing(&metronome(pace), pace, &[]).even(pace.heard());

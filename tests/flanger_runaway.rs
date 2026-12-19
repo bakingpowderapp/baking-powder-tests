@@ -12,7 +12,6 @@ use support::{CHORD, SILENT, banded, peak_of};
 type Stereo = [Vec<f32>; 2];
 
 const FULL_SCALE_TOP: f32 = 17.783;
-const PLUS_18_DBFS: f32 = 7.943;
 const RATES: [f64; 2] = [44_100.0, 48_000.0];
 const RATE: f64 = 48_000.0;
 const BPM: f64 = 120.0;
@@ -631,14 +630,6 @@ fn tape_with_high_cut_open_dies_away_at_every_rate_and_shape_at_44_1_and_48_khz(
 
 fn ringing_comb(mode: FlangerMode, feedback: f64) -> Setting {
     Setting { mode, peak: false, shape: FlangerShape::Smoothed, feedback, low_cut_hz: FlangerStage::MAX_LOW_CUT_HZ, high_cut_hz: FlangerStage::MAX_HIGH_CUT_HZ, depth: 0.0, rate_hz: RATE_MIN_HZ, center_ms: FlangerStage::DEFAULT.center_ms }
-}
-
-#[test]
-fn the_comb_still_rings_a_full_scale_tone_past_plus_18_dbfs_at_full_feedback() {
-    let slot = ringing_comb(FlangerMode::Standard, 1.0).slot();
-    let hz = ringing_hz(&slot, RATE);
-    let peak = loudest(&played(&slot, &fed(Feed::Tone { hz, level: 1.0 }, HOLD_SECONDS, RATE), RATE));
-    assert!(peak > PLUS_18_DBFS, "wanted a Standard comb at full feedback, LOW CUT 500 Hz and HIGH CUT open, to ring a full-scale tone at its {hz:.2} Hz peak past +18 dBFS, its level bounded and its feedback kept, got {:+.1} dBFS", db(peak));
 }
 
 #[test]

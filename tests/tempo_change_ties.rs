@@ -26,7 +26,6 @@ const DOUBLE: i128 = 25_600;
 const NEW_TEMPOS: [i128; 4] = [SLOWER, FASTER, HALF, DOUBLE];
 const WHOLE_FRAME_BEAT: i128 = 8;
 const OLD_TIE_BEAT: i128 = 4;
-const NEW_TIE_BEAT: i128 = 2;
 const ROUNDED_DOWN: [(i128, i128); 3] = [(5, FASTER), (5, DOUBLE), (7, DOUBLE)];
 const SWEPT_BEATS: i128 = 8;
 const BEATS: i128 = 16;
@@ -400,21 +399,6 @@ fn every_once(source: Source, maps: &[Map], beats: i128, scene: &str) {
     assert!(slipped.is_empty(), "wanted {} {scene} struck exactly once on each beat's frame, beat b on round(b × rate × 60 / bpm) counted from the last tempo change before it, or on the change frame itself when it falls due there; {} of {} tempo plans went wrong, the first {}", source.named(), slipped.len(), maps.len(), slipped[..slipped.len().min(SHOWN)].join("; "));
 }
 
-fn on_a_whole_frame(source: Source) {
-    let maps = [SLOWER, FASTER].map(|to| Map::new(CD_128).then(At::Beat(WHOLE_FRAME_BEAT), to));
-    every_once(source, &maps, BEATS, "with the tempo changing on beat 8, frame 165375, a whole frame at 128 bpm and 44.1 kHz");
-}
-
-fn on_an_old_tie(source: Source) {
-    let maps = [SLOWER, FASTER, HALF].map(|to| Map::new(CD_128).then(At::Beat(OLD_TIE_BEAT), to));
-    every_once(source, &maps, BEATS, "with the tempo changing on beat 4, 82687.5 frames at 128 bpm and 44.1 kHz and so struck on frame 82688");
-}
-
-fn on_a_new_tie(source: Source) {
-    let maps = [NEW_TIE_BEAT, OLD_TIE_BEAT].map(|beat| Map::new(CD_128).then(At::Beat(beat), HALF));
-    every_once(source, &maps, BEATS, "with the tempo halving to 64 bpm on beat 2, which then lies exactly half a frame before the change, or on beat 4, which puts beats 6, 10 and 14 on half-frame ties of the new tempo");
-}
-
 fn on_every_beat(source: Source) {
     let maps: Vec<Map> = PACES.iter().flat_map(|&pace| (1..=SWEPT_BEATS).flat_map(move |beat| NEW_TEMPOS.map(|to| Map::new(pace).then(At::Beat(beat), to)))).collect();
     every_once(source, &maps, BEATS, "with the tempo changing on each of beats 1 to 8 in turn, from 128 bpm at 44.1 kHz, 174 bpm at 48 kHz and 137.3 bpm at 96 kHz, to 90, 174, 64 and 256 bpm");
@@ -507,81 +491,6 @@ fn gated(source: Source) {
 fn apart(ragged: &[usize], even: &[usize]) -> Option<String> {
     let first = ragged.iter().zip(even).position(|(a, b)| a != b);
     (first.is_some() || ragged.len() != even.len()).then(|| format!("{} ragged and {} even onsets, first apart at onset {first:?}, as (ragged, even) {:?}", ragged.len(), even.len(), first.map(|at| (ragged[at], even[at]))))
-}
-
-#[test]
-fn the_metronome_clicks_once_on_a_beat_where_the_tempo_changes_on_a_whole_frame() {
-    on_a_whole_frame(Source::Metronome);
-}
-
-#[test]
-fn a_core_note_strikes_once_on_a_beat_where_the_tempo_changes_on_a_whole_frame() {
-    on_a_whole_frame(Source::Notes);
-}
-
-#[test]
-fn an_arp_locked_to_the_grid_steps_once_on_a_beat_where_the_tempo_changes_on_a_whole_frame() {
-    on_a_whole_frame(Source::LockedArp);
-}
-
-#[test]
-fn a_retriggered_arp_steps_once_on_a_beat_where_the_tempo_changes_on_a_whole_frame() {
-    on_a_whole_frame(Source::FreeArp);
-}
-
-#[test]
-fn an_audio_clip_starts_once_on_a_beat_where_the_tempo_changes_on_a_whole_frame() {
-    on_a_whole_frame(Source::Clips);
-}
-
-#[test]
-fn the_metronome_clicks_once_on_a_beat_where_the_tempo_changes_on_a_half_frame_tie_of_the_old_tempo() {
-    on_an_old_tie(Source::Metronome);
-}
-
-#[test]
-fn a_core_note_strikes_once_on_a_beat_where_the_tempo_changes_on_a_half_frame_tie_of_the_old_tempo() {
-    on_an_old_tie(Source::Notes);
-}
-
-#[test]
-fn an_arp_locked_to_the_grid_steps_once_on_a_beat_where_the_tempo_changes_on_a_half_frame_tie_of_the_old_tempo() {
-    on_an_old_tie(Source::LockedArp);
-}
-
-#[test]
-fn a_retriggered_arp_steps_once_on_a_beat_where_the_tempo_changes_on_a_half_frame_tie_of_the_old_tempo() {
-    on_an_old_tie(Source::FreeArp);
-}
-
-#[test]
-fn an_audio_clip_starts_once_on_a_beat_where_the_tempo_changes_on_a_half_frame_tie_of_the_old_tempo() {
-    on_an_old_tie(Source::Clips);
-}
-
-#[test]
-fn the_metronome_clicks_once_on_half_frame_ties_of_the_new_tempo() {
-    on_a_new_tie(Source::Metronome);
-}
-
-#[test]
-fn a_core_note_strikes_once_on_half_frame_ties_of_the_new_tempo() {
-    on_a_new_tie(Source::Notes);
-}
-
-#[test]
-fn an_arp_locked_to_the_grid_steps_once_on_half_frame_ties_of_the_new_tempo() {
-    on_a_new_tie(Source::LockedArp);
-}
-
-#[test]
-fn a_retriggered_arp_steps_once_on_half_frame_ties_of_the_new_tempo() {
-    on_a_new_tie(Source::FreeArp);
-}
-
-#[test]
-fn an_audio_clip_starts_once_on_half_frame_ties_of_the_new_tempo() {
-    on_a_new_tie(Source::Clips);
 }
 
 #[test]

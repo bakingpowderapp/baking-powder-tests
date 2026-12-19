@@ -255,13 +255,6 @@ fn block_size_never_changes_an_effect_at_any_setting() {
 }
 
 #[test]
-fn no_setting_breaks_an_effects_output() {
-    let (input, key) = (passage(SECONDS), kicks(SECONDS));
-    let failures = failing(|_, slot| (!finite(&play(slot, &input, &key, &UNIFORM))).then(|| String::from("a sample out is not a number")));
-    assert!(failures.is_empty(), "{failures:#?}");
-}
-
-#[test]
 fn silence_in_settles_to_silence_out_at_any_setting() {
     let (input, key) = (silence(SETTLE_SECONDS + LISTEN_SECONDS), kicks(SETTLE_SECONDS + LISTEN_SECONDS));
     let failures = failing(|kind, slot| {

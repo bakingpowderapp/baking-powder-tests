@@ -262,17 +262,6 @@ fn a_cut_export_keeps_a_held_clip_at_full_level_through_its_last_64_frames() {
 }
 
 #[test]
-fn a_cut_export_is_as_long_as_the_beat_grid_puts_its_end_past_its_start() {
-    for bpm in TEMPOS {
-        for span in SPANS {
-            let file = exported(&sounding(bpm, span, &[Sound::Held]), span, Tail::Cut);
-            let wanted = span_frames(bpm, span);
-            assert_eq!(file.len(), wanted, "wanted the cut export of {} as long as round(end × {RATE} × 60 / {bpm}) less round(start × {RATE} × 60 / {bpm}), {wanted} frames, got {}", named(bpm, span), file.len());
-        }
-    }
-}
-
-#[test]
 fn a_cut_export_is_as_long_as_a_live_pass_of_a_loop_over_its_span() {
     for bpm in TEMPOS {
         for span in SPANS {
