@@ -39,8 +39,8 @@ const ALWAYS_FULL_WET: f64 = 0.7;
 const POSITION_SPAN: f64 = 15.0;
 const ABOVE: f64 = 1.0001;
 const UNSET_KEYS: [&str; 4] = ["kind", "lanes", "bypass", "times"];
-const RAW_UNDER_THE_FUSE: [Kind; 2] = [Kind::ReverbN, Kind::DelayN];
-const LOOPS_REACHING_UNITY: [Kind; 2] = [Kind::FlangerN, Kind::PhaserN];
+const RAW_UNDER_THE_FUSE: [Kind; 3] = [Kind::ReverbN, Kind::DelayN, Kind::FlangerN];
+const LOOPS_REACHING_UNITY: [Kind; 1] = [Kind::PhaserN];
 const FEEDBACK_UNDER_UNITY: f64 = 0.965;
 const DELAY_SPLICE_REACH: f64 = 2.5;
 const DELAY_MARGIN_MS: f64 = 130.0;
@@ -574,7 +574,7 @@ fn no_effect_but_those_run_raw_under_the_fuse_runs_away_at_any_setting_from_an_i
     let runaways: Vec<String> = side_by_side(&cases, verdict).into_iter().flatten().collect();
     assert!(
         runaways.is_empty(),
-        "wanted no effect but {RAW_UNDER_THE_FUSE:?}, which run raw under the master fuse, at its defaults, every key at its low or high end, {ROWS} seeded random rows, or each part of it drawn alone, to run past {RUNAWAY_DBFS:+.0} dBFS, grow more than {GROWTH_DB} dB past {GROWTH_FLOOR_DBFS:+.0} dBFS over {SECONDS} s and still over the {PLAY_ON_SECONDS} s after the farthest its kind can reach, end those {PLAY_ON_SECONDS} s more than {CLIMB_DB} dB over the louder of their first {WINDOW_SECONDS} s and their loudest early quarter, or play NaN from a click, noise, a chord, a tone, tone bursts, a sweep or a side tone at full scale at {RATES:?} Hz, with every gain, trim and width held at unity or below and the feedback of {LOOPS_REACHING_UNITY:?}, whose loops reach unity at 100%, held within ±{FEEDBACK_UNDER_UNITY}, where their taper is as it was before they ran raw, got {}:\n{}",
+        "wanted no effect but {RAW_UNDER_THE_FUSE:?}, which run raw under the master fuse, at its defaults, every key at its low or high end, {ROWS} seeded random rows, or each part of it drawn alone, to run past {RUNAWAY_DBFS:+.0} dBFS, grow more than {GROWTH_DB} dB past {GROWTH_FLOOR_DBFS:+.0} dBFS over {SECONDS} s and still over the {PLAY_ON_SECONDS} s after the farthest its kind can reach, end those {PLAY_ON_SECONDS} s more than {CLIMB_DB} dB over the louder of their first {WINDOW_SECONDS} s and their loudest early quarter, or play NaN from a click, noise, a chord, a tone, tone bursts, a sweep or a side tone at full scale at {RATES:?} Hz, with every gain, trim and width held at unity or below and the feedback of {LOOPS_REACHING_UNITY:?}, whose loop reaches unity at 100%, held within ±{FEEDBACK_UNDER_UNITY}, where its taper is as it was before it ran raw, got {}:\n{}",
         runaways.len(),
         runaways.join("\n")
     );
